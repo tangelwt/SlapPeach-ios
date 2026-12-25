@@ -1,0 +1,32 @@
+name: TrustMe
+options:
+  bundleIdPrefix: app.trustme
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 1.0
+targets:
+  TrustMe:
+    type: application
+    platform: iOS
+    sources:
+      - path: TrustMe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.trustme.TrustMe
+        PRODUCT_NAME: TrustMe
+        INFOPLIST_FILE: TrustMe/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: false
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: false
+        CODE_SIGNING_REQUIRED: false
+        CODE_SIGN_IDENTITY: ""

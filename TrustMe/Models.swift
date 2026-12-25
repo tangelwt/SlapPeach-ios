@@ -1,0 +1,215 @@
+import Foundation
+
+struct Photo: Codable, Identifiable, Hashable {
+    let id: String
+    let url: String
+    let position: Int
+}
+
+struct Prompt: Codable, Identifiable, Hashable {
+    let id: String
+    let question: String
+    let answer: String
+    let position: Int
+}
+
+struct Preferences: Codable, Hashable {
+    var minAge: Int
+    var maxAge: Int
+    var maxDistanceMiles: Int
+    var interestedIn: [String]
+}
+
+struct Profile: Codable, Identifiable, Hashable {
+    let id: String
+    var displayName: String
+    var age: Int
+    var gender: String
+    var interestedIn: [String]
+    var bio: String
+    var job: String
+    var city: String
+    var distanceMiles: Int?
+    var photos: [Photo]
+    var prompts: [Prompt]
+    var email: String?
+    var birthdate: String?
+    var profileComplete: Bool?
+    var preferences: Preferences?
+    var locked: Bool?
+    var voiceUrl: String?
+    var voiceSeconds: Double?
+    var diamonds: Int?
+    var appearanceSelf: String?
+    var interests: [String]?
+
+    var isLocked: Bool { locked == true }
+}
+
+struct AuthResponse: Codable {
+    let token: String
+    let user: Profile
+}
+
+struct DiscoverResponse: Codable {
+    let mode: String
+    let profiles: [Profile]
+}
+
+struct LikeResponse: Codable {
+    let matched: Bool
+    let match: MatchSummary?
+}
+
+struct MatchSummary: Codable, Identifiable, Hashable {
+    let id: String
+    let profile: Profile
+    var createdAt: String?
+    var lastMessage: LastMessage?
+}
+
+struct LastMessage: Codable, Hashable {
+    let body: String
+    let createdAt: String
+    let fromMe: Bool
+}
+
+struct MatchesResponse: Codable {
+    let matches: [MatchSummary]
+}
+
+struct IncomingLike: Codable, Identifiable, Hashable {
+    var id: String { profile.id }
+    let profile: Profile
+    let comment: String?
+    let targetType: String?
+}
+
+struct LikesResponse: Codable {
+    let likes: [IncomingLike]
+}
+
+struct ChatMessage: Codable, Identifiable, Hashable {
+    let id: String
+    let body: String
+    let createdAt: String
+    let fromMe: Bool
+}
+
+struct ChatResponse: Codable {
+    let matchId: String
+    let profile: Profile
+    let messages: [ChatMessage]
+}
+
+struct SessionResponse: Codable {
+    let open: Bool
+    let phase: String?
+    let timezone: String
+    let label: String
+    let startsAt: String
+    let endsAt: String
+    let nextStartsAt: String
+    let remainingSeconds: Int
+    let people: [Profile]
+    let closedMessage: String
+}
+
+struct DiamondPack: Codable, Identifiable, Hashable {
+    let id: String
+    let diamonds: Int
+    let label: String
+}
+
+struct PaidCosts: Codable, Hashable {
+    let avatarMatch: Int
+    let preferenceMatch: Int
+}
+
+struct WalletResponse: Codable {
+    let diamonds: Int
+    let costs: PaidCosts
+    let packs: [DiamondPack]
+    let appearanceOptions: [String]
+    let interestOptions: [String]
+    let demoPurchase: Bool?
+    let purchased: Int?
+}
+
+struct PaidQuote: Codable {
+    let kind: String
+    let cost: Int
+    let diamonds: Int
+    let canAfford: Bool
+    let locked: Bool
+    let message: String
+}
+
+struct PaidSuggestion: Codable, Identifiable, Hashable {
+    var id: String { profile.id }
+    let profile: Profile
+    let score: Double?
+    let reasons: [String]
+}
+
+struct PaidMatchResponse: Codable {
+    let kind: String
+    let cost: Int
+    let diamonds: Int
+    let note: String
+    let suggestions: [PaidSuggestion]
+}
+
+struct APIErrorBody: Codable {
+    let error: String
+    let locked: Bool?
+    let cost: Int?
+    let diamonds: Int?
+}
+
+enum GenderOption: String, CaseIterable, Identifiable {
+    case woman, man, nonbinary
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .woman: return "Woman"
+        case .man: return "Man"
+        case .nonbinary: return "Nonbinary"
+        }
+    }
+}
+
+enum APIConfig {
+    static let baseURL = URL(string: "http://127.0.0.1:8787")!
+}
+
+let appearanceCatalog = [
+    "petite",
+    "slim",
+    "athletic",
+    "average",
+    "slightly curvy",
+    "curvy",
+    "broad",
+]
+
+let interestCatalog = [
+    "cooking",
+    "hiking",
+    "museums",
+    "live music",
+    "books",
+    "fitness",
+    "travel",
+    "photography",
+    "food",
+    "trivia",
+]
+
+let promptCatalog = [
+    "A perfect Sunday",
+    "I'm looking for",
+    "The way to win me over",
+    "Typical Saturday",
+    "I geek out on",
+]

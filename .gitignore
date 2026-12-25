@@ -1,0 +1,5 @@
+.DS_Store
+DerivedData
+*.xcuserstate
+TrustMe.xcodeproj/xcuserdata
+TrustMe.xcodeproj/project.xcworkspace/xcuserdata

@@ -1,0 +1,148 @@
+import AVFoundation
+import SwiftUI
+
+@MainActor
+final class VoicePlayer: ObservableObject {
+    @Published var isPlaying = false
+    @Published var didPlay = false
+    private var player: AVPlayer?
+    private var endObserver: NSObjectProtocol?
+
+    func toggle(urlString: String?) {
+        guard let urlString, let url = URL(string: urlString) else { return }
+        if isPlaying {
+            stop()
+            return
+        }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let item = AVPlayerItem(url: url)
+        player = AVPlayer(playerItem: item)
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.isPlaying = false
+            }
+        }
+        player?.play()
+        isPlaying = true
+        didPlay = true
+    }
+
+    func stop() {
+        player?.pause()
+        isPlaying = false
+    }
+}
+
+@MainActor
+final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
+    @Published var isRecording = false
+    @Published var seconds: Double = 0
+    @Published var fileURL: URL?
+    private var recorder: AVAudioRecorder?
+    private var timer: Timer?
+
+    func start() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker])
+        try session.setActive(true)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("intro-\(UUID().uuidString).m4a")
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+            AVSampleRateKey: 44100,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+        ]
+        recorder = try AVAudioRecorder(url: url, settings: settings)
+        recorder?.delegate = self
+        recorder?.record(forDuration: 15)
+        fileURL = url
+        isRecording = true
+        seconds = 0
+        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.seconds = self.recorder?.currentTime ?? self.seconds
+                if self.recorder?.isRecording != true {
+                    self.finish()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        recorder?.stop()
+        finish()
+    }
+
+    private func finish() {
+        timer?.invalidate()
+        timer = nil
+        isRecording = false
+        seconds = recorder?.currentTime ?? seconds
+    }
+}
+
+struct VoiceIntroCard: View {
+    let profile: Profile
+    var continueTitle = "Continue"
+    var showsContinue = true
+    var compact = false
+    var onContinue: () -> Void = {}
+    @StateObject private var player = VoicePlayer()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 12 : 18) {
+            Text("Voice first")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if !compact {
+                Text("\(profile.displayName), \(profile.age)")
+                    .font(.largeTitle.bold())
+                Text(profile.city)
+                    .foregroundStyle(.secondary)
+            }
+            Text(compact ? "Your short introduction. People hear this before they see your photos." : "Hear a short introduction before photos and the full profile.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            Button {
+                player.toggle(urlString: profile.voiceUrl)
+            } label: {
+                HStack {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    Text(player.isPlaying ? "Pause intro" : "Play intro")
+                    Spacer()
+                    Text("\(Int(profile.voiceSeconds ?? 15))s")
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+            }
+            .buttonStyle(.glass)
+            .disabled(profile.voiceUrl == nil)
+            .accessibilityLabel("\(player.isPlaying ? "Pause" : "Play") intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
+
+            if showsContinue {
+                Button(continueTitle) {
+                    player.stop()
+                    onContinue()
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(!player.didPlay)
+                .controlSize(.large)
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .onDisappear { player.stop() }
+    }
+}
