@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// Prompts feed, design-mockup layout: title + subtitle, topic filter
-/// chips, then a stream of answer cards. Text only — no avatar, no
-/// photo, no voice bar. Each card is name/age/distance as text, the
-/// prompt question, the written answer, and like/comment actions with
-/// real counts from the backend.
+/// chips, then a stream of answer cards. Each card is a small blurred
+/// avatar (original photo under a light Gaussian veil), name/age/
+/// distance as text, the prompt question, the written answer, and
+/// like/comment actions with real counts from the backend. No voice bar.
 struct PromptsDiscoverView: View {
     @State private var profiles: [Profile] = []
     @State private var selectedTopic: String?
@@ -196,8 +196,8 @@ struct PromptsDiscoverView: View {
     }
 }
 
-/// One text-only answer card: name/age/distance, question, answer,
-/// like/comment counts and actions. No avatar, photo, or voice.
+/// One answer card: blurred avatar, name/age/distance, question,
+/// answer, like/comment counts and actions. No voice bar.
 private struct PromptAnswerCard: View {
     let entry: PromptsDiscoverView.PromptEntry
     let isLiking: Bool
@@ -207,7 +207,8 @@ private struct PromptAnswerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                blurredAvatar
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(entry.profile.displayName), \(max(entry.profile.age, 18))")
                         .font(.title3.weight(.heavy))
@@ -269,6 +270,31 @@ private struct PromptAnswerCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .jellyGlass(cornerRadius: 28)
+    }
+
+    /// Small round avatar: the original photo under a light Gaussian
+    /// veil (frontend blur layer only — no blurred image files).
+    /// Slightly scaled so the blur does not fade the circle's edge.
+    private var blurredAvatar: some View {
+        Group {
+            if let photo = entry.profile.avatarUrl {
+                RemotePhoto(url: photo)
+                    .scaleEffect(1.18)
+                    .blur(radius: 6)
+            } else {
+                Theme.peachGradient
+                    .overlay {
+                        Text(String(entry.profile.displayName.prefix(1)))
+                            .font(.title3.weight(.heavy))
+                            .foregroundStyle(.white)
+                    }
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(Circle())
+        .overlay { Circle().strokeBorder(.white.opacity(0.88), lineWidth: 1.5) }
+        .shadow(color: Theme.tealDeep.opacity(0.14), radius: 3, y: 2)
+        .accessibilityHidden(true)
     }
 
     private func countPill(icon: String, count: Int, warm: Bool) -> some View {
