@@ -53,7 +53,7 @@ struct TonightView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 176)
+                    .padding(.bottom, 16)
                 }
 
                 if let matched {
@@ -89,9 +89,7 @@ struct TonightView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(Theme.peachGradient))
-                    .overlay { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.2) }
-                    .shadow(color: Theme.peachDeep.opacity(0.4), radius: 8, y: 4)
+                    .jellyGel(in: Capsule(), rim: 1.5)
                 }
             }
             Text(session?.open == true ? "Your 1-hour nearby window is open." : (session?.closedMessage ?? "Come back when the next window opens."))
@@ -110,7 +108,7 @@ struct TonightView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(Theme.glassShade.opacity(0.35)))
+                    .jellyPill()
                     .lineLimit(1)
                 Spacer()
                 Text(session?.label ?? "8:00 – 9:00 PM")
@@ -140,12 +138,13 @@ struct TonightView: View {
             GeometryReader { geo in
                 let progress = countdownProgress
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.glassShade.opacity(0.28))
+                    Capsule().fill(Theme.lagoon.opacity(0.35))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.30), lineWidth: 1) }
                     Capsule()
                         .fill(Theme.peachGradient)
                         .frame(width: max(18, geo.size.width * progress))
                     Circle()
-                        .fill(Theme.glassBright)
+                        .fill(Theme.peachHighlight)
                         .frame(width: 16, height: 16)
                         .offset(x: max(0, geo.size.width * progress - 16))
                         .shadow(color: Theme.peachDeep.opacity(0.35), radius: 4, y: 2)
@@ -169,9 +168,9 @@ struct TonightView: View {
             .buttonStyle(.jellyPrimary)
             .disabled(session?.open != true)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity)
-        .jellyGlass(cornerRadius: 30)
+        .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 5)
     }
 
     private var nearbyGrid: some View {
@@ -199,7 +198,7 @@ struct TonightView: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .jellyGlass(cornerRadius: 22)
+                    .jellyGlass(cornerRadius: 22, tone: .clear)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     ForEach(nearbyPeople.prefix(8)) { person in
@@ -227,11 +226,10 @@ struct TonightView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Capsule().fill(Theme.peachGradient))
-                .overlay { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.2) }
+                .jellyGel(in: Capsule(), rim: 2)
         }
         .padding(12)
-        .jellyGlass(cornerRadius: 24)
+        .jellyGlass(cornerRadius: 24, tone: .clear)
     }
 
     private var emptyHour: some View {
@@ -245,7 +243,7 @@ struct TonightView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .jellyGlass(cornerRadius: 24)
+        .jellyGlass(cornerRadius: 24, tone: .clear)
     }
 
     private func countdownParts(now: Date) -> (String, String, String) {
@@ -332,7 +330,7 @@ struct TonightView: View {
                         Spacer()
                     }
                     .padding(14)
-                    .jellyGlass(cornerRadius: 18)
+                    .jellyGlass(cornerRadius: 18, tone: .clear)
                 }
             }
         }

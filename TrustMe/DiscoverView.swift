@@ -44,51 +44,11 @@ struct DiscoverView: View {
     var body: some View {
         ZStack {
             ScreenBackground()
-            VStack(spacing: 10) {
-                HStack {
-                    SlapPeachWordmark(compact: true, tagline: "flirt a little.")
-                    Spacer()
-                    if let onPrompts {
-                        Button("Prompts", action: onPrompts)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .jellyPill()
-                    }
-                }
-                .padding(.horizontal, 18)
-                if loading {
-                    ProgressView("Finding people")
-                        .tint(.white)
-                } else if let profile = profiles.first, profile.age < 18 {
-                    Text("This profile is hidden.")
-                        .foregroundStyle(.white)
-                        .onAppear { profiles.removeAll { $0.id == profile.id } }
-                } else if let profile = profiles.first, profile.isLocked {
-                    lockedDiscoverCard(profile)
-                } else if let profile = profiles.first {
-                    unlockedDiscoverCard(profile)
-                } else {
-                    VStack(spacing: 8) {
-                        Text("You're all caught up")
-                            .font(.headline)
-                            .foregroundStyle(Theme.ink)
-                        Text("Check Prompts or Likes, or widen your preferences.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink.opacity(0.7))
-                    }
-                    .padding(22)
-                    .jellyGlass(cornerRadius: 24)
-                    .padding(.horizontal, 18)
-                }
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.white).font(.footnote)
-                }
-                Spacer(minLength: 0)
+            ScrollView {
+                discoveryContent
+                    .padding(.vertical, 10)
             }
-            .padding(.top, 8)
-            .padding(.bottom, 128)
+            .scrollIndicators(.hidden)
 
             if let matched {
                 Color.black.opacity(0.28).ignoresSafeArea()
@@ -106,6 +66,51 @@ struct DiscoverView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+    }
+
+    private var discoveryContent: some View {
+        VStack(spacing: 10) {
+            HStack {
+                SlapPeachWordmark(compact: true, tagline: "flirt a little.")
+                Spacer()
+                if let onPrompts {
+                    Button("Prompts", action: onPrompts)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .jellyPill()
+                }
+            }
+            .padding(.horizontal, 18)
+            if loading {
+                ProgressView("Finding people")
+                    .tint(.white)
+            } else if let profile = profiles.first, profile.age < 18 {
+                Text("This profile is hidden.")
+                    .foregroundStyle(.white)
+                    .onAppear { profiles.removeAll { $0.id == profile.id } }
+            } else if let profile = profiles.first, profile.isLocked {
+                lockedDiscoverCard(profile)
+            } else if let profile = profiles.first {
+                unlockedDiscoverCard(profile)
+            } else {
+                VStack(spacing: 8) {
+                    Text("You're all caught up")
+                        .font(.headline)
+                        .foregroundStyle(Theme.ink)
+                    Text("Check Prompts or Likes, or widen your preferences.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink.opacity(0.7))
+                }
+                .padding(22)
+                .jellyGlass(cornerRadius: 24)
+                .padding(.horizontal, 18)
+            }
+            if let errorMessage {
+                Text(errorMessage).foregroundStyle(.white).font(.footnote)
+            }
+        }
     }
 
     private func lockedDiscoverCard(_ profile: Profile) -> some View {
@@ -126,13 +131,19 @@ struct DiscoverView: View {
                 }
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
-                .gesture(
-                    DragGesture()
-                        .onChanged { drag = $0.translation }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onChanged { value in
+                            let translation = value.translation
+                            if abs(translation.width) > abs(translation.height) {
+                                drag = CGSize(width: translation.width, height: 0)
+                            }
+                        }
                         .onEnded { value in
-                            if value.translation.width > 120 {
+                            let translation = value.translation
+                            if translation.width > 120, translation.width > abs(translation.height) {
                                 Task { await like(profile) }
-                            } else if value.translation.width < -120 {
+                            } else if translation.width < -120, -translation.width > abs(translation.height) {
                                 Task { await pass(profile) }
                             } else {
                                 withAnimation(.spring) { drag = .zero }
@@ -155,10 +166,7 @@ struct DiscoverView: View {
                 player.toggle(urlString: profile.voiceUrl)
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(Theme.peachGradient))
+                    JellyOrb(icon: player.isPlaying ? "pause.fill" : "play.fill", fill: true, size: 36)
                     VoiceWaveform(isPlaying: player.isPlaying)
                     Text("0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
                         .font(.caption.weight(.semibold))
@@ -168,7 +176,7 @@ struct DiscoverView: View {
                 .padding(.vertical, 10)
             }
             .buttonStyle(.plain)
-            .jellyGlass(cornerRadius: 24)
+            .jellyGlass(cornerRadius: 19)
             .disabled(profile.voiceUrl == nil)
             .padding(.horizontal, 18)
 
@@ -188,14 +196,8 @@ struct DiscoverView: View {
                     .foregroundStyle(.white)
             }
             .padding(12)
-            .background {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Theme.peachGradient)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .stroke(Color.white.opacity(0.45), lineWidth: 1.2)
-            }
+            .shadow(color: Theme.peachDeep.opacity(0.65), radius: 1, y: 1)
+            .jellyGel(in: RoundedRectangle(cornerRadius: 20))
             .padding(.horizontal, 18)
 
             if !profile.bio.isEmpty {
@@ -244,14 +246,8 @@ struct DiscoverView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 64)
-                    .background(Capsule().fill(Theme.peachGradient))
-                    .overlay {
-                        Capsule()
-                            .fill(LinearGradient(colors: [Theme.peachHighlight.opacity(0.7), .clear], startPoint: .top, endPoint: .center))
-                            .padding(2)
-                    }
-                    .overlay { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.3) }
-                    .shadow(color: Theme.peachDeep.opacity(0.4), radius: 10, y: 6)
+                    .shadow(color: Theme.peachDeep.opacity(0.67), radius: 1, y: 1)
+                    .jellyGel(in: Capsule(), rim: 3.5)
                 }
                 .buttonStyle(.plain)
             }

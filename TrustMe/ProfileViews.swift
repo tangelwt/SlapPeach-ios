@@ -75,7 +75,7 @@ struct ProfileHomeView: View {
                         .padding(.top, 8)
                 }
                 .padding(18)
-                .padding(.bottom, 110)
+                .padding(.bottom, 16)
             }
             .background(ScreenBackground())
             .navigationTitle("Profile")

@@ -4,6 +4,7 @@ struct ProfileHeroCard: View {
     let profile: Profile
     var height: CGFloat = 520
     @State private var photoIndex = 0
+    private let frameShape = RoundedRectangle(cornerRadius: 30)
 
     var body: some View {
         GeometryReader { geo in
@@ -19,8 +20,8 @@ struct ProfileHeroCard: View {
                 .clipped()
 
                 LinearGradient(
-                    colors: [.clear, Theme.glassBright.opacity(0.35), Theme.glassBright.opacity(0.94)],
-                    startPoint: .center,
+                    colors: [.clear, Theme.glassMilk.opacity(0.24), Theme.glassBright.opacity(0.93)],
+                    startPoint: UnitPoint(x: 0.5, y: 0.61),
                     endPoint: .bottom
                 )
 
@@ -51,7 +52,7 @@ struct ProfileHeroCard: View {
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .clipShape(frameShape)
         .overlay(alignment: .topLeading) {
             if let miles = profile.distanceMiles {
                 Text("\(miles) mi away")
@@ -59,17 +60,11 @@ struct ProfileHeroCard: View {
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .jellyPill()
+                    .jellyPill(tone: .frosted)
                     .padding(14)
             }
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.85), Theme.peach.opacity(0.45)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: 2
-                )
-        }
+        .overlay { GlassRim(shape: frameShape, width: 4) }
         .overlay(alignment: .top) {
             if profile.photos.count > 1 {
                 HStack(spacing: 6) {
@@ -229,16 +224,9 @@ struct NearbyAvatarBubble: View {
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .bottomTrailing) {
-                Circle()
-                    .stroke(
-                        AngularGradient(
-                            colors: [Theme.peachSoft, Theme.peach, Theme.tealLight, Theme.peachBlob, Theme.peachSoft],
-                            center: .center
-                        ),
-                        lineWidth: 3.5
-                    )
+                JellyGel(shape: Circle(), rim: 2)
                     .frame(width: 54, height: 54)
-                    .shadow(color: Theme.peachDeep.opacity(0.28), radius: 6, y: 3)
+                    .overlay { GlassRim(shape: Circle(), width: 1.6) }
                 if let photo = profile.photos.first {
                     RemotePhoto(url: photo.url)
                         .frame(width: 46, height: 46)

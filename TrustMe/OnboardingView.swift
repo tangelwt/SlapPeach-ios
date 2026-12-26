@@ -97,9 +97,9 @@ struct OnboardingView: View {
     private var progressBar: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.glassShade.opacity(0.35))
-                Capsule()
-                    .fill(Theme.peachGradient)
+                Capsule().fill(Theme.lagoon.opacity(0.35))
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.38), lineWidth: 1) }
+                JellyGel(shape: Capsule(), rim: 1.4)
                     .frame(width: geo.size.width * 0.66)
             }
         }
@@ -115,7 +115,10 @@ struct OnboardingView: View {
                 Spacer()
                 Text("\((session.me?.photos ?? []).count) of 6 added")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.peach)
+                    .foregroundStyle(Theme.peachDeep)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.glassMilk, in: Capsule())
             }
             HStack(alignment: .top, spacing: 10) {
                 photoSlot(0, tall: true)
@@ -130,7 +133,7 @@ struct OnboardingView: View {
                 .foregroundStyle(Theme.ink.opacity(0.75))
         }
         .padding(12)
-        .jellyGlass(cornerRadius: 26)
+        .jellyGlass(cornerRadius: 26, rim: 4)
     }
 
     @ViewBuilder
@@ -144,11 +147,7 @@ struct OnboardingView: View {
                     RemotePhoto(url: photos[index].url)
                 } else {
                     VStack(spacing: 6) {
-                        Image(systemName: "plus")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(Theme.peachGradient))
+                        JellyOrb(icon: "plus", fill: true, size: 28)
                         if !tall {
                             Text("Add photo")
                                 .font(.caption2.weight(.bold))
@@ -161,8 +160,12 @@ struct OnboardingView: View {
             .frame(height: tall ? 132 : 62)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.4, dash: photos.indices.contains(index) ? [] : [5]))
+                if photos.indices.contains(index) {
+                    GlassRim(shape: RoundedRectangle(cornerRadius: 18), width: 3)
+                } else {
+                    RoundedRectangle(cornerRadius: 18)
+                        .strokeBorder(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.4, dash: [4, 3]))
+                }
             }
         }
     }
@@ -189,7 +192,7 @@ struct OnboardingView: View {
                 .foregroundStyle(Theme.ink)
         }
         .padding(12)
-        .jellyGlass(cornerRadius: 26)
+        .jellyGlass(cornerRadius: 26, rim: 4)
     }
 
     private var voiceCard: some View {
@@ -206,7 +209,7 @@ struct OnboardingView: View {
             Text("Let them hear your vibe in 15 seconds.")
                 .font(.footnote)
                 .foregroundStyle(Theme.ink.opacity(0.75))
-            VoiceWaveform(isPlaying: recorder.isRecording || player.isPlaying, barCount: 28)
+            VoiceWaveform(isPlaying: recorder.isRecording || player.isPlaying, barCount: 28, warm: true)
                 .frame(maxWidth: .infinity)
             HStack(spacing: 12) {
                 Text(recorder.isRecording ? String(format: "0:%02d / 0:15", Int(recorder.seconds)) : "0:07 / 0:15")
@@ -235,7 +238,7 @@ struct OnboardingView: View {
             }
         }
         .padding(12)
-        .jellyGlass(cornerRadius: 26)
+        .jellyGlass(cornerRadius: 26, rim: 4)
     }
 
     private var aboutCard: some View {

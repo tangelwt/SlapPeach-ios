@@ -40,14 +40,7 @@ struct MatchesListView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
-                                .background(Capsule().fill(Theme.peachGradient))
-                                .overlay {
-                                    Capsule()
-                                        .fill(LinearGradient(colors: [Theme.peachHighlight.opacity(0.7), .clear], startPoint: .top, endPoint: .center))
-                                        .padding(2)
-                                }
-                                .overlay { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.2) }
-                                .shadow(color: Theme.peachDeep.opacity(0.4), radius: 8, y: 4)
+                                .jellyGel(in: Capsule(), rim: 2.5)
                             }
                             .buttonStyle(.plain)
                         }
@@ -140,7 +133,7 @@ struct MatchesListView: View {
                                     .foregroundStyle(.white)
                                     .padding(16)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .jellyGlass(cornerRadius: 22)
+                                    .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2)
                             } else {
                                 ForEach(adultMatches) { match in
                                     NavigationLink(value: match) {
@@ -170,7 +163,7 @@ struct MatchesListView: View {
                                                 .foregroundStyle(Theme.peachSoft)
                                         }
                                         .padding(12)
-                                        .jellyGlass(cornerRadius: 22)
+                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -179,7 +172,7 @@ struct MatchesListView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 150)
+                    .padding(.bottom, 16)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -215,12 +208,11 @@ struct MatchesListView: View {
                 .padding(.vertical, 7)
                 .background {
                     if filter == title {
-                        Capsule().fill(Theme.peachGradient)
+                        JellyGel(shape: Capsule(), rim: 1.5)
                     } else {
-                        Capsule().fill(Theme.jellyGlassFill)
+                        JellyGlassSurface(shape: Capsule(), tone: .clear, rim: 1.5)
                     }
                 }
-                .overlay { Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1) }
         }
         .buttonStyle(.plain)
     }
