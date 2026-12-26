@@ -3,7 +3,6 @@ import SwiftUI
 struct DiscoverHubView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var showPrompts = false
-    @State private var showPreferences = false
 
     var body: some View {
         NavigationStack {
@@ -11,13 +10,6 @@ struct DiscoverHubView: View {
                 HStack(spacing: 9) {
                     SlapPeachWordmark(compact: true, tagline: "flirt a little.", style: .discover)
                     Spacer(minLength: 0)
-                    Button { showPreferences = true } label: {
-                        JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Preferences")
-                    .accessibilityIdentifier("discover.preferences")
                     Button {
                         showPrompts.toggle()
                     } label: {
@@ -47,9 +39,6 @@ struct DiscoverHubView: View {
             }
             .background(ScreenBackground(page: .discover))
             .toolbar(.hidden, for: .navigationBar)
-        }
-        .fullScreenCover(isPresented: $showPreferences) {
-            NavigationStack { PreferencesView(showsCloseButton: true) }
         }
     }
 }
