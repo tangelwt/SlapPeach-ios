@@ -28,7 +28,7 @@ struct MatchesListView: View {
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(match.profile.displayName).font(.headline)
-                                    Text(match.lastMessage?.body ?? "Say hello")
+                                    Text(match.lastMessage?.body ?? String(localized: "Say hello"))
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)

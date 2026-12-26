@@ -6,8 +6,8 @@ enum APIClientError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .message(let text): return text
-        case .invalidResponse: return "The server returned an unexpected response."
+        case .message(let text): return NSLocalizedString(text, comment: "")
+        case .invalidResponse: return String(localized: "The server returned an unexpected response.")
         }
     }
 }
@@ -199,7 +199,7 @@ final class APIClient {
             if let apiError = try? decoder.decode(APIErrorBody.self, from: data) {
                 throw APIClientError.message(apiError.error)
             }
-            throw APIClientError.message("Request failed (\(http.statusCode)).")
+            throw APIClientError.message(String(localized: "Request failed (\(http.statusCode))."))
         }
         if T.self == EmptyResponse.self {
             return EmptyResponse() as! T

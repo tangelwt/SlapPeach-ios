@@ -106,7 +106,7 @@ struct PromptsDiscoverView: View {
                 NavigationStack {
                     Form {
                         if let pendingPrompt {
-                            Text(pendingPrompt.question).font(.headline)
+                            Text(LocalizedStringKey(pendingPrompt.question)).font(.headline)
                             Text(pendingPrompt.answer)
                         } else {
                             Text("Like this photo")

@@ -131,7 +131,7 @@ struct DiscoverView: View {
             .refreshable { await load() }
     }
 
-    private func stamp(_ text: String, color: Color) -> some View {
+    private func stamp(_ text: LocalizedStringKey, color: Color) -> some View {
         Text(text)
             .font(.title.bold())
             .padding(.horizontal, 12)

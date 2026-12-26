@@ -67,7 +67,7 @@ struct TonightView: View {
 
     private var windowCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(session?.open == true ? "The hour is open" : "The hour is closed")
+            Text(LocalizedStringKey(session?.open == true ? "The hour is open" : "The hour is closed"))
                 .font(.headline)
             Text("Nearby people share one hour every day: \(session?.label ?? "8:00–9:00 PM ET").")
                 .font(.subheadline)
@@ -76,7 +76,7 @@ struct TonightView: View {
                 Text("\(session?.people.count ?? 0) people in this round · \(remainingText)")
                     .font(.footnote)
             } else {
-                Text(session?.closedMessage ?? "Come back when the next window opens.")
+                Text(LocalizedStringKey(session?.closedMessage ?? "Come back when the next window opens."))
                     .font(.footnote)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(previewCountdownText(now: context.date))
@@ -117,7 +117,7 @@ struct TonightView: View {
     private var closedPeople: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round")
+                Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
                     .font(.headline)
                 Spacer()
                 Toggle("Remind me", isOn: $reminderOn)
@@ -127,9 +127,7 @@ struct TonightView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            Text(session?.phase == "before"
-                 ? "These peaches are lined up for tonight. Hear their voices when the window opens."
-                 : "You missed this hour — replay their voice intros here, then catch the next window live.")
+            Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             if let people = session?.people, !people.isEmpty {
