@@ -45,7 +45,7 @@ struct TonightView: View {
             .fullScreenCover(isPresented: $showPreferences, onDismiss: {
                 Task { await load() }
             }) {
-                PreferencesView()
+                NavigationStack { PreferencesView(showsCloseButton: true) }
             }
             .onChange(of: reminderOn) { _, on in
                 Task { await updateReminder(enabled: on) }

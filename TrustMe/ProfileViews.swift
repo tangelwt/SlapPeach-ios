@@ -197,6 +197,9 @@ struct SelectionPill: View {
 }
 
 struct PreferencesView: View {
+    /// Only modal presentations (full-screen cover, no system back
+    /// button) show a close button; pushed pages use system back.
+    var showsCloseButton = false
     @EnvironmentObject private var session: SessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var minAge = 21.0
@@ -209,7 +212,6 @@ struct PreferencesView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
-                ProfileHeader(title: "Preferences") { dismiss() }
                 VStack(spacing: 8) {
                     HStack {
                         EditorHeading("Age range", icon: "birthday.cake.fill")
@@ -247,24 +249,14 @@ struct PreferencesView: View {
                         .frame(minWidth: 164)
                 }
                 .buttonStyle(.jellyPrimary)
+                // Safety center expanded inline below preferences,
+                // no second-level menu to tap through.
+                VStack(alignment: .leading, spacing: 12) {
+                    EditorHeading("Safety center", icon: "checkmark.shield.fill")
+                    SafetyCards()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 8) {
-                    NavigationLink {
-                        SafetyView()
-                            .toolbar(.hidden, for: .tabBar)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "checkmark.shield.fill")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 35, height: 21)
-                                .jellyGel(in: Capsule(), rim: 1.8)
-                            Text("Safety center").font(.headline.bold()).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
-                        }
-                        .padding(.vertical, 7)
-                        .contentShape(Rectangle())
-                    }
                     Button {
                         Task { await session.signOut() }
                     } label: {
@@ -286,12 +278,24 @@ struct PreferencesView: View {
             }
             .disabled(saving)
             .padding(.horizontal, 17)
-            .padding(.top, 10)
+            .padding(.top, 6)
             // Clear the floating dock so Save preferences / safety /
             // sign out can be scrolled fully above it and tapped.
             .padding(.bottom, 110)
         }
         .fontDesign(.rounded)
+        .navigationTitle("Preferences")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if showsCloseButton {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                }
+            }
+        }
         .background(ScreenBackground(page: .editor))
         .environment(\.colorScheme, .light)
         .onAppear {
@@ -417,6 +421,18 @@ private struct PreferenceTrack: View {
 struct SafetyView: View {
     var body: some View {
         ScrollView {
+            SafetyCards()
+            .padding(18)
+            .padding(.bottom, 110)
+        }
+        .background(ScreenBackground(page: .profile))
+        .navigationTitle("Safety")
+    }
+}
+
+/// Safety center cards, shown expanded inline in Preferences.
+struct SafetyCards: View {
+    var body: some View {
             VStack(alignment: .leading, spacing: 16) {
                 safetyCard(
                     icon: "checkmark.shield.fill",
@@ -444,11 +460,6 @@ struct SafetyView: View {
                     detail: "Paid matching only uses fields you filled in yourself. We never infer body type, marital status, or other sensitive traits from photos."
                 )
             }
-            .padding(18)
-            .padding(.bottom, 110)
-        }
-        .background(ScreenBackground(page: .profile))
-        .navigationTitle("Safety")
     }
 
     private func safetyCard(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {

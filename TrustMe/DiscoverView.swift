@@ -49,7 +49,7 @@ struct DiscoverHubView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .fullScreenCover(isPresented: $showPreferences) {
-            PreferencesView()
+            NavigationStack { PreferencesView(showsCloseButton: true) }
         }
     }
 }
