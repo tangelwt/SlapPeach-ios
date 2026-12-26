@@ -51,7 +51,7 @@ private struct PeachDock: View {
                 tabButton(.discover, title: "Discover", icon: "safari")
                 Color.clear.frame(width: 68)
                     .accessibilityHidden(true)
-                tabButton(.matches, title: "Messages", icon: "bubble.left.and.bubble.right")
+                tabButton(.matches, title: "Match", icon: "heart.fill")
                 tabButton(.profile, title: "Profile", icon: "person")
             }
             .padding(.horizontal, 6)
