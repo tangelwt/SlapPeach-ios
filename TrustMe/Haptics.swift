@@ -5,6 +5,13 @@ import os
 enum Haptics {
     private static let log = Logger(subsystem: "app.trustme.TrustMe", category: "haptics")
     private static var engine: CHHapticEngine?
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+
+    /// Apple system-style tick when a numeric slider crosses one step.
+    static func sliderTick() {
+        selectionGenerator.prepare()
+        selectionGenerator.selectionChanged()
+    }
 
     /// Short single tap when the user swipes or passes someone away.
     static func swipeAway() {

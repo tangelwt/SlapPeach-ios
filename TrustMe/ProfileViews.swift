@@ -409,9 +409,13 @@ private struct PreferenceTrack: View {
     private func update(_ value: Double, isLower: Bool) {
         let clamped = min(bounds.upperBound, max(bounds.lowerBound, value))
         if isLower, let lower {
-            lower.wrappedValue = min(clamped, upper)
+            let next = min(clamped, upper)
+            if Int(next) != Int(lower.wrappedValue) { Haptics.sliderTick() }
+            lower.wrappedValue = next
         } else {
-            upper = max(clamped, lower?.wrappedValue ?? bounds.lowerBound)
+            let next = max(clamped, lower?.wrappedValue ?? bounds.lowerBound)
+            if Int(next) != Int(upper) { Haptics.sliderTick() }
+            upper = next
         }
     }
 }

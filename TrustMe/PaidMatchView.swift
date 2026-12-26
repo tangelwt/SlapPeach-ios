@@ -270,7 +270,9 @@ struct PreferenceMatchView: View {
             }
             Text("Ages \(Int(minAge)) – \(Int(maxAge))")
             Slider(value: $minAge, in: 18...70, step: 1)
+                .sensoryFeedback(.selection, trigger: Int(minAge))
             Slider(value: $maxAge, in: 18...70, step: 1)
+                .sensoryFeedback(.selection, trigger: Int(maxAge))
             Picker("They describe themselves as", selection: $appearanceSelf) {
                 Text("Any self-description").tag("")
                 ForEach(wallet?.appearanceOptions ?? ["slightly curvy"], id: \.self) { option in
