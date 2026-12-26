@@ -241,8 +241,8 @@ struct VoiceBar: View {
 /// with only a light gaussian blur before the intro is heard (silhouette
 /// and mood stay visible, nothing is heavily covered), the long voice
 /// bar underneath, and Continue once the intro has played to the end.
-/// Note: the backend sends no photo while locked, so until it serves a
-/// blurred preview the square shows a lightly blurred silhouette.
+/// While locked the backend sends only a server-preblurred preview
+/// (blurredPhotoUrl), never the original photo URL.
 struct VoiceFirstSquareCard: View {
     let profile: Profile
     var continueTitle: LocalizedStringKey = "Continue"
@@ -273,7 +273,7 @@ struct VoiceFirstSquareCard: View {
                     photoLayer
                         // Light gaussian only; slight scale hides the
                         // transparent fringe blur leaves at the edges.
-                        .blur(radius: player.didPlay ? 0 : 9)
+                        .blur(radius: player.didPlay ? 0 : (profile.blurredPhotoUrl == nil ? 9 : 2))
                         .scaleEffect(player.didPlay ? 1 : 1.05)
                     LinearGradient(
                         colors: [.clear, Theme.tealDeep.opacity(0.45)],
@@ -322,7 +322,9 @@ struct VoiceFirstSquareCard: View {
 
     @ViewBuilder
     private var photoLayer: some View {
-        if let photo = profile.photos.first {
+        if !player.didPlay, let blurredPhotoUrl = profile.blurredPhotoUrl {
+            RemotePhoto(url: blurredPhotoUrl)
+        } else if let photo = profile.photos.first {
             RemotePhoto(url: photo.url)
         } else {
             ZStack {
