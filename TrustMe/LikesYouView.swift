@@ -8,7 +8,7 @@ struct LikesYouView: View {
 
     var body: some View {
         ZStack {
-            ScreenBackground()
+            ScreenBackground(page: .matches)
                 if loading {
                     ProgressView()
                 } else if likes.isEmpty {

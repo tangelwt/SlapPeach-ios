@@ -16,14 +16,16 @@ struct PromptsDiscoverView: View {
 
     var body: some View {
             ZStack {
-                ScreenBackground()
                 if loading {
                     ProgressView("Loading prompts")
                 } else if let profile = current, profile.isLocked {
-                    VoiceIntroCard(profile: profile) {
-                        Task { await unlock(profile) }
+                    ScrollView {
+                        VoiceIntroCard(profile: profile) {
+                            Task { await unlock(profile) }
+                        }
+                        .id(profile.id)
+                        .padding(18)
                     }
-                    .padding(18)
                 } else if let profile = current {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
@@ -90,6 +92,8 @@ struct PromptsDiscoverView: View {
                         .padding(18)
                         .padding(.bottom, 128)
                     }
+                } else if let errorMessage {
+                    DiscoveryLoadError(message: errorMessage, retry: load)
                 } else {
                     ContentUnavailableView("No more prompt profiles", systemImage: "text.quote")
                 }

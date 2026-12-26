@@ -92,7 +92,7 @@ struct ProfileEditor: View {
             .padding(.top, 5)
             .padding(.bottom, 24)
         }
-        .background(ScreenBackground(editor: true))
+        .background(ScreenBackground(page: .editor))
         .scrollDismissesKeyboard(.interactively)
         .fontDesign(.rounded)
         .environment(\.colorScheme, .light)
@@ -106,7 +106,7 @@ struct ProfileEditor: View {
                 ProgressView()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ScreenBackground(editor: true))
+            .background(ScreenBackground(page: .editor))
             .overlay(alignment: .topTrailing) {
                 Button { preview = nil } label: {
                     JellyOrb(icon: "xmark", fill: false, size: 40)
@@ -171,7 +171,8 @@ struct ProfileEditor: View {
                 Color.clear
                     .overlay { RemotePhoto(url: photo.url) }
                     .clipShape(shape)
-                    .overlay { GlassRim(shape: shape, width: 3.5) }
+                    .contentShape(shape)
+                    .overlay { GlassRim(shape: shape, width: 2.4) }
                     .overlay(alignment: .topLeading) {
                         if index == 0 {
                             Image(systemName: "checkmark.seal.fill")

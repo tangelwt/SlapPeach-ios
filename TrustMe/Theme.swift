@@ -7,12 +7,12 @@ enum Theme {
     static let tealLight = Color(hex: 0x72E8DA)
     static let lagoon = Color(hex: 0x005B62)
     static let glassShade = Color(hex: 0x7EC7C6)
-    static let peach = Color(hex: 0xFF896C)
+    static let peach = Color(hex: 0xFF9576)
     static let peachSoft = Color(hex: 0xFFBF95)
     static let peachHighlight = Color(hex: 0xFFF1D9)
     static let peachDeep = Color(hex: 0xCB4D42)
-    static let cherry = Color(hex: 0xFF627F)
-    static let apricot = Color(hex: 0xFFB56B)
+    static let cherry = Color(hex: 0xFF738E)
+    static let apricot = Color(hex: 0xFFC477)
     static let glass = Color(hex: 0xBFECE6)
     static let glassBright = Color(hex: 0xEBFFFA)
     static let glassMilk = Color(hex: 0xFFF1E3)
@@ -26,7 +26,7 @@ enum Theme {
             stops: [
                 .init(color: apricot, location: 0),
                 .init(color: peach, location: 0.38),
-                .init(color: Color(hex: 0xFF695F), location: 0.68),
+                .init(color: Color(hex: 0xFF775F), location: 0.68),
                 .init(color: cherry, location: 1),
             ],
             startPoint: .topLeading,
@@ -54,56 +54,29 @@ extension Color {
 }
 
 struct ScreenBackground: View {
-    var editor = false
+    enum Page { case tonight, discover, matches, profile, editor, neutral }
+    var page: Page = .neutral
 
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
+        GeometryReader { frame in
+            let size = frame.size
             ZStack {
                 MeshGradient(
-                    width: 3,
-                    height: 3,
-                    points: [[0, 0], [0.52, 0], [1, 0], [0, 0.47], [0.51, 0.51], [1, 0.56], [0, 1], [0.51, 1], [1, 1]],
+                    width: 3, height: 3,
+                    points: [
+                        [0, 0], [0.5, 0], [1, 0],
+                        [0, 0.42], [0.62, 0.43], [1, 0.48],
+                        [0, 1], [0.5, 1], [1, 1],
+                    ],
                     colors: [
-                        Color(hex: 0x00989B), Color(hex: 0x009F9E), Theme.teal,
-                        Color(hex: 0x00AAA9), Color(hex: 0x00A7A4), Theme.tealMid,
-                        Theme.tealMid, Color(hex: 0x00ABA6), Color(hex: 0x00C1B9),
+                        Color(hex: 0x00A9AB), Color(hex: 0x00B1AE), Color(hex: 0x00AAA9),
+                        Color(hex: 0x00B8B6), Color(hex: 0x00BEBA), Color(hex: 0x09C8BB),
+                        Color(hex: 0x2FCEC0), Color(hex: 0x00B9B6), Color(hex: 0x36D4C6),
                     ]
                 )
-
-                RadialGradient(
-                    colors: [Theme.tealLight.opacity(0.32), .clear],
-                    center: UnitPoint(x: 0.52, y: 0.85),
-                    startRadius: 5,
-                    endRadius: width * 0.7
-                )
-
-                fold(warm: !editor)
-                    .frame(width: width * 0.67, height: height * 0.30)
-                    .rotationEffect(.degrees(25))
-                    .position(x: width * 0.93, y: height * 0.052)
-                fold(warm: false)
-                    .frame(width: width * 0.64, height: height * 0.39)
-                    .rotationEffect(.degrees(180))
-                    .position(x: width * 0.06, y: height * 1.035)
-                fold(warm: false)
-                    .frame(width: width * 0.46, height: height * 0.31)
-                    .rotationEffect(.degrees(13))
-                    .position(x: width * 1.15, y: height * 0.63)
-                if editor {
-                    fold(warm: true)
-                        .frame(width: width * 0.62, height: height * 0.24)
-                        .rotationEffect(.degrees(86))
-                        .position(x: width * 0.99, y: height * 1.02)
-                }
-
-                droplet(size: 26).position(x: width * 0.65, y: height * 0.11)
-                droplet(size: 10).position(x: width * 0.58, y: height * 0.057)
-                droplet(size: 15).position(x: width * 0.88, y: height * 0.47)
-                droplet(size: 21).position(x: width * 0.075, y: height * 0.74)
-                droplet(size: 8).position(x: width * 0.15, y: height * 0.79)
+                edges(size)
             }
+            .frame(width: size.width, height: size.height)
             .clipped()
         }
         .ignoresSafeArea()
@@ -111,72 +84,101 @@ struct ScreenBackground: View {
         .accessibilityHidden(true)
     }
 
-    private func fold(warm: Bool) -> some View {
-        let shape = LiquidFold()
-        return shape
-            .fill(
-                RadialGradient(
-                    colors: warm
-                        ? [Theme.cherry, Theme.peach.opacity(0.95), Theme.apricot.opacity(0.78), Theme.glassMilk.opacity(0.58)]
-                        : [Theme.teal.opacity(0.22), Theme.tealLight.opacity(0.22), Theme.glass.opacity(0.46)],
-                    center: UnitPoint(x: 0.53, y: 0.45),
-                    startRadius: 8,
-                    endRadius: 170
-                )
-            )
-            .overlay {
-                shape.stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.92), Theme.glassBright.opacity(0.18), Theme.peachHighlight.opacity(0.72)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 2
-                )
-            }
-            .overlay {
-                shape.stroke(Theme.glassBright.opacity(0.58), lineWidth: 6)
-                    .blur(radius: 3.5)
-                    .clipShape(shape)
-            }
-            .overlay {
-                shape.stroke(LinearGradient(colors: [.white, .white.opacity(0.16), .white.opacity(0.65)], startPoint: .leading, endPoint: .trailing), lineWidth: 6)
-                    .scaleEffect(0.94)
-                    .blur(radius: 1.2)
-                    .clipShape(shape)
-            }
-            .shadow(color: Theme.tealDeep.opacity(0.26), radius: 12, y: 8)
+    @ViewBuilder
+    private func edges(_ size: CGSize) -> some View {
+        let w = size.width
+        let h = size.height
+        switch page {
+        case .tonight:
+            fold(.sunrise, width: w * 0.59, height: h * 0.26, angle: 14)
+                .position(x: w * 0.89, y: h * 0.038)
+            fold(.water, width: w * 0.33, height: h * 0.26, angle: 77)
+                .position(x: w * 1.19, y: h * 0.56)
+            droplet(9).position(x: w * 0.65, y: h * 0.14)
+        case .discover:
+            EllipticalGradient(colors: [Color(hex: 0xB4EFE4), .clear],
+                               center: UnitPoint(x: 0.28, y: 0.84), endRadiusFraction: 0.47)
+            fold(.water, width: w * 0.64, height: h * 0.35, angle: 38)
+                .position(x: w * 0.98, y: h * 0.075)
+            fold(.water, width: w * 0.38, height: h * 0.27, angle: -109)
+                .position(x: -w * 0.145, y: h * 0.63)
+            droplet(7).position(x: w * 0.59, y: h * 0.088)
+            droplet(13).position(x: w * 0.94, y: h * 0.79)
+        case .matches:
+            fold(.water, width: w * 0.58, height: h * 0.23, angle: 20)
+                .position(x: w * 0.91, y: -h * 0.02)
+            fold(.water, width: w * 0.63, height: h * 0.43, angle: -16)
+                .position(x: w * 1.08, y: h * 0.66)
+            fold(.apricot, width: w * 0.58, height: h * 0.25, angle: 192)
+                .position(x: w * 0.05, y: h * 0.985)
+            droplet(24).position(x: w * 0.63, y: h * 0.11)
+            droplet(11).position(x: w * 0.54, y: h * 0.052)
+            droplet(13).position(x: w * 0.84, y: h * 0.43)
+        case .profile, .editor:
+            fold(.water, width: w * 0.45, height: h * 0.25, angle: 38)
+                .position(x: w * 1.07, y: h * 0.018)
+            fold(.water, width: w * 0.51, height: h * 0.29, angle: -161)
+                .position(x: -w * 0.09, y: h * 0.98)
+            fold(.apricot, width: w * 0.59, height: h * 0.23, angle: 120)
+                .position(x: w * 0.97, y: h * 1.025)
+            droplet(15).position(x: w * 0.04, y: h * 0.49)
+        case .neutral:
+            fold(.water, width: w * 0.67, height: h * 0.30, angle: 26)
+                .position(x: w, y: 0)
+            droplet(18).position(x: w * 0.13, y: h * 0.81)
+        }
     }
 
-    private func droplet(size: CGFloat) -> some View {
-        Ellipse()
-            .fill(RadialGradient(colors: [.clear, Theme.glass.opacity(0.26)], center: .center, startRadius: 1, endRadius: size / 2))
-            .overlay {
-                Ellipse()
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [.white.opacity(0.8), Theme.tealLight.opacity(0.1), Theme.glassBright.opacity(0.62)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.2
-                    )
+    private enum Tint {
+        case sunrise, apricot, water
+
+        var colors: [Color] {
+            switch self {
+            case .sunrise: [Color(hex: 0xFF807B), Theme.peach, Theme.apricot.opacity(0.70)]
+            case .apricot: [Theme.apricot.opacity(0.96), Theme.peachSoft.opacity(0.82), Theme.glassMilk.opacity(0.34)]
+            case .water: [.white.opacity(0.05), Theme.glassBright.opacity(0.16), .white.opacity(0.38)]
             }
+        }
+    }
+
+    private func fold(_ tint: Tint, width: CGFloat, height: CGFloat, angle: Double) -> some View {
+        let shape = LiquidFold()
+        return shape
+            .fill(EllipticalGradient(colors: tint.colors, center: .center, endRadiusFraction: 0.58))
+            .overlay {
+                shape.stroke(LinearGradient(colors: [.white, .white.opacity(0.15), .white.opacity(0.80)],
+                                            startPoint: .leading, endPoint: .trailing), lineWidth: 1.2)
+                shape.stroke(.white.opacity(0.46), lineWidth: 8)
+                    .blur(radius: 4)
+                    .clipShape(shape)
+                shape.stroke(LinearGradient(colors: [.white.opacity(0.85), .clear, Theme.glassMilk.opacity(0.70)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 3.8)
+                    .scaleEffect(0.95)
+                    .blur(radius: 0.9)
+            }
+            .frame(width: width, height: height)
+            .rotationEffect(.degrees(angle))
+    }
+
+    private func droplet(_ size: CGFloat) -> some View {
+        Ellipse()
+            .fill(LinearGradient(colors: [.white.opacity(0.38), .clear, .white.opacity(0.35)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay { Ellipse().strokeBorder(.white.opacity(0.44), lineWidth: 1) }
             .frame(width: size, height: size * 0.86)
             .rotationEffect(.degrees(-27))
-            .shadow(color: Theme.lagoon.opacity(0.35), radius: 3, y: 2)
     }
 }
 
+// Unequal lobes let the outer contour turn into a narrow, free-flowing wave.
 private struct LiquidFold: Shape {
     func path(in rect: CGRect) -> Path {
         let outline = Path { path in
-            path.move(to: CGPoint(x: 0.03, y: 0.08))
-            path.addCurve(to: CGPoint(x: 0.92, y: 0.10), control1: CGPoint(x: 0.33, y: -0.07), control2: CGPoint(x: 0.73, y: -0.02))
-            path.addCurve(to: CGPoint(x: 0.90, y: 0.91), control1: CGPoint(x: 1.04, y: 0.26), control2: CGPoint(x: 1.08, y: 0.69))
-            path.addCurve(to: CGPoint(x: 0.49, y: 0.77), control1: CGPoint(x: 0.76, y: 1.10), control2: CGPoint(x: 0.64, y: 0.86))
-            path.addCurve(to: CGPoint(x: 0.13, y: 0.55), control1: CGPoint(x: 0.34, y: 0.68), control2: CGPoint(x: 0.18, y: 0.70))
-            path.addCurve(to: CGPoint(x: 0.03, y: 0.08), control1: CGPoint(x: 0.07, y: 0.40), control2: CGPoint(x: -0.05, y: 0.23))
+            path.move(to: CGPoint(x: 0.03, y: 0.34))
+            path.addCurve(to: CGPoint(x: 0.82, y: 0.05), control1: CGPoint(x: 0.13, y: -0.06), control2: CGPoint(x: 0.54, y: 0.06))
+            path.addCurve(to: CGPoint(x: 0.91, y: 0.92), control1: CGPoint(x: 1.1, y: 0.05), control2: CGPoint(x: 1, y: 0.84))
+            path.addCurve(to: CGPoint(x: 0.50, y: 0.72), control1: CGPoint(x: 0.75, y: 1.10), control2: CGPoint(x: 0.74, y: 0.70))
+            path.addCurve(to: CGPoint(x: 0.03, y: 0.34), control1: CGPoint(x: 0.20, y: 0.75), control2: CGPoint(x: -0.04, y: 0.68))
             path.closeSubpath()
         }
         return outline.applying(CGAffineTransform(a: rect.width, b: 0, c: 0, d: rect.height, tx: rect.minX, ty: rect.minY))
@@ -217,11 +219,11 @@ struct GlassRim<Surface: InsettableShape>: View {
                         ],
                         startPoint: .top, endPoint: .bottom
                     ),
-                    lineWidth: width * 1.65
+                    lineWidth: width * 1.20
                 )
                 .blur(radius: width * 0.53)
                 .clipShape(shape)
-                shape.inset(by: width * 0.84).strokeBorder(
+                shape.inset(by: width * 0.65).strokeBorder(
                     LinearGradient(
                         stops: [
                             .init(color: .white, location: 0),
@@ -233,7 +235,7 @@ struct GlassRim<Surface: InsettableShape>: View {
                         ],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ),
-                    lineWidth: width * 0.78
+                    lineWidth: width * 0.59
                 )
             }
         }
@@ -246,7 +248,7 @@ struct JellyGlassSurface<Surface: InsettableShape>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let shape: Surface
     var tone: JellyGlassTone = .frosted
-    var rim: CGFloat = 3
+    var rim: CGFloat = 2.3
 
     var body: some View {
         ZStack {
@@ -258,23 +260,24 @@ struct JellyGlassSurface<Surface: InsettableShape>: View {
                     shape.fill(.ultraThinMaterial)
                         .environment(\.colorScheme, .light)
                     shape.fill(LinearGradient(
-                        colors: [Theme.glassMilk.opacity(0.69), Theme.glassBright.opacity(0.51), Theme.glass.opacity(0.46)],
+                        colors: [Theme.glassMilk.opacity(0.58), Theme.glassBright.opacity(0.58), Theme.glassBright.opacity(0.39)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                 case .clear:
                     shape.fill(.ultraThinMaterial)
                         .environment(\.colorScheme, .light)
-                        .opacity(0.28)
+                        .opacity(0.23)
                     shape.fill(LinearGradient(
-                        colors: [.white.opacity(0.24), Theme.tealDeep.opacity(0.23), Theme.glass.opacity(0.20)],
+                        colors: [.white.opacity(0.25), Theme.tealLight.opacity(0.04), Theme.glassBright.opacity(0.20)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                 case .sunset:
-                    shape.fill(Theme.teal.opacity(0.15))
+                    shape.fill(.white.opacity(0.08))
                         .glassEffect(.clear, in: shape)
+                        .environment(\.colorScheme, .light)
                     shape.fill(EllipticalGradient(
-                        colors: [Theme.apricot, Theme.peach.opacity(0.96), Theme.cherry.opacity(0.44), .clear],
-                        center: UnitPoint(x: -0.05, y: 0.80), endRadiusFraction: 0.82
+                        colors: [Theme.apricot, Theme.peach.opacity(0.87), Theme.cherry.opacity(0.22), .clear],
+                        center: UnitPoint(x: -0.02, y: 0.80), endRadiusFraction: 0.69
                     ))
                     shape.fill(LinearGradient(
                         colors: [.white.opacity(0.18), .clear, Theme.tealLight.opacity(0.26)],
@@ -284,7 +287,7 @@ struct JellyGlassSurface<Surface: InsettableShape>: View {
             }
             GlassRim(shape: shape, width: rim)
         }
-        .shadow(color: Theme.tealDeep.opacity(0.17), radius: rim * 2, y: rim * 1.4)
+        .shadow(color: Theme.tealDeep.opacity(0.08), radius: rim * 1.6, y: rim * 0.9)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -292,14 +295,12 @@ struct JellyGlassSurface<Surface: InsettableShape>: View {
 
 struct JellyGel<Surface: InsettableShape>: View {
     let shape: Surface
-    var rim: CGFloat = 3
+    var rim: CGFloat = 2.3
 
     var body: some View {
         ZStack {
             shape.fill(Theme.peachGradient)
-                .offset(y: rim * 0.76)
-                .shadow(color: Theme.peachDeep.opacity(0.34), radius: rim * 1.7, y: rim * 1.2)
-            shape.fill(Theme.peachGradient)
+                .shadow(color: Theme.peachDeep.opacity(0.17), radius: rim * 1.5, y: rim)
             shape.fill(EllipticalGradient(
                 colors: [Theme.peachHighlight.opacity(0.78), .white.opacity(0.16), .clear],
                 center: UnitPoint(x: 0.32, y: -0.18), endRadiusFraction: 0.67
@@ -307,8 +308,8 @@ struct JellyGel<Surface: InsettableShape>: View {
             shape.fill(LinearGradient(
                 stops: [
                     .init(color: .clear, location: 0.40),
-                    .init(color: Color(hex: 0xFF5E47).opacity(0.26), location: 0.71),
-                    .init(color: Theme.apricot.opacity(0.80), location: 1)
+                    .init(color: Color(hex: 0xFF7B60).opacity(0.12), location: 0.71),
+                    .init(color: Theme.apricot.opacity(0.56), location: 1)
                 ],
                 startPoint: .top, endPoint: .bottom
             ))
@@ -331,17 +332,18 @@ struct GelMedallion<Label: View>: View {
                     colors: [Theme.peachSoft, .white, Theme.glass, Theme.peachSoft, Theme.peach, Theme.glassMilk, Theme.peachSoft],
                     center: .center
                 ))
-                .opacity(0.79)
-                .overlay { GlassRim(shape: Circle(), width: 3) }
-                .shadow(color: Theme.peachDeep.opacity(0.28), radius: 5, y: 4)
+                .opacity(0.68)
+                .overlay { GlassRim(shape: Circle(), width: 2.1) }
+                .shadow(color: Theme.peachDeep.opacity(0.14), radius: 4, y: 2)
             Circle()
                 .strokeBorder(.white.opacity(0.72), lineWidth: 1)
                 .padding(3)
-            JellyGel(shape: Circle(), rim: 3)
-                .padding(6)
+            JellyGel(shape: Circle(), rim: 2.3)
+                .padding(5)
             label
         }
         .frame(width: diameter, height: diameter)
+        .contentShape(Circle())
     }
 }
 
@@ -357,7 +359,7 @@ struct GelPressStyle: ButtonStyle {
 }
 
 extension View {
-    func jellyGlass(cornerRadius: CGFloat = 28, tone: JellyGlassTone = .frosted, rim: CGFloat = 3) -> some View {
+    func jellyGlass(cornerRadius: CGFloat = 28, tone: JellyGlassTone = .frosted, rim: CGFloat = 2.3) -> some View {
         background { JellyGlassSurface(shape: RoundedRectangle(cornerRadius: cornerRadius), tone: tone, rim: rim) }
     }
 
@@ -365,7 +367,7 @@ extension View {
         background { JellyGlassSurface(shape: Capsule(), tone: tone, rim: 1.6) }
     }
 
-    func jellyGel<Surface: InsettableShape>(in shape: Surface, rim: CGFloat = 3) -> some View {
+    func jellyGel<Surface: InsettableShape>(in shape: Surface, rim: CGFloat = 2.3) -> some View {
         background { JellyGel(shape: shape, rim: rim) }
     }
 }
@@ -378,11 +380,11 @@ struct JellyPrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline.weight(.bold))
             .foregroundStyle(.white)
-            .shadow(color: Theme.peachDeep.opacity(0.7), radius: 1, y: 1)
+            .shadow(color: Theme.peachDeep.opacity(0.36), radius: 1, y: 1)
             .padding(.horizontal, 22)
             .padding(.vertical, 12)
             .frame(minHeight: 44)
-            .jellyGel(in: Capsule(), rim: 3.6)
+            .jellyGel(in: Capsule(), rim: 2.5)
             .contentShape(Capsule())
             .opacity(isEnabled ? 1 : 0.72)
             .scaleEffect(x: configuration.isPressed && !reduceMotion ? 1.018 : 1,
@@ -429,6 +431,9 @@ struct RemotePhoto: View {
                 Theme.peachGradient.overlay { ProgressView().tint(.white) }
             }
         }
+        // A scaled-to-fill image can extend beyond its clipped frame.
+        // Its enclosing button or photo card owns the hit target.
+        .allowsHitTesting(false)
     }
 }
 
@@ -473,7 +478,7 @@ struct PeachMark: View {
             leaf(width: 0.32, angle: -21).offset(x: size * 0.17, y: -size * 0.35)
         }
         .frame(width: size, height: size)
-        .shadow(color: Theme.peachDeep.opacity(0.38), radius: size * 0.07, y: size * 0.07)
+        .shadow(color: Theme.peachDeep.opacity(0.21), radius: size * 0.05, y: size * 0.044)
         .accessibilityHidden(true)
     }
 
@@ -504,43 +509,95 @@ private struct PeachShape: Shape {
 }
 
 struct SlapPeachWordmark: View {
+    enum Style { case tonight, discover, matches, profile, editor }
     var compact = false
     var tagline: LocalizedStringKey? = nil
-    var badge = false
+    let style: Style
 
     var body: some View {
-        HStack(spacing: compact ? 8 : 10) {
-            if badge {
-                PeachMark(size: 32)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "hand.raised.fill")
-                            .foregroundStyle(.white.opacity(0.94))
-                            .font(.system(size: 15))
-                            .rotationEffect(.degrees(33))
-                    }
-                    .frame(width: 40, height: 40)
-                    .jellyGlass(cornerRadius: 12, tone: .clear, rim: 2.2)
-            } else {
-                PeachMark(size: compact ? 34 : 40)
-            }
+        let layout = style == .discover
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: -5))
+            : AnyLayout(HStackLayout(spacing: 1))
+        HStack(spacing: 8) {
+            symbol
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 0) {
-                    Text(verbatim: "Slap")
-                        .foregroundStyle(.white)
+                layout {
+                    Text(verbatim: "Slap").foregroundStyle(.white)
                     Text(verbatim: "Peach")
-                        .foregroundStyle(LinearGradient(colors: [Theme.peachHighlight, Theme.peach, Theme.cherry], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [Theme.peachHighlight, Theme.peach, Theme.cherry],
+                                                       startPoint: .top, endPoint: .bottom))
                 }
-                .font(.system(size: compact ? 20 : 26, weight: .heavy, design: .rounded))
-                .shadow(color: Theme.tealDeep.opacity(0.34), radius: 2, y: 1)
+                .font(.system(size: compact ? 22 : 26, weight: .heavy, design: .rounded))
+                .tracking(-0.6)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
                 if let tagline {
                     Text(tagline)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .tracking(style == .tonight ? 0.9 : 0.2)
+                        .foregroundStyle(.white.opacity(0.94))
                 }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Slap Peach")
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var symbol: some View {
+        switch style {
+        case .tonight:
+            PeachMark(size: 41)
+                .overlay {
+                    HStack(spacing: 7) {
+                        Ellipse().frame(width: 3.6, height: 7)
+                        Image(systemName: "chevron.left").font(.system(size: 7, weight: .black))
+                    }
+                    .foregroundStyle(Color(hex: 0x882C30))
+                    .offset(y: 2)
+                }
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkle").font(.caption.bold()).offset(x: 5, y: -2)
+                        .foregroundStyle(.white)
+                }
+                .rotationEffect(.degrees(-7))
+        case .discover:
+            PeachMark(size: 34)
+                .rotationEffect(.degrees(12))
+                .overlay(alignment: .bottomLeading) {
+                    Image(systemName: "wind").font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white).rotationEffect(.degrees(-25))
+                }
+                .frame(width: 44, height: 44)
+                .jellyGlass(cornerRadius: 13, tone: .clear, rim: 2)
+        case .matches:
+            PeachMark(size: 38)
+                .rotationEffect(.degrees(7))
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles").font(.caption).foregroundStyle(.white)
+                        .offset(x: 6, y: -3)
+                }
+        case .profile:
+            PeachMark(size: 36)
+                .rotationEffect(.degrees(-12))
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "heart.fill").font(.system(size: 14))
+                        .foregroundStyle(Theme.glassMilk)
+                        .rotationEffect(.degrees(13))
+                        .offset(x: 1, y: -2)
+                }
+        case .editor:
+            PeachMark(size: 32)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "hand.raised.fill")
+                        .foregroundStyle(.white)
+                        .font(.system(size: 15))
+                        .rotationEffect(.degrees(33))
+                }
+                .frame(width: 40, height: 40)
+                .jellyGlass(cornerRadius: 12, tone: .clear, rim: 2)
+        }
     }
 }
 
@@ -606,5 +663,6 @@ struct JellyOrb: View {
             }
         }
         .frame(width: size, height: size)
+        .contentShape(Circle())
     }
 }

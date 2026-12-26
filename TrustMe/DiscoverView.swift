@@ -1,39 +1,107 @@
 import SwiftUI
 
 struct DiscoverHubView: View {
-    @State private var mode = "Swipe"
+    @EnvironmentObject private var session: SessionStore
+    @State private var showPrompts = false
+    @State private var showPreferences = false
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if mode == "Swipe" {
-                    DiscoverView(onPrompts: { mode = "Prompts" })
-                } else {
-                    VStack(spacing: 0) {
-                        HStack {
-                            SlapPeachWordmark(compact: true, tagline: "flirt a little.")
-                            Spacer()
-                            Button("Swipe") { mode = "Swipe" }
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .jellyPill()
-                        }
-                        .padding(.horizontal, 18)
-                        .padding(.top, 8)
+            VStack(spacing: 8) {
+                HStack(spacing: 9) {
+                    SlapPeachWordmark(compact: true, tagline: "flirt a little.", style: .discover)
+                    Spacer(minLength: 0)
+                    Button { showPreferences = true } label: {
+                        JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Preferences")
+                    .accessibilityIdentifier("discover.preferences")
+                    Button {
+                        showPrompts.toggle()
+                    } label: {
+                        Text(showPrompts ? "Swipe" : "Prompts")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(Theme.ink)
+                            .padding(.horizontal, 12)
+                            .frame(height: 36)
+                            .jellyPill(tone: .frosted)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("discover.mode")
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                Group {
+                    if showPrompts {
                         PromptsDiscoverView()
+                    } else {
+                        DiscoverView()
                     }
                 }
+                .id(session.me?.preferences)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(ScreenBackground())
+            .background(ScreenBackground(page: .discover))
             .toolbar(.hidden, for: .navigationBar)
+        }
+        .fullScreenCover(isPresented: $showPreferences) {
+            PreferencesView()
         }
     }
 }
 
+struct DiscoveryLoadError: View {
+    let message: String
+    let retry: () async -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(message).foregroundStyle(Theme.ink)
+            Button("Try again") { Task { await retry() } }.buttonStyle(.jellyPrimary)
+        }
+        .padding(22)
+        .jellyGlass(cornerRadius: 24)
+        .padding(.horizontal, 18)
+    }
+}
+
+private struct PeachCharm: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            PeachMark(size: 54).rotationEffect(.degrees(13))
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 29, weight: .medium))
+                .foregroundStyle(.white)
+                .shadow(color: Theme.peachDeep.opacity(0.32), radius: 2, y: 2)
+                .rotationEffect(.degrees(36))
+                .offset(x: -7, y: 13)
+            ForEach(0..<3, id: \.self) { index in
+                Capsule().fill(.white)
+                    .frame(width: 2, height: index == 1 ? 14 : 8)
+                    .rotationEffect(.degrees(Double(62 - index * 17)))
+                    .offset(x: -34 + CGFloat(index * 7), y: 22 + CGFloat(index * 5))
+            }
+            Image(systemName: "sparkle").font(.footnote).foregroundStyle(.white).offset(x: -26, y: -18)
+            Circle().fill(Theme.peachSoft).frame(width: 4, height: 4).offset(x: 20, y: 29)
+        }
+        .frame(width: 60, height: 64)
+        .phaseAnimator(reduceMotion ? [false] : [false, true]) { content, raised in
+            content
+                .rotationEffect(.degrees(raised ? 5 : -4), anchor: .top)
+                .offset(y: raised ? -2 : 1)
+        } animation: { _ in .easeInOut(duration: 1.65) }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct DiscoverView: View {
-    var onPrompts: (() -> Void)? = nil
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
     @State private var errorMessage: String?
@@ -43,7 +111,6 @@ struct DiscoverView: View {
 
     var body: some View {
         ZStack {
-            ScreenBackground()
             ScrollView {
                 discoveryContent
                     .padding(.vertical, 10)
@@ -55,34 +122,13 @@ struct DiscoverView: View {
                 MatchBanner(profile: matched) { self.matched = nil }
             }
         }
-        .toolbar {
-            if let profile = profiles.first {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SafetyMenu(userId: profile.id) {
-                        profiles.removeAll { $0.id == profile.id }
-                    }
-                }
-            }
-        }
         .task { await load() }
         .refreshable { await load() }
+        .onDisappear { player.stop() }
     }
 
     private var discoveryContent: some View {
         VStack(spacing: 10) {
-            HStack {
-                SlapPeachWordmark(compact: true, tagline: "flirt a little.")
-                Spacer()
-                if let onPrompts {
-                    Button("Prompts", action: onPrompts)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .jellyPill()
-                }
-            }
-            .padding(.horizontal, 18)
             if loading {
                 ProgressView("Finding people")
                     .tint(.white)
@@ -94,6 +140,8 @@ struct DiscoverView: View {
                 lockedDiscoverCard(profile)
             } else if let profile = profiles.first {
                 unlockedDiscoverCard(profile)
+            } else if let errorMessage {
+                DiscoveryLoadError(message: errorMessage, retry: load)
             } else {
                 VStack(spacing: 8) {
                     Text("You're all caught up")
@@ -107,9 +155,19 @@ struct DiscoverView: View {
                 .jellyGlass(cornerRadius: 24)
                 .padding(.horizontal, 18)
             }
-            if let errorMessage {
+            if let errorMessage, !profiles.isEmpty {
                 Text(errorMessage).foregroundStyle(.white).font(.footnote)
             }
+        }
+    }
+
+    private func photoAccessories(for profile: Profile) -> some View {
+        HStack(alignment: .top, spacing: 2) {
+            SafetyMenu(userId: profile.id) {
+                profiles.removeAll { $0.id == profile.id }
+            }
+            .padding(.top, 18)
+            PeachCharm().offset(x: 11, y: -8)
         }
     }
 
@@ -117,18 +175,16 @@ struct DiscoverView: View {
         VoiceIntroCard(profile: profile) {
             Task { await unlock(profile) }
         }
+        .id(profile.id)
+        .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
         .padding(.horizontal, 18)
     }
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
         VStack(spacing: 10) {
             ProfileHeroCard(profile: profile, height: 356)
-                .overlay(alignment: .topTrailing) {
-                    SafetyMenu(userId: profile.id) {
-                        profiles.removeAll { $0.id == profile.id }
-                    }
-                    .padding(16)
-                }
+                .id(profile.id)
+                .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
                 .simultaneousGesture(
@@ -196,14 +252,15 @@ struct DiscoverView: View {
                     .foregroundStyle(.white)
             }
             .padding(12)
-            .shadow(color: Theme.peachDeep.opacity(0.65), radius: 1, y: 1)
+            .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
             .jellyGel(in: RoundedRectangle(cornerRadius: 20))
             .padding(.horizontal, 18)
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
-                    .font(.subheadline)
-                    .foregroundStyle(.white)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 22)
             }
 
@@ -230,7 +287,7 @@ struct DiscoverView: View {
                         JellyOrb(icon: "bolt.fill", fill: false, size: 52)
                         Text("Slap")
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.ink)
                     }
                 }
                 .buttonStyle(GelPressStyle())
@@ -246,27 +303,13 @@ struct DiscoverView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 60)
-                    .shadow(color: Theme.peachDeep.opacity(0.67), radius: 1, y: 1)
-                    .jellyGel(in: Capsule(), rim: 3.5)
+                    .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
+                    .jellyGel(in: Capsule(), rim: 2.5)
                 }
                 .buttonStyle(GelPressStyle())
             }
             .padding(.horizontal, 18)
         }
-    }
-
-    private func actionOrb(title: LocalizedStringKey, icon: String, fill: Bool, size: CGFloat = 68, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                JellyOrb(icon: icon, fill: fill, size: size)
-                Text(title)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .shadow(color: Theme.tealDeep.opacity(0.35), radius: 2, y: 1)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
     }
 
     private func stamp(_ text: String, color: Color) -> some View {
@@ -281,6 +324,7 @@ struct DiscoverView: View {
 
     private func load() async {
         loading = true
+        errorMessage = nil
         defer { loading = false }
         do {
             profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }

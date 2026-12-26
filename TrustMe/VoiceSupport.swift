@@ -144,7 +144,10 @@ struct VoiceIntroCard: View {
                 // Voice-first ritual: photo stays a blurred silhouette
                 // until the intro has been heard.
                 ZStack {
-                    Theme.peachGradient
+                    LinearGradient(colors: [Theme.tealLight, Theme.tealMid, Theme.glass],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    EllipticalGradient(colors: [Theme.peachSoft, .clear],
+                                       center: UnitPoint(x: 0.99, y: 1), endRadiusFraction: 0.38)
                     Image(systemName: "person.fill")
                         .font(.system(size: 84))
                         .foregroundStyle(.white.opacity(0.85))
@@ -158,7 +161,7 @@ struct VoiceIntroCard: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(Capsule().fill(.black.opacity(0.28)))
+                    .background(Capsule().fill(Theme.lagoon.opacity(0.63)))
                 }
                 .frame(height: 190)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))

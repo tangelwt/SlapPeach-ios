@@ -64,7 +64,7 @@ struct ProfileHeroCard: View {
                     .padding(14)
             }
         }
-        .overlay { GlassRim(shape: frameShape, width: 4) }
+        .overlay { GlassRim(shape: frameShape, width: 2.8) }
         .overlay(alignment: .top) {
             if profile.photos.count > 1 {
                 HStack(spacing: 6) {
@@ -87,7 +87,7 @@ struct ProfileHeroCard: View {
                 }
             }
         }
-        .shadow(color: Theme.tealDeep.opacity(0.28), radius: 18, y: 10)
+        .shadow(color: Theme.tealDeep.opacity(0.12), radius: 10, y: 5)
     }
 }
 
@@ -231,7 +231,7 @@ struct NearbyAvatarBubble: View {
                     ))
                     .frame(width: 60, height: 60)
                     .overlay { GlassRim(shape: Circle(), width: 2.5) }
-                    .shadow(color: Theme.tealDeep.opacity(0.25), radius: 4, y: 3)
+                    .shadow(color: Theme.tealDeep.opacity(0.14), radius: 3, y: 2)
                 if let photo = profile.photos.first {
                     RemotePhoto(url: photo.url)
                         .frame(width: 53, height: 53)
@@ -263,9 +263,9 @@ struct NearbyAvatarBubble: View {
                     Text(profile.city.split(separator: ",").first.map(String.init) ?? profile.city)
                 }
             }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.78))
-                .lineLimit(1)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.91))
+            .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
     }

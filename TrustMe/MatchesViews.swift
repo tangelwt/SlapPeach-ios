@@ -15,14 +15,16 @@ struct MatchesListView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScreenBackground()
+                ScreenBackground(page: .matches)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
-                        HStack(alignment: .top) {
+                        SlapPeachWordmark(style: .matches)
+                        HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                SlapPeachWordmark(compact: true, tagline: "tonight • nearby • real")
                                 Text("Matches")
                                     .font(.system(size: 36, weight: .heavy, design: .rounded))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
                                     .foregroundStyle(.white)
                                 Text("\(adultMatches.count) new people slapped you back")
                                     .font(.subheadline.weight(.medium))
@@ -99,6 +101,7 @@ struct MatchesListView: View {
                                                     .lineLimit(1)
                                             }
                                             .frame(width: 78)
+                                            .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -164,7 +167,8 @@ struct MatchesListView: View {
                                         }
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
-                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2.4)
+                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 1.9)
+                                        .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -292,7 +296,7 @@ struct ChatView: View {
             }
             .padding(12)
         }
-        .background(ScreenBackground())
+        .background(ScreenBackground(page: .matches))
         .navigationTitle(match.profile.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

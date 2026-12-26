@@ -3,6 +3,7 @@
 "Discover" = "发现";
 "Likes" = "喜欢我";
 "Matches" = "匹配";
+"Match" = "匹配";
 "Profile" = "我的";
 "Swipe" = "刷卡";
 "Prompts" = "话题";
@@ -268,3 +269,4 @@
 "Photography" = "摄影";
 "Food" = "美食";
 "Trivia" = "知识问答";
+"Try again" = "重试";

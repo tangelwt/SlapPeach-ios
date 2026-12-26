@@ -2,32 +2,42 @@ import SwiftUI
 
 struct ProfileHomeView: View {
     @EnvironmentObject private var session: SessionStore
-    @State private var editing = false
-    @State private var preferences = false
+    private enum Sheet: String, Identifiable {
+        case preferences, editor
+        var id: String { rawValue }
+    }
+    @State private var sheet: Sheet?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack {
-                        SlapPeachWordmark(compact: true)
+                        SlapPeachWordmark(compact: true, style: .profile)
                         Spacer()
-                        Button { preferences = true } label: {
-                            JellyOrb(icon: "slider.horizontal.3", fill: false, size: 42)
+                        Button { sheet = .preferences } label: {
+                            JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel("Preferences")
-                        Button { editing = true } label: {
-                            JellyOrb(icon: "pencil", fill: false, size: 42)
+                        .accessibilityIdentifier("profile.preferences")
+                        Button { sheet = .editor } label: {
+                            JellyOrb(icon: "pencil", fill: false, size: 40)
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
                         }
                         .accessibilityLabel("Edit profile")
+                        .accessibilityIdentifier("profile.edit")
                     }
-                    .buttonStyle(GelPressStyle())
+                    .buttonStyle(.plain)
                     if let me = session.me {
                         if let photo = me.photos.first {
                             Color.clear.frame(height: 240)
                                 .overlay { RemotePhoto(url: photo.url) }
                                 .clipShape(RoundedRectangle(cornerRadius: 28))
-                                .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 4) }
+                                .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 2.5) }
+                                .allowsHitTesting(false)
                         }
                         Text("\(me.displayName), \(me.age)")
                             .font(.largeTitle.bold())
@@ -90,13 +100,15 @@ struct ProfileHomeView: View {
                 .padding(18)
                 .padding(.bottom, 16)
             }
-            .background(ScreenBackground())
+            .background(ScreenBackground(page: .profile))
             .toolbar(.hidden, for: .navigationBar)
-            .fullScreenCover(isPresented: $editing) {
-                if let profile = session.me { ProfileEditor(profile: profile) }
-            }
-            .fullScreenCover(isPresented: $preferences) {
+        }
+        .fullScreenCover(item: $sheet) { destination in
+            switch destination {
+            case .preferences:
                 PreferencesView()
+            case .editor:
+                if let profile = session.me { ProfileEditor(profile: profile) }
             }
         }
     }
@@ -111,7 +123,7 @@ struct ProfileHeader: View {
     var body: some View {
         VStack(spacing: 5) {
             ZStack {
-                SlapPeachWordmark(badge: true)
+                SlapPeachWordmark(style: .editor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.70)
                     .padding(.horizontal, 51)
@@ -127,6 +139,7 @@ struct ProfileHeader: View {
                     }
                     .buttonStyle(GelPressStyle())
                     .accessibilityLabel(onboarding ? "Sign out" : "Close")
+                    .accessibilityIdentifier("profile.close")
                     Spacer()
                     if let completed {
                         Text("\(completed) / 4")
@@ -198,7 +211,7 @@ extension View {
             .padding(.horizontal, 15)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .jellyGlass(cornerRadius: 25, rim: 4.5)
+            .jellyGlass(cornerRadius: 25, rim: 3)
     }
 
     func editorTag() -> some View {
@@ -303,7 +316,7 @@ struct PreferencesView: View {
             .padding(.vertical, 10)
         }
         .fontDesign(.rounded)
-        .background(ScreenBackground(editor: true))
+        .background(ScreenBackground(page: .editor))
         .environment(\.colorScheme, .light)
         .onAppear {
             if let prefs = session.me?.preferences {
@@ -458,7 +471,7 @@ struct SafetyView: View {
             .padding(18)
             .padding(.bottom, 110)
         }
-        .background(ScreenBackground())
+        .background(ScreenBackground(page: .profile))
         .navigationTitle("Safety")
     }
 

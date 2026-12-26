@@ -25,7 +25,7 @@ struct TonightView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScreenBackground()
+                ScreenBackground(page: .tonight)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 10) {
                         header
@@ -82,7 +82,7 @@ struct TonightView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            SlapPeachWordmark(tagline: "tonight • nearby • real")
+            SlapPeachWordmark(tagline: "tonight • nearby • real", style: .tonight)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
             Spacer(minLength: 0)
@@ -182,7 +182,7 @@ struct TonightView: View {
         .foregroundStyle(.white)
         .padding(.vertical, 13)
         .padding(.horizontal, 16)
-        .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 5)
+        .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 3.3)
     }
 
     private func countdown(_ remaining: Int, open: Bool) -> some View {
