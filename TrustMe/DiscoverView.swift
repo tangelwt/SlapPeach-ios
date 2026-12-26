@@ -6,23 +6,24 @@ struct DiscoverHubView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                HStack {
-                    SlapPeachWordmark(compact: true)
-                    Spacer()
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                Picker("Discover mode", selection: $mode) {
-                    Text("Swipe").tag("Swipe")
-                    Text("Prompts").tag("Prompts")
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
                 if mode == "Swipe" {
-                    DiscoverView()
+                    DiscoverView(onPrompts: { mode = "Prompts" })
                 } else {
-                    PromptsDiscoverView()
+                    VStack(spacing: 0) {
+                        HStack {
+                            SlapPeachWordmark(compact: true, tagline: "flirt a little.")
+                            Spacer()
+                            Button("Swipe") { mode = "Swipe" }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .jellyPill()
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 8)
+                        PromptsDiscoverView()
+                    }
                 }
             }
             .background(ScreenBackground())
@@ -32,6 +33,7 @@ struct DiscoverHubView: View {
 }
 
 struct DiscoverView: View {
+    var onPrompts: (() -> Void)? = nil
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
     @State private var errorMessage: String?
@@ -42,7 +44,20 @@ struct DiscoverView: View {
     var body: some View {
         ZStack {
             ScreenBackground()
-            VStack(spacing: 16) {
+            VStack(spacing: 10) {
+                HStack {
+                    SlapPeachWordmark(compact: true, tagline: "flirt a little.")
+                    Spacer()
+                    if let onPrompts {
+                        Button("Prompts", action: onPrompts)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .jellyPill()
+                    }
+                }
+                .padding(.horizontal, 18)
                 if loading {
                     ProgressView("Finding people")
                         .tint(.white)
@@ -73,7 +88,7 @@ struct DiscoverView: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, 8)
-            .padding(.bottom, 108)
+            .padding(.bottom, 128)
 
             if let matched {
                 Color.black.opacity(0.28).ignoresSafeArea()
@@ -101,8 +116,8 @@ struct DiscoverView: View {
     }
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
-        VStack(spacing: 16) {
-            ProfileHeroCard(profile: profile, height: 424)
+        VStack(spacing: 10) {
+            ProfileHeroCard(profile: profile, height: 356)
                 .overlay(alignment: .topTrailing) {
                     SafetyMenu(userId: profile.id) {
                         profiles.removeAll { $0.id == profile.id }
@@ -142,54 +157,116 @@ struct DiscoverView: View {
                 HStack(spacing: 12) {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .foregroundStyle(.white)
-                    VoiceWaveform(isPlaying: player.isPlaying, tint: .white)
-                    Text("\(Int(profile.voiceSeconds ?? 15))s")
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Theme.peachGradient))
+                    VoiceWaveform(isPlaying: player.isPlaying)
+                    Text("0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.ink)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
             .buttonStyle(.plain)
-            .jellyPill()
+            .jellyGlass(cornerRadius: 24)
             .disabled(profile.voiceUrl == nil)
+            .padding(.horizontal, 18)
 
-            HStack(spacing: 22) {
-                actionOrb(title: "Pass", icon: "xmark", fill: false) {
-                    Task { await pass(profile) }
+            HStack(spacing: 10) {
+                JellyOrb(icon: "moon.stars.fill", fill: true, size: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tonight nearby")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                    Text("Free this evening • 1–2h")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white.opacity(0.86))
                 }
-                actionOrb(title: "Slap", icon: "hand.raised.fill", fill: true) {
-                    Task { await like(profile) }
-                }
-                actionOrb(title: "Kiss", icon: "heart.fill", fill: true) {
-                    Task { await like(profile) }
-                }
+                Spacer()
+                Text("3 people")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
             }
+            .padding(12)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Theme.peachGradient)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .stroke(Color.white.opacity(0.45), lineWidth: 1.2)
+            }
+            .padding(.horizontal, 18)
+
+            if !profile.bio.isEmpty {
+                Text(profile.bio)
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 22)
+            }
+
+            HStack(spacing: 14) {
+                Button {
+                    Task { await pass(profile) }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "xmark")
+                            .font(.title2.bold())
+                        Text("Pass")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 86, height: 64)
+                    .jellyGlass(cornerRadius: 22)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { await like(profile) }
+                } label: {
+                    VStack(spacing: 4) {
+                        JellyOrb(icon: "bolt.fill", fill: false, size: 52)
+                        Text("Slap")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    Task { await like(profile) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "heart.fill")
+                        Text("Kiss")
+                    }
+                    .font(.headline.weight(.heavy))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 64)
+                    .background(Capsule().fill(Theme.peachGradient))
+                    .overlay {
+                        Capsule()
+                            .fill(LinearGradient(colors: [Theme.peachHighlight.opacity(0.7), .clear], startPoint: .top, endPoint: .center))
+                            .padding(2)
+                    }
+                    .overlay { Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1.3) }
+                    .shadow(color: Theme.peachDeep.opacity(0.4), radius: 10, y: 6)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
         }
     }
 
-    private func actionOrb(title: LocalizedStringKey, icon: String, fill: Bool, action: @escaping () -> Void) -> some View {
+    private func actionOrb(title: LocalizedStringKey, icon: String, fill: Bool, size: CGFloat = 68, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                    Image(systemName: icon)
-                    .font(.title2.bold())
-                    .foregroundStyle(fill ? .white : Theme.ink)
-                    .frame(width: 60, height: 60)
-                    .background {
-                        Circle().fill(fill ? AnyShapeStyle(Theme.peachGradient) : AnyShapeStyle(Theme.jellyGlassFill))
-                    }
-                    .overlay {
-                        Circle()
-                            .fill(LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .center))
-                            .padding(3)
-                    }
-                    .overlay {
-                        Circle().stroke(Color.white.opacity(0.8), lineWidth: 1.6)
-                    }
-                    .shadow(color: (fill ? Theme.accent : Theme.tealDeep).opacity(0.35), radius: 10, y: 5)
+                JellyOrb(icon: icon, fill: fill, size: size)
                 Text(title)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
+                    .shadow(color: Theme.tealDeep.opacity(0.35), radius: 2, y: 1)
             }
         }
         .buttonStyle(.plain)
