@@ -44,6 +44,8 @@
 	<string>Slap Peach uses the camera so you can take a profile photo.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Slap Peach uses the microphone so you can record a short voice introduction.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Slap Peach uses your location to show how far away people near you are. Your exact location is never shown to other people.</string>
 	<key>TRUSTME_API_BASE_URL</key>
 	<string>http://127.0.0.1:8787</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

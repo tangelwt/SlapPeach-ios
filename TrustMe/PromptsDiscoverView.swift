@@ -147,6 +147,9 @@ struct PromptsDiscoverView: View {
     private func load() async {
         loading = true
         defer { loading = false }
+        // See DiscoverView.load(): coarse location first, silently
+        // degrading to the backend fallback distance on any failure.
+        _ = await LocationManager.shared.reportLocationIfNeeded()
         do {
             profiles = try await APIClient.shared.discover(mode: "prompts")
             index = 0
