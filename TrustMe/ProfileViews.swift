@@ -223,6 +223,42 @@ struct PreferencesView: View {
                         .frame(minWidth: 164)
                 }
                 .buttonStyle(.jellyPrimary)
+                VStack(spacing: 8) {
+                    NavigationLink {
+                        SafetyView()
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "checkmark.shield.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 35, height: 21)
+                                .jellyGel(in: Capsule(), rim: 1.8)
+                            Text("Safety center").font(.headline.bold()).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
+                        }
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                    }
+                    Button {
+                        Task { await session.signOut() }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 35, height: 21)
+                                .jellyGel(in: Capsule(), rim: 1.8)
+                            Text("Sign out").font(.headline.bold()).foregroundStyle(Theme.ink)
+                            Spacer()
+                        }
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                    }
+                }
+                .buttonStyle(.plain)
+                .editorCard()
             }
             .disabled(saving)
             .padding(.horizontal, 17)

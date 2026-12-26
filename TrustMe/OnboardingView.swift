@@ -137,8 +137,9 @@ struct ProfileEditor: View {
 
 
     /// Entries that used to live on the old Me page, integrated into the
-    /// editor page: paid matches (with diamond balance), preferences
-    /// (what I'm looking for), safety center, and sign out. Prompts
+    /// editor page: paid matches (with diamond balance) and preferences
+    /// (what I'm looking for; safety center and sign out live inside
+    /// preferences). Prompts
     /// (including "The way to win me over") are the prompt card above.
     private var meLinksCard: some View {
         VStack(spacing: 8) {
@@ -154,17 +155,6 @@ struct ProfileEditor: View {
                     .toolbar(.hidden, for: .tabBar)
             } label: {
                 meLinkRow(icon: "slider.horizontal.3", title: "Preferences", detail: nil)
-            }
-            NavigationLink {
-                SafetyView()
-                    .toolbar(.hidden, for: .tabBar)
-            } label: {
-                meLinkRow(icon: "checkmark.shield.fill", title: "Safety center", detail: nil)
-            }
-            Button {
-                Task { await session.signOut() }
-            } label: {
-                meLinkRow(icon: "rectangle.portrait.and.arrow.right", title: "Sign out", detail: nil)
             }
         }
         .buttonStyle(.plain)
