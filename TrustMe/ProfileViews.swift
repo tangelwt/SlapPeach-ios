@@ -26,7 +26,8 @@ struct ProfileHomeView: View {
 
 struct ProfileHeader: View {
     var title: LocalizedStringKey
-    var completed: Int? = nil
+    /// Profile completion percentage, 0-100.
+    var progressPercent: Double? = nil
     var onboarding = false
     var showsClose = true
     /// Me tab: preferences entry back in the top-right corner, with the
@@ -42,6 +43,9 @@ struct ProfileHeader: View {
                     .minimumScaleFactor(0.70)
                     .padding(.horizontal, 51)
                 HStack {
+                    if showsPreferences, let progressPercent {
+                        percentPill(progressPercent)
+                    }
                     if showsClose {
                     Button(action: close) {
                         Image(systemName: onboarding ? "rectangle.portrait.and.arrow.right" : "xmark")
@@ -69,23 +73,18 @@ struct ProfileHeader: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Preferences")
                         .accessibilityIdentifier("profile.preferences")
-                    } else if let completed {
-                        Text("\(completed) / 4")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
-                            .jellyPill()
-                            .accessibilityLabel("\(completed) of 4 profile sections complete")
+                    } else if let progressPercent {
+                        percentPill(progressPercent)
                     }
                 }
             }
-            if let completed {
+            if let progressPercent {
                 GeometryReader { frame in
                     Capsule().fill(.white.opacity(0.22))
                         .overlay { Capsule().strokeBorder(.white.opacity(0.36), lineWidth: 1) }
-                    if completed > 0 {
+                    if progressPercent > 0 {
                         JellyGel(shape: Capsule(), rim: 1)
-                            .frame(width: frame.size.width * CGFloat(completed) / 4)
+                            .frame(width: frame.size.width * CGFloat(min(max(progressPercent, 0), 100)) / 100)
                     }
                 }
                 .frame(height: 7)
@@ -99,7 +98,7 @@ struct ProfileHeader: View {
                 PeachMark(size: 22)
             }
             .shadow(color: Theme.tealDeep.opacity(0.30), radius: 2, y: 1)
-            if completed != nil {
+            if progressPercent != nil {
                 Text("Add a few fun details so people can get to know the real you.")
                     .font(.footnote.weight(.medium))
                     .multilineTextAlignment(.center)
@@ -107,6 +106,16 @@ struct ProfileHeader: View {
         }
         .foregroundStyle(.white)
     }
+    private func percentPill(_ percent: Double) -> some View {
+        let value = Int(min(max(percent, 0), 100).rounded())
+        return Text(verbatim: "\(value)%")
+            .font(.caption.bold())
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .jellyPill()
+            .accessibilityLabel("\(value) percent profile complete")
+    }
+
 }
 
 struct EditorHeading: View {

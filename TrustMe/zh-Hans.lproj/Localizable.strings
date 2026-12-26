@@ -232,7 +232,7 @@
 "Done" = "完成";
 "Set up your profile" = "完善资料";
 "Add a few fun details so people can get to know the real you." = "分享一点日常，让大家认识真实的你。";
-"%lld of 4 profile sections complete" = "已完成 4 项资料中的 %lld 项";
+"%lld percent profile complete" = "资料完成度 %lld%%";
 "Add photos" = "添加照片";
 "%lld of 6 added" = "已添加 %lld / 6";
 "View photo %lld" = "查看第 %lld 张照片";

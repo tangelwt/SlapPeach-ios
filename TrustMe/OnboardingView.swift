@@ -54,17 +54,40 @@ struct ProfileEditor: View {
         recorder.fileURL?.absoluteString ?? draft.voiceUrl
     }
 
-    private var completedSections: Int {
-        let hasAnswer = !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasBio = !draft.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return [!draft.photos.isEmpty, hasAnswer, voiceURL != nil && !recorder.isRecording, hasBio].filter { $0 }.count
+    /// Profile completion as a percentage (0-100). Only the first
+    /// four sections count, 25% each; "I'm looking for", "The way
+    /// to win me over" and paid matches do not participate.
+    /// - Photos: 5% each, capped at 5 photos (25%).
+    /// - Answer a prompt: character count of the first prompt
+    ///   answer, 60 characters = full 25%, proportional, capped.
+    /// - Voice intro: 10 seconds = full 25%, proportional
+    ///   (recording still caps at 15 seconds); no voice = 0.
+    /// - About you: filled fields / total fields x 25%.
+    /// All inputs are @State/@StateObject, so editing updates the
+    /// percentage and bar in real time.
+    private var completionPercent: Double {
+        let photoScore = Double(min(draft.photos.count, 5)) * 5
+        let answerCharacters = answer.trimmingCharacters(in: .whitespacesAndNewlines).count
+        let answerScore = min(Double(answerCharacters) / 60, 1) * 25
+        let voiceSeconds = recorder.fileURL == nil ? draft.voiceSeconds ?? 0 : recorder.seconds
+        let voiceScore = voiceURL == nil ? 0 : min(max(voiceSeconds, 0) / 10, 1) * 25
+        let aboutFields = [
+            !draft.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !draft.job.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !draft.city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !draft.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !appearance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !interests.isEmpty,
+        ]
+        let aboutScore = Double(aboutFields.filter { $0 }.count) / Double(aboutFields.count) * 25
+        return min(photoScore + answerScore + voiceScore + aboutScore, 100)
     }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 9) {
                 ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
-                              completed: completedSections, onboarding: onboarding,
+                              progressPercent: completionPercent, onboarding: onboarding,
                               showsClose: !embedded, showsPreferences: embedded) {
                     if onboarding {
                         Task { await session.signOut() }
