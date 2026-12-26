@@ -308,3 +308,5 @@
 "Your age or distance preferences may be filtering everyone out. Widen them to see more people." = "你的年龄或距离偏好可能把所有人都过滤掉了，放宽一下能看到更多人。";
 
 "Widen preferences" = "放宽偏好";
+"Ages %lld – %lld · within %lld miles" = "%lld–%lld 岁 · %lld 英里内";
+"Tap to set who you are looking for." = "点按设置你想找的人。";

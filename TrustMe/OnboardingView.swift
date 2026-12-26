@@ -9,6 +9,8 @@ struct ProfileEditor: View {
     @State private var draft: Profile
     @State private var question: String
     @State private var answer: String
+    @State private var mainPromptID: String?
+    @State private var winAnswer: String
     @State private var interests: Set<String>
     @State private var appearance: String
     @State private var showBasics: Bool
@@ -20,6 +22,7 @@ struct ProfileEditor: View {
     @StateObject private var recorder = VoiceRecorder()
     @StateObject private var player = VoicePlayer()
     @FocusState private var editingAnswer: Bool
+    @FocusState private var editingWinAnswer: Bool
 
     let onboarding: Bool
     /// True when this editor is the Me tab itself: no close button, and the
@@ -32,11 +35,19 @@ struct ProfileEditor: View {
         var initial = profile
         if onboarding && initial.city.isEmpty { initial.city = "New York, NY" }
         _draft = State(initialValue: initial)
-        _question = State(initialValue: profile.prompts.first?.question ?? promptCatalog[0])
-        _answer = State(initialValue: profile.prompts.first?.answer ?? "")
+        // Me tab order has "The way to win me over" as its own section
+        // near the bottom, so the answer-a-prompt card edits the first
+        // other prompt there instead of duplicating it.
+        let mainPrompt = embedded
+            ? profile.prompts.first { $0.question != "The way to win me over" }
+            : profile.prompts.first
+        _question = State(initialValue: mainPrompt?.question ?? promptCatalog[0])
+        _answer = State(initialValue: mainPrompt?.answer ?? "")
+        _mainPromptID = State(initialValue: mainPrompt?.id)
+        _winAnswer = State(initialValue: profile.prompts.first { $0.question == "The way to win me over" }?.answer ?? "")
         _interests = State(initialValue: Set(profile.interests ?? []))
         _appearance = State(initialValue: profile.appearanceSelf.flatMap { $0.isEmpty ? nil : $0 } ?? "average")
-        _showBasics = State(initialValue: onboarding && profile.bio.isEmpty)
+        _showBasics = State(initialValue: embedded || (onboarding && profile.bio.isEmpty))
     }
 
     private var voiceURL: String? {
@@ -62,17 +73,22 @@ struct ProfileEditor: View {
                     }
                 }
                 .disabled(requestingMic)
+                // Me tab section order: photos, answer a prompt, voice
+                // intro, about you, I'm looking for, the way to win me
+                // over, paid matches.
                 photosCard
                 promptCard
-                if embedded && draft.prompts.count > 1 {
-                    ForEach(Array(draft.prompts.dropFirst())) { prompt in
+                if embedded {
+                    ForEach(draft.prompts.filter { $0.id != mainPromptID && $0.question != "The way to win me over" }) { prompt in
                         PromptCard(prompt: prompt)
                     }
                 }
                 voiceCard
                 basicsCard
                 if embedded {
-                    meLinksCard
+                    lookingForCard
+                    winMeOverCard
+                    paidMatchesCard
                 }
                 if let status {
                     Text(status)
@@ -136,11 +152,83 @@ struct ProfileEditor: View {
     }
 
 
-    /// Paid matches entry integrated into the editor page. Preferences
-    /// (with safety center and sign out inside) lives in the top-right
-    /// corner button. Prompts
-    /// (including "The way to win me over") are the prompt card above.
-    private var meLinksCard: some View {
+    /// "I'm looking for" section: current preference summary, tapping
+    /// through to the full preferences page (also in the top-right
+    /// corner button, with safety center and sign out inside it).
+    private var lookingForCard: some View {
+        NavigationLink {
+            PreferencesView()
+                .toolbar(.hidden, for: .tabBar)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    EditorHeading("I'm looking for", icon: "heart.fill")
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
+                }
+                Text(lookingForSummary)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.ink.opacity(0.8))
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .editorCard()
+    }
+
+    private var lookingForSummary: String {
+        let prefs = session.me?.preferences ?? draft.preferences
+        let interested = prefs?.interestedIn ?? draft.interestedIn
+        let labels = interested.compactMap { value in
+            GenderOption(rawValue: value).map { NSLocalizedString($0.label, comment: "") }
+        }
+        var parts: [String] = []
+        if !labels.isEmpty {
+            parts.append(labels.joined(separator: " / "))
+        }
+        if let prefs {
+            parts.append(String(format: NSLocalizedString("Ages %lld – %lld · within %lld miles", comment: ""),
+                                prefs.minAge, prefs.maxAge, prefs.maxDistanceMiles))
+        }
+        return parts.isEmpty ? String(localized: "Tap to set who you are looking for.") : parts.joined(separator: " · ")
+    }
+
+    /// "The way to win me over" as its own editable section.
+    private var winMeOverCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            EditorHeading("The way to win me over", icon: "sparkles")
+            VStack(alignment: .trailing, spacing: 0) {
+                TextField("Your answer", text: $winAnswer, axis: .vertical)
+                    .focused($editingWinAnswer)
+                    .lineLimit(2...5)
+                    .font(.subheadline)
+                HStack {
+                    Text("\(winAnswer.count) characters")
+                        .foregroundStyle(Theme.ink.opacity(0.7))
+                    Spacer()
+                    Button {
+                        editingWinAnswer.toggle()
+                    } label: {
+                        Label(editingWinAnswer ? "Done" : "Edit", systemImage: editingWinAnswer ? "checkmark" : "pencil")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(Theme.ink)
+                            .background(.white.opacity(0.9), in: Capsule())
+                    }
+                }
+                .font(.caption2.bold())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .editorCard()
+    }
+
+    /// Paid matches entry, last section of the Me tab.
+    private var paidMatchesCard: some View {
         VStack(spacing: 8) {
             NavigationLink {
                 PaidMatchView()
@@ -273,7 +361,7 @@ struct ProfileEditor: View {
                 Text("Required").editorTag()
             }
             Menu {
-                ForEach(promptCatalog, id: \.self) { prompt in
+                ForEach(promptCatalog.filter { !embedded || $0 != "The way to win me over" }, id: \.self) { prompt in
                     Button(LocalizedStringKey(prompt)) { question = prompt }
                 }
             } label: {
@@ -483,10 +571,22 @@ struct ProfileEditor: View {
             var prompts = draft.prompts.map { ["question": $0.question, "answer": $0.answer] }
             if !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let first = ["question": question, "answer": answer]
-                if prompts.isEmpty {
-                    prompts.append(first)
+                if embedded, let index = prompts.firstIndex(where: { $0["question"] != "The way to win me over" }) {
+                    prompts[index] = first
+                } else if prompts.isEmpty || embedded {
+                    prompts.insert(first, at: 0)
                 } else {
                     prompts[0] = first
+                }
+            }
+            if embedded {
+                let trimmedWin = winAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmedWin.isEmpty {
+                    prompts.removeAll { $0["question"] == "The way to win me over" }
+                } else if let index = prompts.firstIndex(where: { $0["question"] == "The way to win me over" }) {
+                    prompts[index] = ["question": "The way to win me over", "answer": winAnswer]
+                } else {
+                    prompts.append(["question": "The way to win me over", "answer": winAnswer])
                 }
             }
             let updated = try await APIClient.shared.updateProfile([
