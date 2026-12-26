@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Slap Peach";
+"NSPhotoLibraryUsageDescription" = "Slap Peach 需要访问你的照片，以便添加到交友资料中。";
+"NSCameraUsageDescription" = "Slap Peach 需要使用相机，以便拍摄资料照片。";
+"NSMicrophoneUsageDescription" = "Slap Peach 需要使用麦克风，以便录制简短的语音介绍。";
