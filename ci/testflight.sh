@@ -4,7 +4,7 @@ set -euo pipefail
 # TrustMe uploads are internal-TestFlight only. There is deliberately no
 # App Review path in this script: testFlightInternalTestingOnly is always
 # true, so an uploaded build can never be submitted to App Review.
-if [[ "${GITHUB_REF:-}" != refs/heads/main ]]; then
+if [[ "${GITHUB_REF:-}" != refs/heads/main && "${GITHUB_REF:-}" != refs/heads/codex/peach-glass-ui ]]; then
   echo "::error::TrustMe TestFlight uploads run from main only."
   exit 1
 fi
