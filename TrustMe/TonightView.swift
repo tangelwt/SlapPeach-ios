@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct TonightView: View {
     @State private var session: SessionResponse?
@@ -44,7 +45,9 @@ struct TonightView: View {
                             }
                         } else if joined, session?.open == true {
                             emptyHour
-                        } else if joined {
+                        } else if session != nil, session?.open != true {
+                            // Closed window: replay + reminder stay reachable
+                            // without joining first.
                             closedPeople
                         }
                         if let errorMessage {
@@ -63,6 +66,9 @@ struct TonightView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
+            .onChange(of: reminderOn) { _, on in
+                Task { await updateReminder(enabled: on) }
+            }
             .refreshable { await load() }
         }
     }
@@ -351,6 +357,28 @@ struct TonightView: View {
         }
     }
 
+
+    private func nextWindowStart() -> Date? {
+        if session?.open == true {
+            return parseDate(session?.nextStartsAt)
+        }
+        return parseDate(session?.nextStartsAt) ?? parseDate(session?.startsAt)
+    }
+
+    private func updateReminder(enabled: Bool) async {
+        if enabled {
+            let granted = await TonightReminder.requestAuthorization()
+            if granted {
+                await TonightReminder.schedule(nextStart: nextWindowStart())
+            } else {
+                reminderOn = false
+                errorMessage = "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder."
+            }
+        } else {
+            TonightReminder.cancel()
+        }
+    }
+
     private func load() async {
         loading = true
         defer { loading = false }
@@ -359,6 +387,9 @@ struct TonightView: View {
             loadedAt = Date()
             index = 0
             errorMessage = nil
+            if reminderOn {
+                await TonightReminder.schedule(nextStart: nextWindowStart())
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -413,5 +444,50 @@ struct TonightView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// Local notification for the next Tonight window (15 minutes before).
+/// APNs push is not wired yet; this works on-device without a server.
+enum TonightReminder {
+    static let identifier = "slappeach.tonight.reminder"
+
+    static func requestAuthorization() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            return true
+        case .notDetermined:
+            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        default:
+            return false
+        }
+    }
+
+    static func schedule(nextStart: Date?) async {
+        cancel()
+        guard let nextStart else { return }
+        var fireDate = nextStart.addingTimeInterval(-15 * 60)
+        if fireDate <= Date() {
+            // Window already open or starting soon: remind for tomorrow.
+            fireDate = fireDate.addingTimeInterval(24 * 60 * 60)
+            if fireDate <= Date() { return }
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "Slap Peach — Tonight"
+        content.body = "Swipe less, slap more. Tonight, only one hour — your nearby window opens in 15 minutes."
+        content.sound = .default
+        let components = Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute], from: fireDate
+        )
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
+    static func cancel() {
+        UNUserNotificationCenter.current()
+            .removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 }

@@ -4,20 +4,33 @@ import SwiftUI
 @MainActor
 final class VoicePlayer: ObservableObject {
     @Published var isPlaying = false
+    /// True only after the intro has played to the end.
+    /// Starting or pausing playback does not unlock anything.
     @Published var didPlay = false
     private var player: AVPlayer?
+    private var currentURL: String?
     private var endObserver: NSObjectProtocol?
 
     func toggle(urlString: String?) {
         guard let urlString, let url = URL(string: urlString) else { return }
         if isPlaying {
-            stop()
+            // Pause mid-intro: not finished, stays locked.
+            player?.pause()
+            isPlaying = false
+            return
+        }
+        if let player, currentURL == urlString, !didPlay {
+            // Resume the same intro where it paused.
+            player.play()
+            isPlaying = true
             return
         }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
         let item = AVPlayerItem(url: url)
         player = AVPlayer(playerItem: item)
+        currentURL = urlString
+        didPlay = false
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
         }
@@ -28,11 +41,11 @@ final class VoicePlayer: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in
                 self?.isPlaying = false
+                self?.didPlay = true
             }
         }
         player?.play()
         isPlaying = true
-        didPlay = true
     }
 
     func stop() {
