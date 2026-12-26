@@ -1,0 +1,113 @@
+name: TrustMe iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      compile_only:
+        description: Compile the iOS app for the simulator without archiving
+        type: boolean
+        default: false
+      upload_testflight:
+        description: Upload to internal TestFlight (internal only, never App Review)
+        type: boolean
+        default: false
+      distribute_existing_internal:
+        description: Distribute an already-uploaded internal-only build to the internal tester group without uploading again
+        type: boolean
+        default: false
+      marketing_version:
+        description: App version for the TestFlight upload
+        type: string
+        default: '1.0'
+      build_number:
+        description: Build number for the TestFlight upload
+        type: string
+        default: '1'
+      api_base_url:
+        description: HTTPS backend base URL baked into the build. Leave empty to keep http://127.0.0.1:8787 (a phone cannot reach that)
+        type: string
+        default: ''
+      runner:
+        description: Runner label; switch architecture if one queue cannot be acquired
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
+        default: macos-26-intel
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trustme-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    name: Build TrustMe for iPhone
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Compile the iOS app for the simulator
+        if: ${{ inputs.compile_only }}
+        run: |
+          xcodebuild build \
+            -project TrustMe.xcodeproj \
+            -scheme TrustMe \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/TrustMeSimulatorDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Verify unsigned device build
+        if: ${{ !inputs.compile_only && !inputs.upload_testflight && !inputs.distribute_existing_internal }}
+        run: |
+          xcodebuild build \
+            -project TrustMe.xcodeproj \
+            -scheme TrustMe \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/TrustMeDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Install Xcode project tooling
+        if: ${{ !inputs.compile_only && inputs.upload_testflight && !inputs.distribute_existing_internal }}
+        run: gem install --user-install --no-document xcodeproj --version 1.27.0
+
+      - name: Archive and upload to App Store Connect
+        if: ${{ !inputs.compile_only && inputs.upload_testflight && !inputs.distribute_existing_internal }}
+        env:
+          MARKETING_VERSION: ${{ inputs.marketing_version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          API_BASE_URL: ${{ inputs.api_base_url }}
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_ID: ${{ vars.IOS_PROVISIONING_PROFILE_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: bash ci/testflight.sh
+
+      - name: Distribute internal-only build to the internal tester group
+        if: ${{ !inputs.compile_only && (inputs.distribute_existing_internal || inputs.upload_testflight) }}
+        env:
+          MARKETING_VERSION: ${{ inputs.marketing_version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TESTER_SHA256: ${{ secrets.TRUSTME_TESTFLIGHT_TESTER_SHA256 }}
+        run: node ci/distribute-internal-testflight.mjs

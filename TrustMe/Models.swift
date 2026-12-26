@@ -180,7 +180,15 @@ enum GenderOption: String, CaseIterable, Identifiable {
 }
 
 enum APIConfig {
-    static let baseURL = URL(string: "http://127.0.0.1:8787")!
+    // Simulator default is the local backend. TestFlight builds override
+    // TRUSTME_API_BASE_URL in Info.plist at archive time (see TESTFLIGHT.md).
+    static let baseURL: URL = {
+        if let raw = Bundle.main.object(forInfoDictionaryKey: "TRUSTME_API_BASE_URL") as? String,
+           let url = URL(string: raw), url.scheme != nil {
+            return url
+        }
+        return URL(string: "http://127.0.0.1:8787")!
+    }()
 }
 
 let appearanceCatalog = [

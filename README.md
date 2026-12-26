@@ -21,3 +21,10 @@ xcodegen generate
 Sign up and sign in, 18+ age gate, voice intros, profile photos and prompts, swipe discovery, prompt likes with comments, likes you, match, chat, preferences, unmatch, block, report, the nightly local hour, and diamond-paid AI avatar match and preference match.
 
 Haptics: passing or swiping someone away plays a short tap. A successful match plays a longer pulse. The iOS Simulator does not play these vibrations; a physical iPhone does.
+
+## TestFlight
+
+Internal TestFlight packaging runs in GitHub Actions (`TrustMe iOS`
+workflow, internal only). One-time App Store Connect and signing setup,
+plus the backend URL a phone build needs, is documented in
+[TESTFLIGHT.md](TESTFLIGHT.md).
