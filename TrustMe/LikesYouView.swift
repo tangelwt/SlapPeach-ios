@@ -48,14 +48,14 @@ struct LikesYouView: View {
                                         }
                                         HStack {
                                             Button("Pass") { Task { await pass(like) } }
-                                                .buttonStyle(.jelly)
+                                                .buttonStyle(.glass)
                                             Button("Like back") { Task { await likeBack(like) } }
-                                                .buttonStyle(.jellyPrimary)
+                                                .buttonStyle(.glassProminent)
                                         }
                                     }
                                 }
                                 .padding(16)
-                                .jellyGlass(cornerRadius: 24)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
                             }
                         }
                         .padding(18)

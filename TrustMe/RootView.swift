@@ -8,7 +8,7 @@ struct RootView: View {
             if !session.bootstrapped {
                 ZStack {
                     ScreenBackground()
-                    ProgressView("Loading Slap Peach")
+                    ProgressView("Loading Trust Me")
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
@@ -18,7 +18,6 @@ struct RootView: View {
                 MainTabView()
             }
         }
-        // Simplified Chinese for checking, regardless of phone language.
         .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
     }

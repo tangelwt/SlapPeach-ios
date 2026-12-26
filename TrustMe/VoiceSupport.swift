@@ -126,7 +126,7 @@ struct VoiceIntroCard: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
-            .buttonStyle(.jelly)
+            .buttonStyle(.glass)
             .disabled(profile.voiceUrl == nil)
             .accessibilityLabel("\(player.isPlaying ? "Pause" : "Play") intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
 
@@ -135,14 +135,14 @@ struct VoiceIntroCard: View {
                     player.stop()
                     onContinue()
                 }
-                .buttonStyle(.jellyPrimary)
+                .buttonStyle(.glassProminent)
                 .disabled(!player.didPlay)
                 .controlSize(.large)
             }
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 28)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .onDisappear { player.stop() }
     }
 }

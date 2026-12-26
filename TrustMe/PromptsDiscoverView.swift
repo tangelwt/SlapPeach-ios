@@ -53,7 +53,7 @@ struct PromptsDiscoverView: View {
                                             Image(systemName: "heart.fill")
                                                 .padding(12)
                                         }
-                                        .buttonStyle(.jellyPrimary)
+                                        .buttonStyle(.glassProminent)
                                         .padding(14)
                                     }
                                 if offset < profile.prompts.count {
@@ -74,16 +74,16 @@ struct PromptsDiscoverView: View {
                             Text(profile.bio)
                                 .padding(18)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .jellyGlass(cornerRadius: 24)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
 
                             HStack {
                                 Button("Pass") { Task { await pass(profile) } }
-                                    .buttonStyle(.jelly)
+                                    .buttonStyle(.glass)
                                 Spacer()
                                 Button("Next profile") {
                                     index = min(index + 1, max(0, profiles.count - 1))
                                 }
-                                .buttonStyle(.jelly)
+                                .buttonStyle(.glass)
                             }
                             .padding(.bottom, 24)
                         }

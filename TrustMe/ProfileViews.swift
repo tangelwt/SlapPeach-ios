@@ -32,7 +32,7 @@ struct ProfileHomeView: View {
                                     .foregroundStyle(Theme.accent)
                             }
                             .padding(16)
-                            .jellyGlass(cornerRadius: 20)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 20))
                         }
                         .buttonStyle(.plain)
                         if let appearance = me.appearanceSelf, !appearance.isEmpty {
@@ -56,7 +56,7 @@ struct ProfileHomeView: View {
                         Text(status).foregroundStyle(.secondary)
                     }
                     Button("Sign out") { Task { await session.signOut() } }
-                        .buttonStyle(.jelly)
+                        .buttonStyle(.glass)
                         .padding(.top, 8)
                 }
                 .padding(18)

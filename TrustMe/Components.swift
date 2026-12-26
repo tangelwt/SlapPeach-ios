@@ -33,7 +33,7 @@ struct ProfileHeroCard: View {
             }
             .foregroundStyle(.white)
             .padding(18)
-            .jellyGlass(cornerRadius: 22)
+            .glassEffect(.regular, in: .rect(cornerRadius: 22))
             .padding(12)
         }
         .frame(maxWidth: .infinity)
@@ -61,19 +61,7 @@ struct ProfileHeroCard: View {
                 }
             }
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [.white.opacity(0.9), .white.opacity(0.2), Theme.accent.opacity(0.4)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.8
-                )
-        }
-        .shadow(color: Theme.tealDeep.opacity(0.4), radius: 22, y: 12)
-        .shadow(color: Theme.accent.opacity(0.25), radius: 30, y: 16)
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
     }
 }
 
@@ -90,12 +78,12 @@ struct PromptCard: View {
                 .font(.title3.weight(.semibold))
             if let onLike {
                 Button("Like this prompt", systemImage: "heart") { onLike() }
-                    .buttonStyle(.jelly)
+                    .buttonStyle(.glass)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .jellyGlass(cornerRadius: 24)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
     }
 }
 
@@ -137,7 +125,7 @@ struct SafetyMenu: View {
         } label: {
             Image(systemName: "ellipsis")
                 .padding(10)
-                .jellyPill()
+                .glassEffect(.regular.interactive(), in: .circle)
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -191,10 +179,10 @@ struct MatchBanner: View {
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             Button("Keep browsing") { onClose() }
-                .buttonStyle(.jellyPrimary)
+                .buttonStyle(.glassProminent)
         }
         .padding(28)
-        .jellyGlass(cornerRadius: 32)
+        .glassEffect(.regular, in: .rect(cornerRadius: 32))
         .padding()
     }
 }

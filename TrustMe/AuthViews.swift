@@ -14,9 +14,9 @@ struct WelcomeView: View {
                         .font(.system(size: 44))
                         .foregroundStyle(Theme.accent)
                         .padding(28)
-                        .jellyPill()
+                        .glassEffect(.regular.interactive(), in: .circle)
                     VStack(spacing: 10) {
-                        Text("Slap Peach")
+                        Text("Trust Me")
                             .font(.largeTitle.bold())
                         Text("Hear a short hello first. Photos unlock after you continue. Nearby people share one hour each night.")
                             .font(.body)
@@ -28,14 +28,14 @@ struct WelcomeView: View {
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .jellyPill()
+                        .glassEffect()
                     Spacer()
                     VStack(spacing: 12) {
                         Button("Create account") { showSignUp = true }
-                            .buttonStyle(.jellyPrimary)
+                            .buttonStyle(.glassProminent)
                             .controlSize(.large)
                         Button("Sign in") { showSignIn = true }
-                            .buttonStyle(.jelly)
+                            .buttonStyle(.glass)
                             .controlSize(.large)
                     }
                     .padding(.horizontal, 24)
