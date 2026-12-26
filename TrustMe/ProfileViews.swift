@@ -29,6 +29,9 @@ struct ProfileHeader: View {
     var completed: Int? = nil
     var onboarding = false
     var showsClose = true
+    /// Me tab: preferences entry back in the top-right corner, with the
+    /// original slider icon button from the old Me page.
+    var showsPreferences = false
     var close: () -> Void
 
     var body: some View {
@@ -54,7 +57,19 @@ struct ProfileHeader: View {
                     .accessibilityIdentifier("profile.close")
                     }
                     Spacer()
-                    if let completed {
+                    if showsPreferences {
+                        NavigationLink {
+                            PreferencesView()
+                                .toolbar(.hidden, for: .tabBar)
+                        } label: {
+                            JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Preferences")
+                        .accessibilityIdentifier("profile.preferences")
+                    } else if let completed {
                         Text("\(completed) / 4")
                             .font(.caption.bold())
                             .padding(.horizontal, 8)

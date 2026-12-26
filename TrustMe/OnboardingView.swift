@@ -54,7 +54,7 @@ struct ProfileEditor: View {
             VStack(spacing: 9) {
                 ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
                               completed: completedSections, onboarding: onboarding,
-                              showsClose: !embedded) {
+                              showsClose: !embedded, showsPreferences: embedded) {
                     if onboarding {
                         Task { await session.signOut() }
                     } else {
@@ -136,10 +136,9 @@ struct ProfileEditor: View {
     }
 
 
-    /// Entries that used to live on the old Me page, integrated into the
-    /// editor page: paid matches (with diamond balance) and preferences
-    /// (what I'm looking for; safety center and sign out live inside
-    /// preferences). Prompts
+    /// Paid matches entry integrated into the editor page. Preferences
+    /// (with safety center and sign out inside) lives in the top-right
+    /// corner button. Prompts
     /// (including "The way to win me over") are the prompt card above.
     private var meLinksCard: some View {
         VStack(spacing: 8) {
@@ -149,12 +148,6 @@ struct ProfileEditor: View {
             } label: {
                 meLinkRow(icon: "diamond.fill", title: "Paid matches",
                           detail: String(format: NSLocalizedString("%lld diamonds", comment: ""), session.me?.diamonds ?? draft.diamonds ?? 0))
-            }
-            NavigationLink {
-                PreferencesView()
-                    .toolbar(.hidden, for: .tabBar)
-            } label: {
-                meLinkRow(icon: "slider.horizontal.3", title: "Preferences", detail: nil)
             }
         }
         .buttonStyle(.plain)
