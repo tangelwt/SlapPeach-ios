@@ -8,7 +8,8 @@ struct RootView: View {
             if !session.bootstrapped {
                 ZStack {
                     ScreenBackground()
-                    ProgressView("Loading Trust Me")
+                    ProgressView("Loading Slap Peach")
+                        .tint(.white)
                 }
             } else if !session.isSignedIn {
                 WelcomeView()

@@ -6,6 +6,12 @@ struct DiscoverHubView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                HStack {
+                    SlapPeachWordmark(compact: true)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 8)
                 Picker("Discover mode", selection: $mode) {
                     Text("Swipe").tag("Swipe")
                     Text("Prompts").tag("Prompts")
@@ -20,8 +26,7 @@ struct DiscoverHubView: View {
                 }
             }
             .background(ScreenBackground())
-            .navigationTitle("Discover")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -32,103 +37,163 @@ struct DiscoverView: View {
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var loading = true
+    @StateObject private var player = VoicePlayer()
 
     var body: some View {
         ZStack {
             ScreenBackground()
-            VStack(spacing: 18) {
-                    if loading {
-                        ProgressView("Finding people")
-                    } else if let profile = profiles.first, profile.isLocked {
-                        VoiceIntroCard(profile: profile) {
-                            Task { await unlock(profile) }
-                        }
-                        .padding(.horizontal, 18)
-                    } else if let profile = profiles.first {
-                        ProfileHeroCard(profile: profile)
-                            .offset(drag)
-                            .rotationEffect(.degrees(Double(drag.width / 18)))
-                            .gesture(
-                                DragGesture()
-                                    .onChanged { drag = $0.translation }
-                                    .onEnded { value in
-                                        if value.translation.width > 120 {
-                                            Task { await like(profile) }
-                                        } else if value.translation.width < -120 {
-                                            Task { await pass(profile) }
-                                        } else {
-                                            withAnimation(.spring) { drag = .zero }
-                                        }
-                                    }
-                            )
-                            .overlay(alignment: .topLeading) {
-                                if drag.width < -40 {
-                                    stamp("PASS", color: .gray)
-                                }
-                            }
-                            .overlay(alignment: .topTrailing) {
-                                if drag.width > 40 {
-                                    stamp("LIKE", color: Theme.accent)
-                                }
-                            }
-                            .padding(.horizontal, 18)
-
-                        if !profile.isLocked {
-                            GlassEffectContainer(spacing: 28) {
-                                HStack(spacing: 28) {
-                                    Button {
-                                        Task { await pass(profile) }
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.title.bold())
-                                            .frame(width: 68, height: 68)
-                                    }
-                                    .buttonStyle(.glass)
-                                    .accessibilityLabel("Pass")
-
-                                    Button {
-                                        Task { await like(profile) }
-                                    } label: {
-                                        Image(systemName: "heart.fill")
-                                            .font(.title.bold())
-                                            .frame(width: 76, height: 76)
-                                    }
-                                    .buttonStyle(.glassProminent)
-                                    .accessibilityLabel("Like")
-                                }
-                            }
-                        }
-                    } else {
-                        ContentUnavailableView(
-                            "You're all caught up",
-                            systemImage: "sparkles",
-                            description: Text("Check Prompts or Likes, or widen your preferences.")
-                        )
+            VStack(spacing: 16) {
+                if loading {
+                    ProgressView("Finding people")
+                        .tint(.white)
+                } else if let profile = profiles.first, profile.age < 18 {
+                    Text("This profile is hidden.")
+                        .foregroundStyle(.white)
+                        .onAppear { profiles.removeAll { $0.id == profile.id } }
+                } else if let profile = profiles.first, profile.isLocked {
+                    lockedDiscoverCard(profile)
+                } else if let profile = profiles.first {
+                    unlockedDiscoverCard(profile)
+                } else {
+                    VStack(spacing: 8) {
+                        Text("You're all caught up")
+                            .font(.headline)
+                            .foregroundStyle(Theme.ink)
+                        Text("Check Prompts or Likes, or widen your preferences.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink.opacity(0.7))
                     }
-                    if let errorMessage {
-                        Text(errorMessage).foregroundStyle(.red).font(.footnote)
-                    }
-                    Spacer(minLength: 0)
+                    .padding(22)
+                    .jellyGlass(cornerRadius: 24)
+                    .padding(.horizontal, 18)
                 }
-                .padding(.top, 8)
-
-                if let matched {
-                    Color.black.opacity(0.28).ignoresSafeArea()
-                    MatchBanner(profile: matched) { self.matched = nil }
+                if let errorMessage {
+                    Text(errorMessage).foregroundStyle(.white).font(.footnote)
                 }
+                Spacer(minLength: 0)
             }
-            .navigationTitle("Discover")
-            .toolbar {
-                if let profile = profiles.first {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SafetyMenu(userId: profile.id) {
-                            profiles.removeAll { $0.id == profile.id }
-                        }
+            .padding(.top, 8)
+            .padding(.bottom, 108)
+
+            if let matched {
+                Color.black.opacity(0.28).ignoresSafeArea()
+                MatchBanner(profile: matched) { self.matched = nil }
+            }
+        }
+        .toolbar {
+            if let profile = profiles.first {
+                ToolbarItem(placement: .topBarTrailing) {
+                    SafetyMenu(userId: profile.id) {
+                        profiles.removeAll { $0.id == profile.id }
                     }
                 }
             }
-            .task { await load() }
-            .refreshable { await load() }
+        }
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func lockedDiscoverCard(_ profile: Profile) -> some View {
+        VoiceIntroCard(profile: profile) {
+            Task { await unlock(profile) }
+        }
+        .padding(.horizontal, 18)
+    }
+
+    private func unlockedDiscoverCard(_ profile: Profile) -> some View {
+        VStack(spacing: 16) {
+            ProfileHeroCard(profile: profile, height: 424)
+                .overlay(alignment: .topTrailing) {
+                    SafetyMenu(userId: profile.id) {
+                        profiles.removeAll { $0.id == profile.id }
+                    }
+                    .padding(16)
+                }
+                .offset(drag)
+                .rotationEffect(.degrees(Double(drag.width / 18)))
+                .gesture(
+                    DragGesture()
+                        .onChanged { drag = $0.translation }
+                        .onEnded { value in
+                            if value.translation.width > 120 {
+                                Task { await like(profile) }
+                            } else if value.translation.width < -120 {
+                                Task { await pass(profile) }
+                            } else {
+                                withAnimation(.spring) { drag = .zero }
+                            }
+                        }
+                )
+                .overlay(alignment: .topLeading) {
+                    if drag.width < -40 {
+                        stamp("PASS", color: .white)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if drag.width > 40 {
+                        stamp("SLAP", color: Theme.accentWarm)
+                    }
+                }
+                .padding(.horizontal, 18)
+
+            Button {
+                player.toggle(urlString: profile.voiceUrl)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .foregroundStyle(.white)
+                    VoiceWaveform(isPlaying: player.isPlaying, tint: .white)
+                    Text("\(Int(profile.voiceSeconds ?? 15))s")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.plain)
+            .jellyPill()
+            .disabled(profile.voiceUrl == nil)
+
+            HStack(spacing: 22) {
+                actionOrb(title: "Pass", icon: "xmark", fill: false) {
+                    Task { await pass(profile) }
+                }
+                actionOrb(title: "Slap", icon: "hand.raised.fill", fill: true) {
+                    Task { await like(profile) }
+                }
+                actionOrb(title: "Kiss", icon: "heart.fill", fill: true) {
+                    Task { await like(profile) }
+                }
+            }
+        }
+    }
+
+    private func actionOrb(title: LocalizedStringKey, icon: String, fill: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                    Image(systemName: icon)
+                    .font(.title2.bold())
+                    .foregroundStyle(fill ? .white : Theme.ink)
+                    .frame(width: 60, height: 60)
+                    .background {
+                        Circle().fill(fill ? AnyShapeStyle(Theme.peachGradient) : AnyShapeStyle(Theme.jellyGlassFill))
+                    }
+                    .overlay {
+                        Circle()
+                            .fill(LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .center))
+                            .padding(3)
+                    }
+                    .overlay {
+                        Circle().stroke(Color.white.opacity(0.8), lineWidth: 1.6)
+                    }
+                    .shadow(color: (fill ? Theme.accent : Theme.tealDeep).opacity(0.35), radius: 10, y: 5)
+                Text(title)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func stamp(_ text: String, color: Color) -> some View {
@@ -145,7 +210,7 @@ struct DiscoverView: View {
         loading = true
         defer { loading = false }
         do {
-            profiles = try await APIClient.shared.discover(mode: "swipe")
+            profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

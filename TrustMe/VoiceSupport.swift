@@ -92,7 +92,7 @@ final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
 
 struct VoiceIntroCard: View {
     let profile: Profile
-    var continueTitle = "Continue"
+    var continueTitle: LocalizedStringKey = "Continue"
     var showsContinue = true
     var compact = false
     var onContinue: () -> Void = {}
@@ -102,16 +102,19 @@ struct VoiceIntroCard: View {
         VStack(alignment: .leading, spacing: compact ? 12 : 18) {
             Text("Voice first")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
             if !compact {
-                Text("\(profile.displayName), \(profile.age)")
+                Text("\(profile.displayName), \(max(profile.age, 18))")
                     .font(.largeTitle.bold())
+                    .foregroundStyle(Theme.ink)
                 Text(profile.city)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink.opacity(0.7))
             }
             Text(compact ? "Your short introduction. People hear this before they see your photos." : "Hear a short introduction before photos and the full profile.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
+
+            VoiceWaveform(isPlaying: player.isPlaying)
 
             Button {
                 player.toggle(urlString: profile.voiceUrl)
@@ -121,12 +124,12 @@ struct VoiceIntroCard: View {
                     Text(player.isPlaying ? "Pause intro" : "Play intro")
                     Spacer()
                     Text("\(Int(profile.voiceSeconds ?? 15))s")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.ink.opacity(0.7))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.jelly)
             .disabled(profile.voiceUrl == nil)
             .accessibilityLabel("\(player.isPlaying ? "Pause" : "Play") intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
 
@@ -135,14 +138,14 @@ struct VoiceIntroCard: View {
                     player.stop()
                     onContinue()
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.jellyPrimary)
                 .disabled(!player.didPlay)
                 .controlSize(.large)
             }
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .jellyGlass(cornerRadius: 28)
         .onDisappear { player.stop() }
     }
 }

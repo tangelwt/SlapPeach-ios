@@ -7,9 +7,8 @@ struct LikesYouView: View {
     @State private var loading = true
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                ScreenBackground()
+        ZStack {
+            ScreenBackground()
                 if loading {
                     ProgressView()
                 } else if likes.isEmpty {
@@ -48,14 +47,14 @@ struct LikesYouView: View {
                                         }
                                         HStack {
                                             Button("Pass") { Task { await pass(like) } }
-                                                .buttonStyle(.glass)
+                                                .buttonStyle(.jelly)
                                             Button("Like back") { Task { await likeBack(like) } }
-                                                .buttonStyle(.glassProminent)
+                                                .buttonStyle(.jellyPrimary)
                                         }
                                     }
                                 }
                                 .padding(16)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                                .jellyGlass(cornerRadius: 24)
                             }
                         }
                         .padding(18)
@@ -76,7 +75,6 @@ struct LikesYouView: View {
                     Text(errorMessage).foregroundStyle(.red).padding(.bottom, 8)
                 }
             }
-        }
     }
 
     private func load() async {

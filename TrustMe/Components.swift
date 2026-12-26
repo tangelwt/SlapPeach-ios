@@ -10,14 +10,14 @@ struct ProfileHeroCard: View {
             if profile.photos.indices.contains(photoIndex) {
                 RemotePhoto(url: profile.photos[photoIndex].url)
             } else {
-                Color.gray.opacity(0.2)
+                Theme.peachGradient
             }
 
-            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(profile.displayName), \(profile.age)")
+                    Text("\(profile.displayName), \(max(profile.age, 18))")
                         .font(.title.bold())
                     Spacer()
                     if let miles = profile.distanceMiles {
@@ -29,16 +29,23 @@ struct ProfileHeroCard: View {
                     .font(.subheadline)
                 Text(profile.bio)
                     .font(.footnote)
-                    .lineLimit(3)
+                    .lineLimit(2)
             }
             .foregroundStyle(.white)
-            .padding(18)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .padding(16)
+            .jellyGlass(cornerRadius: 22)
             .padding(12)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.85), Theme.peach.opacity(0.45)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 2
+                )
+        }
         .overlay(alignment: .top) {
             if profile.photos.count > 1 {
                 HStack(spacing: 6) {
@@ -61,7 +68,7 @@ struct ProfileHeroCard: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        .shadow(color: Theme.tealDeep.opacity(0.28), radius: 18, y: 10)
     }
 }
 
@@ -73,17 +80,18 @@ struct PromptCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(prompt.question.uppercased())
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
             Text(prompt.answer)
                 .font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.ink)
             if let onLike {
                 Button("Like this prompt", systemImage: "heart") { onLike() }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 }
 
@@ -124,8 +132,10 @@ struct SafetyMenu: View {
             Button("Report") { showReport = true }
         } label: {
             Image(systemName: "ellipsis")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
                 .padding(10)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .jellyPill()
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -169,20 +179,57 @@ struct MatchBanner: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            PeachMark(size: 44)
             Text("It's a match")
                 .font(.largeTitle.bold())
+                .foregroundStyle(Theme.ink)
             Text("You and \(profile.displayName) liked each other.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
             if let photo = profile.photos.first {
                 RemotePhoto(url: photo.url)
                     .frame(width: 140, height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             Button("Keep browsing") { onClose() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.jellyPrimary)
         }
         .padding(28)
-        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+        .jellyGlass(cornerRadius: 32)
         .padding()
+    }
+}
+
+struct NearbyAvatarBubble: View {
+    let profile: Profile
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle()
+                    .fill(Theme.peachGradient)
+                    .frame(width: 68, height: 68)
+                if let photo = profile.photos.first {
+                    RemotePhoto(url: photo.url)
+                        .frame(width: 60, height: 60)
+                        .clipShape(Circle())
+                } else {
+                    Text(String(profile.displayName.prefix(1)))
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(.white)
+                }
+            }
+            .overlay {
+                Circle().stroke(Color.white.opacity(0.85), lineWidth: 2)
+            }
+            .shadow(color: Theme.accent.opacity(0.28), radius: 8, y: 4)
+            Text(profile.displayName.split(separator: " ").first.map(String.init) ?? profile.displayName)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text("\(max(profile.age, 18))")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.8))
+        }
+        .frame(width: 76)
     }
 }
