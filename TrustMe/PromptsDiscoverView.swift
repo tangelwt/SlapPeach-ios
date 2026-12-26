@@ -43,11 +43,6 @@ struct PromptsDiscoverView: View {
                                 }
                             }
 
-                            if profile.photos.isEmpty, let avatar = profile.avatarUrl {
-                                RemotePhoto(url: avatar)
-                                    .frame(height: 420)
-                                    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                            }
                             ForEach(Array(profile.photos.enumerated()), id: \.element.id) { offset, photo in
                                 RemotePhoto(url: photo.url)
                                     .frame(height: 420)

@@ -31,7 +31,6 @@ struct Profile: Codable, Identifiable, Hashable {
     var city: String
     var distanceMiles: Int?
     var photos: [Photo]
-    var blurredPhotoUrl: String?
     var prompts: [Prompt]
     var email: String?
     var birthdate: String?
@@ -46,11 +45,10 @@ struct Profile: Codable, Identifiable, Hashable {
 
     var isLocked: Bool { locked == true }
 
-    /// Unified avatar URL: clear photo when unlocked, otherwise the
-    /// server-generated blurred preview. Locked profiles never receive
-    /// the original photo URL, so every avatar/small-image spot must
-    /// use this instead of photos.first directly.
-    var avatarUrl: String? { photos.first?.url ?? blurredPhotoUrl }
+    /// Unified avatar URL: always the original first photo. The
+    /// voice-first veil is a client-side gaussian layer over the
+    /// original on the big card only; small avatars show it as-is.
+    var avatarUrl: String? { photos.first?.url }
 }
 
 struct AuthResponse: Codable {

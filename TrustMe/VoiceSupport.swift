@@ -141,7 +141,7 @@ struct VoiceIntroCard: View {
                 .foregroundStyle(Theme.ink.opacity(0.7))
 
             if !compact {
-                // Voice-first ritual: photo stays a blurred silhouette
+                // Voice-first ritual: photo stays behind a light veil
                 // until the intro has been heard.
                 ZStack {
                     LinearGradient(colors: [Theme.tealLight, Theme.tealMid, Theme.glass],
@@ -241,8 +241,8 @@ struct VoiceBar: View {
 /// with only a light gaussian blur before the intro is heard (silhouette
 /// and mood stay visible, nothing is heavily covered), the long voice
 /// bar underneath, and Continue once the intro has played to the end.
-/// While locked the backend sends only a server-preblurred preview
-/// (blurredPhotoUrl), never the original photo URL.
+/// The backend always sends the original photo; the veil is just a
+/// light gaussian layer over it, lifted once the intro is heard.
 struct VoiceFirstSquareCard: View {
     let profile: Profile
     var continueTitle: LocalizedStringKey = "Continue"
@@ -273,7 +273,7 @@ struct VoiceFirstSquareCard: View {
                     photoLayer
                         // Light gaussian only; slight scale hides the
                         // transparent fringe blur leaves at the edges.
-                        .blur(radius: player.didPlay ? 0 : (profile.blurredPhotoUrl == nil ? 9 : 2))
+                        .blur(radius: player.didPlay ? 0 : 9)
                         .scaleEffect(player.didPlay ? 1 : 1.05)
                     LinearGradient(
                         colors: [.clear, Theme.tealDeep.opacity(0.45)],
@@ -322,9 +322,7 @@ struct VoiceFirstSquareCard: View {
 
     @ViewBuilder
     private var photoLayer: some View {
-        if !player.didPlay, let blurredPhotoUrl = profile.blurredPhotoUrl {
-            RemotePhoto(url: blurredPhotoUrl)
-        } else if let photo = profile.photos.first {
+        if let photo = profile.photos.first {
             RemotePhoto(url: photo.url)
         } else {
             ZStack {
