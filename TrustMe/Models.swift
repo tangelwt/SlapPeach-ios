@@ -31,6 +31,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var city: String
     var distanceMiles: Int?
     var photos: [Photo]
+    var blurredPhotoUrl: String?
     var prompts: [Prompt]
     var email: String?
     var birthdate: String?
