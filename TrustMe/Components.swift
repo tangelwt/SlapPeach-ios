@@ -160,7 +160,7 @@ struct SafetyMenu: View {
             NavigationStack {
                 Form {
                     Picker("Reason", selection: $reason) {
-                        ForEach(reasons, id: \.self) { Text($0) }
+                        ForEach(reasons, id: \.self) { Text(LocalizedStringKey($0)) }
                     }
                     TextField("Details", text: $details, axis: .vertical)
                     if let errorMessage {

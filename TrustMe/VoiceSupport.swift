@@ -136,7 +136,7 @@ struct VoiceIntroCard: View {
                 Text(profile.city)
                     .foregroundStyle(Theme.ink.opacity(0.7))
             }
-            Text(compact ? "Your short introduction. People hear this before they see your photos." : "Hear a short introduction before photos and the full profile.")
+            Text(LocalizedStringKey(compact ? "Your short introduction. People hear this before they see your photos." : "Hear a short introduction before photos and the full profile."))
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink.opacity(0.7))
 
@@ -155,7 +155,7 @@ struct VoiceIntroCard: View {
                     VStack(spacing: 6) {
                         Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
                             .font(.title3.bold())
-                        Text(player.didPlay ? "Photo ready to unlock" : "Listen to unlock the photo")
+                        Text(LocalizedStringKey(player.didPlay ? "Photo ready to unlock" : "Listen to unlock the photo"))
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(.white)
@@ -179,7 +179,7 @@ struct VoiceIntroCard: View {
             } label: {
                 HStack {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    Text(player.isPlaying ? "Pause intro" : "Play intro")
+                    Text(LocalizedStringKey(player.isPlaying ? "Pause intro" : "Play intro"))
                     Spacer()
                     Text("\(Int(profile.voiceSeconds ?? 15))s")
                         .foregroundStyle(Theme.ink.opacity(0.7))
@@ -189,7 +189,7 @@ struct VoiceIntroCard: View {
             }
             .buttonStyle(.jelly)
             .disabled(profile.voiceUrl == nil)
-            .accessibilityLabel("\(player.isPlaying ? "Pause" : "Play") intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
+            .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s" : "Play intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
 
             if showsContinue {
                 Button(continueTitle) {

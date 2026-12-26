@@ -69,7 +69,7 @@ struct PaidMatchView: View {
         .jellyGlass(cornerRadius: 24)
     }
 
-    private func featureCard(title: String, detail: String, cost: Int) -> some View {
+    private func featureCard(title: LocalizedStringKey, detail: LocalizedStringKey, cost: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title).font(.title3.bold())
@@ -145,7 +145,7 @@ struct AvatarMatchView: View {
                 Task { await run() }
             }
         } message: {
-            Text(quote?.message ?? "This paid action looks at profile photos. Cancel keeps your diamonds.")
+            Text(LocalizedStringKey(quote?.message ?? "This paid action looks at profile photos. Cancel keeps your diamonds."))
         }
     }
 
@@ -153,7 +153,7 @@ struct AvatarMatchView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Cost before charging")
                 .font(.headline)
-            Text(quote?.message ?? "Loading diamond cost…")
+            Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
                 .foregroundStyle(.secondary)
             Text("This compares adult profile photos for palette and lighting. It does not infer body type, marital status, or other sensitive traits.")
                 .font(.footnote)
@@ -242,7 +242,7 @@ struct PreferenceMatchView: View {
                 Task { await run() }
             }
         } message: {
-            Text(quote?.message ?? "This uses self-reported adult profile fields. Cancel keeps your diamonds.")
+            Text(LocalizedStringKey(quote?.message ?? "This uses self-reported adult profile fields. Cancel keeps your diamonds."))
         }
     }
 
@@ -250,7 +250,7 @@ struct PreferenceMatchView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("爱好对对碰")
                 .font(.headline)
-            Text(quote?.message ?? "Loading diamond cost…")
+            Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
                 .foregroundStyle(.secondary)
             Text("Recommendations use only fields adults filled in themselves. Photos are not used to guess body type, marital status, or other sensitive traits. Ages stay 18 or older.")
                 .font(.footnote)
@@ -265,7 +265,7 @@ struct PreferenceMatchView: View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("Show me", selection: $gender) {
                 ForEach(GenderOption.allCases) { option in
-                    Text(option.label).tag(option.rawValue)
+                    Text(LocalizedStringKey(option.label)).tag(option.rawValue)
                 }
             }
             Text("Ages \(Int(minAge)) – \(Int(maxAge))")
@@ -274,7 +274,7 @@ struct PreferenceMatchView: View {
             Picker("They describe themselves as", selection: $appearanceSelf) {
                 Text("Any self-description").tag("")
                 ForEach(wallet?.appearanceOptions ?? ["slightly curvy"], id: \.self) { option in
-                    Text(option.capitalized).tag(option)
+                    Text(LocalizedStringKey(option.capitalized)).tag(option)
                 }
             }
             Text("Interests they listed")
@@ -337,7 +337,7 @@ struct PreferenceMatchView: View {
 @ViewBuilder
 private func resultList(_ result: PaidMatchResponse) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-        Text(result.note)
+        Text(LocalizedStringKey(result.note))
             .font(.footnote)
             .foregroundStyle(.secondary)
         Text("\(result.suggestions.count) adults · charged \(result.cost) diamonds · \(result.diamonds) left")
@@ -389,7 +389,7 @@ struct PaidSuggestionCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(Theme.accent)
-                        Text(reason).font(.footnote)
+                        Text(LocalizedStringKey(reason)).font(.footnote)
                     }
                 }
                 Text("You only pay when you confirm. Cancel keeps your diamonds.")

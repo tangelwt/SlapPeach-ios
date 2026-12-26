@@ -76,7 +76,7 @@ struct ProfileEditor: View {
                         if busy {
                             ProgressView().tint(.white)
                         } else {
-                            Text(onboarding ? "Continue" : "Save")
+                            Text(LocalizedStringKey(onboarding ? "Continue" : "Save"))
                         }
                         Spacer()
                         Image(systemName: "arrow.right")
@@ -311,7 +311,7 @@ struct ProfileEditor: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, 2)
-            Text(recorder.isRecording ? "Tap to stop" : "Tap the mic to record or re-record")
+            Text(LocalizedStringKey(recorder.isRecording ? "Tap to stop" : "Tap the mic to record or re-record"))
                 .font(.caption2.weight(.semibold))
                 .editorTag()
         }

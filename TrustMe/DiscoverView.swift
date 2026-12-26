@@ -21,7 +21,7 @@ struct DiscoverHubView: View {
                     Button {
                         showPrompts.toggle()
                     } label: {
-                        Text(showPrompts ? "Swipe" : "Prompts")
+                        Text(LocalizedStringKey(showPrompts ? "Swipe" : "Prompts"))
                             .font(.subheadline.bold())
                             .foregroundStyle(Theme.ink)
                             .padding(.horizontal, 12)
@@ -60,7 +60,7 @@ struct DiscoveryLoadError: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(message).foregroundStyle(Theme.ink)
+            Text(LocalizedStringKey(message)).foregroundStyle(Theme.ink)
             Button("Try again") { Task { await retry() } }.buttonStyle(.jellyPrimary)
         }
         .padding(22)
@@ -312,7 +312,7 @@ struct DiscoverView: View {
         }
     }
 
-    private func stamp(_ text: String, color: Color) -> some View {
+    private func stamp(_ text: LocalizedStringKey, color: Color) -> some View {
         Text(text)
             .font(.title.bold())
             .padding(.horizontal, 12)

@@ -111,7 +111,7 @@ struct TonightView: View {
                         .jellyGel(in: Capsule(), rim: 1.8)
                 }
             }
-            Text(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night.")
+            Text(LocalizedStringKey(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night."))
                 .font(.subheadline.weight(.medium))
         }
         .foregroundStyle(.white)
@@ -149,7 +149,7 @@ struct TonightView: View {
                             if expired && !loading { Task { await load() } }
                         }
                 }
-                Text(session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts.")
+                Text(LocalizedStringKey(session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts."))
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
                 Button {
@@ -313,13 +313,11 @@ struct TonightView: View {
     private var closedPeople: some View {
         LazyVStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round")
+                Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
                     .font(.headline)
                     .foregroundStyle(.white)
             }
-            Text(session?.phase == "before"
-                 ? "These peaches are lined up for tonight. Hear their voices when the window opens."
-                 : "You missed this hour — replay their voice intros here, then catch the next window live.")
+            Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in

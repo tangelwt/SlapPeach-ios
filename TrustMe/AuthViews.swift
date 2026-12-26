@@ -116,7 +116,7 @@ struct SignUpView: View {
             Section("I am a") {
                 Picker("Gender", selection: $gender) {
                     ForEach(GenderOption.allCases) { option in
-                        Text(option.label).tag(option.rawValue)
+                        Text(LocalizedStringKey(option.label)).tag(option.rawValue)
                     }
                 }
             }
