@@ -3,9 +3,19 @@ import SwiftUI
 struct ProfileHeroCard: View {
     let profile: Profile
     var height: CGFloat = 520
+    /// Design-mockup square photo card (height follows the width).
+    var square = false
     @State private var photoIndex = 0
 
     var body: some View {
+        if square {
+            card.aspectRatio(1, contentMode: .fit)
+        } else {
+            card.frame(height: height)
+        }
+    }
+
+    private var card: some View {
         ZStack(alignment: .bottomLeading) {
             if profile.photos.indices.contains(photoIndex) {
                 RemotePhoto(url: profile.photos[photoIndex].url)
@@ -36,8 +46,7 @@ struct ProfileHeroCard: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 22))
             .padding(12)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
         .overlay(alignment: .top) {
             if profile.photos.count > 1 {

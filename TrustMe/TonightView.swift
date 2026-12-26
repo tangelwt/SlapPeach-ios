@@ -2,16 +2,16 @@ import SwiftUI
 import UserNotifications
 
 struct TonightView: View {
+    /// Jumps to the Discover swipe deck. Tonight only owns the clock;
+    /// picking people happens one card at a time there.
+    var onStartSlapping: () -> Void = {}
     @State private var session: SessionResponse?
-    @State private var index = 0
     @State private var errorMessage: String?
-    @State private var matched: Profile?
     @State private var loading = true
     @AppStorage("tonightReminder") private var reminderOn = false
 
-    private var current: Profile? {
-        guard let people = session?.people, people.indices.contains(index) else { return nil }
-        return people[index]
+    private var nearbyPeople: [Profile] {
+        (session?.people ?? []).filter { $0.age >= 18 }
     }
 
     var body: some View {
@@ -21,26 +21,10 @@ struct TonightView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         windowCard
-                        if loading {
-                            ProgressView("Loading tonight's hour")
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 40)
-                        } else if session?.open == true, let profile = current {
-                            if profile.isLocked {
-                                VoiceIntroCard(profile: profile) {
-                                    Task { await unlock(profile) }
-                                }
-                            } else {
-                                unlockedCard(profile)
-                            }
-                        } else if session?.open == true {
-                            ContentUnavailableView(
-                                "Nobody left in this hour",
-                                systemImage: "moon.stars",
-                                description: Text("You have seen everyone who is nearby tonight.")
-                            )
-                        } else if session != nil {
-                            // Closed window: replay + reminder stay reachable.
+                        avatarRow
+                        if session != nil, session?.open != true {
+                            // Closed window: replay + reminder stay
+                            // reachable without joining first.
                             closedPeople
                         }
                         if let errorMessage {
@@ -49,11 +33,6 @@ struct TonightView: View {
                     }
                     .padding(18)
                     .padding(.bottom, 120)
-                }
-
-                if let matched {
-                    Color.black.opacity(0.28).ignoresSafeArea()
-                    MatchBanner(profile: matched) { self.matched = nil }
                 }
             }
             .navigationTitle("Tonight")
@@ -83,6 +62,26 @@ struct TonightView: View {
                         .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
+            }
+            if session?.open == true {
+                Button {
+                    onStartSlapping()
+                } label: {
+                    Label("Start slapping", systemImage: "hand.raised.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+            } else if session != nil {
+                Button {
+                    reminderOn.toggle()
+                } label: {
+                    Label(reminderOn ? "Reminder on" : "Remind me",
+                          systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
             }
         }
         .padding(18)
@@ -114,6 +113,54 @@ struct TonightView: View {
         return formatter.date(from: value)
     }
 
+    /// Who is in tonight, as one compact avatar row. No big cards
+    /// here: swiping people one by one lives on Discover.
+    private var avatarRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Near you").font(.headline)
+                Spacer()
+                Text("\(nearbyPeople.count) people nearby • tonight only")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            if loading && nearbyPeople.isEmpty {
+                ProgressView("Loading tonight's hour")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            } else if nearbyPeople.isEmpty {
+                Text("No nearby people are lined up for the next hour.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(nearbyPeople) { person in
+                            VStack(spacing: 5) {
+                                if let photo = person.photos.first {
+                                    RemotePhoto(url: photo.url)
+                                        .frame(width: 54, height: 54)
+                                        .clipShape(Circle())
+                                } else {
+                                    Text(String(person.displayName.prefix(1)))
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 54, height: 54)
+                                        .background(Circle().fill(Theme.accent))
+                                }
+                                Text("\(person.displayName.split(separator: " ").first.map(String.init) ?? person.displayName), \(max(person.age, 18))")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 68)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
     private var closedPeople: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -130,41 +177,15 @@ struct TonightView: View {
             Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            if let people = session?.people, !people.isEmpty {
-                ForEach(people) { person in
-                    if person.isLocked {
-                        VoiceIntroCard(profile: person, continueTitle: "See profile") {
-                            Task { await unlock(person) }
-                        }
-                    } else {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text("\(person.displayName), \(person.age)")
-                                    .font(.headline)
-                                Text(person.city).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                        }
-                        .padding(14)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+            if !nearbyPeople.isEmpty {
+                ForEach(nearbyPeople) { person in
+                    TonightReplayRow(profile: person) {
+                        Task { await unlock(person) }
                     }
                 }
             } else {
                 Text("No nearby people are lined up for the next hour.")
                     .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func unlockedCard(_ profile: Profile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ProfileHeroCard(profile: profile, height: 400)
-            HStack {
-                Button("Pass") { Task { await pass(profile) } }
-                    .buttonStyle(.glass)
-                Spacer()
-                Button("Like") { Task { await like(profile) } }
-                    .buttonStyle(.glassProminent)
             }
         }
     }
@@ -195,7 +216,6 @@ struct TonightView: View {
         defer { loading = false }
         do {
             session = try await APIClient.shared.session()
-            index = 0
             errorMessage = nil
             if reminderOn {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
@@ -231,28 +251,75 @@ struct TonightView: View {
         }
     }
 
-    private func like(_ profile: Profile) async {
-        do {
-            let result = try await APIClient.shared.sessionLike(userId: profile.id)
-            session = try await APIClient.shared.session()
-            index = 0
-            if result.matched {
-                Haptics.matchSucceeded()
-                matched = result.match?.profile ?? profile
+}
+
+/// One compact replay row: avatar, name, voice play, and See profile
+/// once the intro has been heard to the end.
+private struct TonightReplayRow: View {
+    let profile: Profile
+    var onUnlock: () -> Void = {}
+    @StateObject private var player = VoicePlayer()
+
+    var body: some View {
+        HStack(spacing: 12) {
+            avatar
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(profile.displayName), \(max(profile.age, 18))")
+                    .font(.subheadline.weight(.bold))
+                    .lineLimit(1)
+                Text(profile.city)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-        } catch {
-            errorMessage = error.localizedDescription
+            Spacer(minLength: 0)
+            if profile.isLocked {
+                if player.didPlay {
+                    Button("See profile") {
+                        player.stop()
+                        onUnlock()
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.small)
+                } else {
+                    Button {
+                        player.toggle(urlString: profile.voiceUrl)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.caption.bold())
+                            Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(profile.voiceUrl == nil)
+                    .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
+                }
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.accent)
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .onDisappear { player.stop() }
     }
 
-    private func pass(_ profile: Profile) async {
-        do {
-            try await APIClient.shared.sessionPass(userId: profile.id)
-            Haptics.swipeAway()
-            session = try await APIClient.shared.session()
-            index = 0
-        } catch {
-            errorMessage = error.localizedDescription
+    @ViewBuilder
+    private var avatar: some View {
+        if let photo = profile.photos.first {
+            RemotePhoto(url: photo.url)
+                .frame(width: 42, height: 42)
+                .clipShape(Circle())
+        } else {
+            Text(String(profile.displayName.prefix(1)))
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Theme.accent))
         }
     }
 }

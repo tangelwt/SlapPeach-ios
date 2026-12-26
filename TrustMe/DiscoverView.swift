@@ -32,6 +32,7 @@ struct DiscoverView: View {
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var loading = true
+    @StateObject private var player = VoicePlayer()
 
     var body: some View {
         ZStack {
@@ -40,12 +41,12 @@ struct DiscoverView: View {
                     if loading {
                         ProgressView("Finding people")
                     } else if let profile = profiles.first, profile.isLocked {
-                        VoiceIntroCard(profile: profile) {
+                        VoiceFirstSquareCard(profile: profile) {
                             Task { await unlock(profile) }
                         }
                         .padding(.horizontal, 18)
                     } else if let profile = profiles.first {
-                        ProfileHeroCard(profile: profile)
+                        ProfileHeroCard(profile: profile, square: true)
                             .offset(drag)
                             .rotationEffect(.degrees(Double(drag.width / 18)))
                             .gesture(
@@ -68,9 +69,12 @@ struct DiscoverView: View {
                             }
                             .overlay(alignment: .topTrailing) {
                                 if drag.width > 40 {
-                                    stamp("LIKE", color: Theme.accent)
+                                    stamp("KISS", color: Theme.accent)
                                 }
                             }
+                            .padding(.horizontal, 18)
+
+                        VoiceBar(player: player, profile: profile)
                             .padding(.horizontal, 18)
 
                         if !profile.isLocked {
@@ -94,7 +98,7 @@ struct DiscoverView: View {
                                             .frame(width: 76, height: 76)
                                     }
                                     .buttonStyle(.glassProminent)
-                                    .accessibilityLabel("Like")
+                                    .accessibilityLabel("Kiss")
                                 }
                             }
                         }
@@ -129,6 +133,7 @@ struct DiscoverView: View {
             }
             .task { await load() }
             .refreshable { await load() }
+            .onDisappear { player.stop() }
     }
 
     private func stamp(_ text: LocalizedStringKey, color: Color) -> some View {

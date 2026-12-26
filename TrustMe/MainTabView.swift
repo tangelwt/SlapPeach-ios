@@ -1,21 +1,23 @@
 import SwiftUI
 
 struct MainTabView: View {
+    @State private var selection = 0
+
     var body: some View {
-        TabView {
-            Tab("Tonight", systemImage: "moon.stars.fill") {
-                TonightView()
+        TabView(selection: $selection) {
+            Tab("Tonight", systemImage: "moon.stars.fill", value: 0) {
+                TonightView(onStartSlapping: { selection = 1 })
             }
-            Tab("Discover", systemImage: "flame.fill") {
+            Tab("Discover", systemImage: "flame.fill", value: 1) {
                 DiscoverHubView()
             }
-            Tab("Likes", systemImage: "heart.fill") {
+            Tab("Likes", systemImage: "heart.fill", value: 2) {
                 LikesYouView()
             }
-            Tab("Matches", systemImage: "bubble.left.and.bubble.right.fill") {
+            Tab("Matches", systemImage: "bubble.left.and.bubble.right.fill", value: 3) {
                 MatchesListView()
             }
-            Tab("Profile", systemImage: "person.crop.circle") {
+            Tab("Profile", systemImage: "person.crop.circle", value: 4) {
                 ProfileHomeView()
             }
         }
