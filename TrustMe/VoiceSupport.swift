@@ -105,7 +105,7 @@ final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
 
 struct VoiceIntroCard: View {
     let profile: Profile
-    var continueTitle: LocalizedStringKey = "Continue"
+    var continueTitle = "Continue"
     var showsContinue = true
     var compact = false
     var onContinue: () -> Void = {}
@@ -115,26 +115,25 @@ struct VoiceIntroCard: View {
         VStack(alignment: .leading, spacing: compact ? 12 : 18) {
             Text("Voice first")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.ink.opacity(0.7))
+                .foregroundStyle(.secondary)
             if !compact {
-                Text("\(profile.displayName), \(max(profile.age, 18))")
+                Text("\(profile.displayName), \(profile.age)")
                     .font(.largeTitle.bold())
-                    .foregroundStyle(Theme.ink)
                 Text(profile.city)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
+                    .foregroundStyle(.secondary)
             }
             Text(compact ? "Your short introduction. People hear this before they see your photos." : "Hear a short introduction before photos and the full profile.")
                 .font(.subheadline)
-                .foregroundStyle(Theme.ink.opacity(0.7))
+                .foregroundStyle(.secondary)
 
             if !compact {
                 // Voice-first ritual: photo stays a blurred silhouette
                 // until the intro has been heard.
                 ZStack {
-                    Theme.peachGradient
+                    Color(.tertiarySystemFill)
                     Image(systemName: "person.fill")
                         .font(.system(size: 84))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(Theme.accent.opacity(0.7))
                         .blur(radius: player.didPlay ? 6 : 18)
                     VStack(spacing: 6) {
                         Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
@@ -149,14 +148,8 @@ struct VoiceIntroCard: View {
                 }
                 .frame(height: 190)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(Color.white.opacity(0.55), lineWidth: 1.4)
-                }
                 .animation(.easeInOut(duration: 0.45), value: player.didPlay)
             }
-
-            VoiceWaveform(isPlaying: player.isPlaying)
 
             Button {
                 player.toggle(urlString: profile.voiceUrl)
@@ -166,12 +159,12 @@ struct VoiceIntroCard: View {
                     Text(player.isPlaying ? "Pause intro" : "Play intro")
                     Spacer()
                     Text("\(Int(profile.voiceSeconds ?? 15))s")
-                        .foregroundStyle(Theme.ink.opacity(0.7))
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
             }
-            .buttonStyle(.jelly)
+            .buttonStyle(.glass)
             .disabled(profile.voiceUrl == nil)
             .accessibilityLabel("\(player.isPlaying ? "Pause" : "Play") intro for \(profile.displayName), \(Int(profile.voiceSeconds ?? 15))s")
 
@@ -180,14 +173,14 @@ struct VoiceIntroCard: View {
                     player.stop()
                     onContinue()
                 }
-                .buttonStyle(.jellyPrimary)
+                .buttonStyle(.glassProminent)
                 .disabled(!player.didPlay)
                 .controlSize(.large)
             }
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 28)
+        .glassEffect(.regular, in: .rect(cornerRadius: 28))
         .onDisappear { player.stop() }
     }
 }

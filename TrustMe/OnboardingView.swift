@@ -18,67 +18,79 @@ struct OnboardingView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ScreenBackground()
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            SlapPeachWordmark()
-                            Spacer()
-                            Button("Sign out") { Task { await session.signOut() } }
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .jellyPill()
-                            Text("18+ only")
-                                .font(.caption.weight(.heavy))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .jellyPill()
-                        }
-                        progressBar
-                        VStack(spacing: 4) {
-                            Text("Set up your profile")
-                                .font(.system(size: 28, weight: .heavy, design: .rounded))
-                                .foregroundStyle(.white)
-                            Text("Add a few fun details so people can get to know the real you.")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.86))
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        photosCard
-                        promptCard
-                        voiceCard
-                        Button {
-                            Task { await save() }
-                        } label: {
-                            HStack {
-                                Text(saving ? "Saving…" : "Continue")
-                                Spacer()
-                                Image(systemName: "arrow.right")
-                            }
-                            .padding(.horizontal, 8)
-                        }
-                        .buttonStyle(.jellyPrimary)
-                        .disabled(saving)
-
-                        aboutCard
-
-                        if let status {
-                            Text(status)
-                                .font(.footnote)
-                                .foregroundStyle(.white)
+            Form {
+                Section("Voice intro") {
+                    Text("Record about 15 seconds. People hear this before they see your photos.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if session.me?.voiceUrl != nil {
+                        Button("Play saved intro") {
+                            player.toggle(urlString: session.me?.voiceUrl)
                         }
                     }
-                    .padding(16)
-                    .padding(.bottom, 36)
+                    Button(recorder.isRecording ? "Stop recording" : "Record intro") {
+                        Task { await toggleRecord() }
+                    }
+                    if recorder.fileURL != nil && !recorder.isRecording {
+                        Button("Save intro") { Task { await saveVoice() } }
+                    }
+                }
+                Section("Photos") {
+                    if let photos = session.me?.photos, !photos.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(photos) { photo in
+                                    RemotePhoto(url: photo.url)
+                                        .frame(width: 92, height: 120)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                }
+                            }
+                        }
+                    }
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Label("Add a photo", systemImage: "photo.badge.plus")
+                    }
+                }
+                Section("About you") {
+                    TextField("Job", text: $job)
+                    TextField("City", text: $city)
+                    TextField("Bio", text: $bio, axis: .vertical)
+                        .lineLimit(3...6)
+                    Picker("How you describe your appearance", selection: $appearanceSelf) {
+                        ForEach(appearanceCatalog, id: \.self) { Text($0.capitalized).tag($0) }
+                    }
+                    ForEach(interestCatalog, id: \.self) { interest in
+                        Toggle(interest.capitalized, isOn: Binding(
+                            get: { selectedInterests.contains(interest) },
+                            set: { on in
+                                if on { selectedInterests.insert(interest) }
+                                else { selectedInterests.remove(interest) }
+                            }
+                        ))
+                    }
+                }
+                Section("A prompt") {
+                    Picker("Prompt", selection: $promptQuestion) {
+                        ForEach(promptCatalog, id: \.self) { Text($0) }
+                    }
+                    TextField("Your answer", text: $promptAnswer, axis: .vertical)
+                }
+                if let status {
+                    Section { Text(status).foregroundStyle(.secondary) }
+                }
+                Section {
+                    Button(saving ? "Saving…" : "Finish profile") {
+                        Task { await save() }
+                    }
+                    .disabled(saving)
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Build your profile")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Sign out") { Task { await session.signOut() } }
+                }
+            }
             .onChange(of: pickerItem) { _, item in
                 Task { await upload(item) }
             }
@@ -92,181 +104,6 @@ struct OnboardingView: View {
                 }
             }
         }
-    }
-
-    private var progressBar: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.glassShade.opacity(0.35))
-                Capsule()
-                    .fill(Theme.peachGradient)
-                    .frame(width: geo.size.width * 0.66)
-            }
-        }
-        .frame(height: 8)
-    }
-
-    private var photosCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Add photos", systemImage: "camera.fill")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                Text("\((session.me?.photos ?? []).count) of 6 added")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.peach)
-            }
-            HStack(alignment: .top, spacing: 10) {
-                photoSlot(0, tall: true)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    ForEach(1..<5, id: \.self) { index in
-                        photoSlot(index, tall: false)
-                    }
-                }
-            }
-            Text("Tip: Photos with you smiling get more slaps.")
-                .font(.caption)
-                .foregroundStyle(Theme.ink.opacity(0.75))
-        }
-        .padding(12)
-        .jellyGlass(cornerRadius: 26)
-    }
-
-    @ViewBuilder
-    private func photoSlot(_ index: Int, tall: Bool) -> some View {
-        let photos = session.me?.photos ?? []
-        PhotosPicker(selection: $pickerItem, matching: .images) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Theme.glassBright.opacity(0.55))
-                if photos.indices.contains(index) {
-                    RemotePhoto(url: photos[index].url)
-                } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "plus")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(Theme.peachGradient))
-                        if !tall {
-                            Text("Add photo")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(Theme.ink)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: tall ? 120 : .infinity)
-            .frame(height: tall ? 132 : 62)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.75), style: StrokeStyle(lineWidth: 1.4, dash: photos.indices.contains(index) ? [] : [5]))
-            }
-        }
-    }
-
-    private var promptCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Answer a prompt", systemImage: "text.bubble.fill")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                Text("Required")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.teal)
-            }
-            Picker("Prompt", selection: $promptQuestion) {
-                ForEach(promptCatalog, id: \.self) { Text($0) }
-            }
-            .tint(Theme.peach)
-            TextField("Your answer", text: $promptAnswer, axis: .vertical)
-                .lineLimit(2...3)
-                .padding(10)
-                .background(Theme.glassMilk.opacity(0.9), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .foregroundStyle(Theme.ink)
-        }
-        .padding(12)
-        .jellyGlass(cornerRadius: 26)
-    }
-
-    private var voiceCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Add a voice intro", systemImage: "mic.fill")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                Text("Optional")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.teal)
-            }
-            Text("Let them hear your vibe in 15 seconds.")
-                .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.75))
-            VoiceWaveform(isPlaying: recorder.isRecording || player.isPlaying, barCount: 28)
-                .frame(maxWidth: .infinity)
-            HStack(spacing: 12) {
-                Text(recorder.isRecording ? String(format: "0:%02d / 0:15", Int(recorder.seconds)) : "0:07 / 0:15")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                Spacer()
-                Button {
-                    player.toggle(urlString: session.me?.voiceUrl)
-                } label: {
-                    Label("Play", systemImage: "play.fill")
-                        .font(.caption.weight(.bold))
-                }
-                .buttonStyle(.jelly)
-                .disabled(session.me?.voiceUrl == nil && !recorder.isRecording)
-                Button {
-                    Task { await toggleRecord() }
-                } label: {
-                    JellyOrb(icon: recorder.isRecording ? "stop.fill" : "mic.fill", fill: true, size: 52)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(recorder.isRecording ? "Tap to stop" : "Tap to record")
-            }
-            if recorder.fileURL != nil && !recorder.isRecording {
-                Button("Save intro") { Task { await saveVoice() } }
-                    .buttonStyle(.jellyPrimary)
-            }
-        }
-        .padding(12)
-        .jellyGlass(cornerRadius: 26)
-    }
-
-    private var aboutCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("About you")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(Theme.ink)
-            TextField("Job", text: $job)
-            TextField("City", text: $city)
-            TextField("Bio", text: $bio, axis: .vertical)
-                .lineLimit(3...6)
-            Picker("How you describe your appearance", selection: $appearanceSelf) {
-                ForEach(appearanceCatalog, id: \.self) { Text($0.capitalized).tag($0) }
-            }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                ForEach(interestCatalog, id: \.self) { interest in
-                    Toggle(interest.capitalized, isOn: Binding(
-                        get: { selectedInterests.contains(interest) },
-                        set: { on in
-                            if on { selectedInterests.insert(interest) }
-                            else { selectedInterests.remove(interest) }
-                        }
-                    ))
-                    .tint(Theme.peach)
-                    .font(.footnote.weight(.semibold))
-                }
-            }
-        }
-        .padding(16)
-        .jellyGlass(cornerRadius: 26)
-        .foregroundStyle(Theme.ink)
     }
 
     private func toggleRecord() async {

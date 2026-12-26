@@ -8,8 +8,7 @@ struct RootView: View {
             if !session.bootstrapped {
                 ZStack {
                     ScreenBackground()
-                    ProgressView("Loading Slap Peach")
-                        .tint(.white)
+                    ProgressView("Loading Trust Me")
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
@@ -19,6 +18,7 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
     }
 }

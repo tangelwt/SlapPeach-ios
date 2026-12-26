@@ -32,7 +32,7 @@ struct ProfileHomeView: View {
                                     .foregroundStyle(Theme.accent)
                             }
                             .padding(16)
-                            .jellyGlass(cornerRadius: 20)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 20))
                         }
                         .buttonStyle(.plain)
                         if let appearance = me.appearanceSelf, !appearance.isEmpty {
@@ -67,11 +67,11 @@ struct ProfileHomeView: View {
                         }
                         .font(.subheadline.weight(.semibold))
                         .padding(16)
-                        .jellyGlass(cornerRadius: 20)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
                     Button("Sign out") { Task { await session.signOut() } }
-                        .buttonStyle(.jelly)
+                        .buttonStyle(.glass)
                         .padding(.top, 8)
                 }
                 .padding(18)
@@ -313,9 +313,9 @@ struct SafetyView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.title2)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.accent)
                 .frame(width: 48, height: 48)
-                .background(Circle().fill(Theme.peachGradient))
+                .background(Circle().fill(Color(.tertiarySystemFill)))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
@@ -323,6 +323,6 @@ struct SafetyView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 22)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 }
