@@ -55,8 +55,8 @@ struct ProfileEditor: View {
     }
 
     /// Profile completion as a percentage (0-100). Only the first
-    /// four sections count, 25% each; "I'm looking for", "The way
-    /// to win me over" and paid matches do not participate.
+    /// four sections count, 25% each; "The way to win me over"
+    /// and paid matches do not participate.
     /// - Photos: 5% each, capped at 5 photos (25%).
     /// - Answer a prompt: character count of the first prompt
     ///   answer, 60 characters = full 25%, proportional, capped.
@@ -96,8 +96,9 @@ struct ProfileEditor: View {
                     }
                 }
                 .disabled(requestingMic)
-                // Me tab section order: photos, answer a prompt, voice
-                // intro, about you, I'm looking for, the way to win me
+                // Me tab section order: photos, answer a prompt (the
+                // "I'm looking for" prompt template lives in the prompt
+                // area), voice intro, about you, the way to win me
                 // over, paid matches.
                 photosCard
                 promptCard
@@ -109,7 +110,6 @@ struct ProfileEditor: View {
                 voiceCard
                 basicsCard
                 if embedded {
-                    lookingForCard
                     winMeOverCard
                     paidMatchesCard
                 }
@@ -176,49 +176,6 @@ struct ProfileEditor: View {
         }
     }
 
-
-    /// "I'm looking for" section: current preference summary, tapping
-    /// through to the full preferences page (also in the top-right
-    /// corner button, with safety center and sign out inside it).
-    private var lookingForCard: some View {
-        NavigationLink {
-            PreferencesView()
-                .toolbar(.hidden, for: .tabBar)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    EditorHeading("I'm looking for", icon: "heart.fill")
-                    Spacer()
-                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
-                }
-                Text(lookingForSummary)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.ink.opacity(0.8))
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .editorCard()
-    }
-
-    private var lookingForSummary: String {
-        let prefs = session.me?.preferences ?? draft.preferences
-        let interested = prefs?.interestedIn ?? draft.interestedIn
-        let labels = interested.compactMap { value in
-            GenderOption(rawValue: value).map { NSLocalizedString($0.label, comment: "") }
-        }
-        var parts: [String] = []
-        if !labels.isEmpty {
-            parts.append(labels.joined(separator: " / "))
-        }
-        if let prefs {
-            parts.append(String(format: NSLocalizedString("Ages %lld – %lld · within %lld miles", comment: ""),
-                                prefs.minAge, prefs.maxAge, prefs.maxDistanceMiles))
-        }
-        return parts.isEmpty ? String(localized: "Tap to set who you are looking for.") : parts.joined(separator: " · ")
-    }
 
     /// "The way to win me over" as its own editable section.
     private var winMeOverCard: some View {
