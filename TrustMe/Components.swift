@@ -3,10 +3,20 @@ import SwiftUI
 struct ProfileHeroCard: View {
     let profile: Profile
     var height: CGFloat = 520
+    /// Design-mockup square photo card (height follows the width).
+    var square = false
     @State private var photoIndex = 0
     private let frameShape = RoundedRectangle(cornerRadius: 30)
 
     var body: some View {
+        if square {
+            card.aspectRatio(1, contentMode: .fit)
+        } else {
+            card.frame(height: height)
+        }
+    }
+
+    private var card: some View {
         GeometryReader { geo in
             ZStack(alignment: .bottomLeading) {
                 Group {
@@ -49,8 +59,7 @@ struct ProfileHeroCard: View {
                 .padding(.bottom, 16)
             }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .clipShape(frameShape)
         .overlay(alignment: .topLeading) {

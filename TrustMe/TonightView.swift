@@ -2,21 +2,15 @@ import SwiftUI
 import UserNotifications
 
 struct TonightView: View {
+    /// Jumps to the Discover swipe deck (the peach tab). Tonight only
+    /// owns the clock; picking people happens one card at a time there.
+    var onStartSlapping: () -> Void = {}
     @State private var session: SessionResponse?
-    @State private var index = 0
     @State private var errorMessage: String?
-    @State private var matched: Profile?
     @State private var loading = true
-    @State private var joined = false
-    @State private var showAll = false
     @State private var showPreferences = false
     @State private var loadedAt = Date()
     @AppStorage("tonightReminder") private var reminderOn = false
-
-    private var current: Profile? {
-        guard let people = session?.people, people.indices.contains(index) else { return nil }
-        return people[index]
-    }
 
     private var nearbyPeople: [Profile] {
         (session?.people ?? []).filter { $0.age >= 18 }
@@ -31,25 +25,10 @@ struct TonightView: View {
                         header
                         titleBlock
                         windowCard
-                        nearbyGrid
-                        slapVibeBar
-                        if joined, loading {
-                            ProgressView("Loading tonight's hour")
-                                .tint(.white)
-                                .frame(maxWidth: .infinity)
-                        } else if joined, session?.open == true, let profile = current {
-                            if profile.isLocked {
-                                VoiceIntroCard(profile: profile) {
-                                    Task { await unlock(profile) }
-                                }
-                            } else {
-                                unlockedCard(profile)
-                            }
-                        } else if joined, session?.open == true {
-                            emptyHour
-                        } else if session != nil, session?.open != true {
-                            // Closed window: replay + reminder stay reachable
-                            // without joining first.
+                        avatarRow
+                        if session != nil, session?.open != true {
+                            // Closed window: replay + reminder stay
+                            // reachable without joining first.
                             closedPeople
                         }
                         if let errorMessage {
@@ -59,11 +38,6 @@ struct TonightView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .padding(.bottom, 16)
-                }
-
-                if let matched {
-                    Color.black.opacity(0.28).ignoresSafeArea()
-                    MatchBanner(profile: matched) { self.matched = nil }
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -154,14 +128,14 @@ struct TonightView: View {
                     .multilineTextAlignment(.center)
                 Button {
                     if session.open {
-                        joined = true
+                        onStartSlapping()
                     } else {
                         reminderOn.toggle()
                     }
                 } label: {
                     HStack(spacing: 8) {
                         if session.open {
-                            Label("I'm In — Show Me Tonight", systemImage: "hand.raised.fill")
+                            Label("Start slapping", systemImage: "hand.raised.fill")
                         } else {
                             Label(reminderOn ? "Reminder on" : "Remind me", systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
                         }
@@ -226,79 +200,43 @@ struct TonightView: View {
         }
     }
 
-    private var nearbyGrid: some View {
+    /// Who is in tonight, as one compact avatar row. No big cards
+    /// here: swiping people one by one lives on the peach tab.
+    private var avatarRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Near you")
-                        .font(.title2.weight(.heavy))
-                        .foregroundStyle(.white)
-                    Text("\(nearbyPeople.count) people nearby • tonight only")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.82))
-                }
+                Text("Near you")
+                    .font(.title2.weight(.heavy))
+                    .foregroundStyle(.white)
                 Spacer()
-                if nearbyPeople.count > 8 {
-                    Button(showAll ? "Show less" : "See all") { showAll.toggle() }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .jellyPill()
-                }
+                Text("\(nearbyPeople.count) people nearby • tonight only")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.82))
             }
-            if nearbyPeople.isEmpty && !loading {
+            if loading && nearbyPeople.isEmpty {
+                ProgressView("Loading tonight's hour")
+                    .tint(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            } else if nearbyPeople.isEmpty {
                 Text("No nearby people are lined up for the next hour.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.9))
-                    .padding(16)
+                    .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .jellyGlass(cornerRadius: 22, tone: .clear)
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(nearbyPeople.prefix(showAll ? nearbyPeople.count : 8)) { person in
-                        NearbyAvatarBubble(profile: person)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(nearbyPeople) { person in
+                            NearbyAvatarBubble(profile: person)
+                                .frame(width: 72)
+                        }
                     }
+                    .padding(.vertical, 2)
                 }
             }
         }
-    }
-
-    private var slapVibeBar: some View {
-        HStack(spacing: 12) {
-            JellyOrb(icon: "bolt.fill", fill: true, size: 42)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Slap if you vibe")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-                Text("Mutual slaps match instantly tonight")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.82))
-            }
-            Spacer()
-            Text("Slap")
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .jellyGel(in: Capsule(), rim: 2)
-        }
-        .padding(12)
-        .jellyGlass(cornerRadius: 24, tone: .clear)
-    }
-
-    private var emptyHour: some View {
-        VStack(spacing: 8) {
-            Text("Nobody left in this hour")
-                .font(.headline)
-                .foregroundStyle(.white)
-            Text("You have seen everyone who is nearby tonight.")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.8))
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity)
-        .jellyGlass(cornerRadius: 24, tone: .clear)
     }
 
     private func parseDate(_ value: String?) -> Date? {
@@ -311,50 +249,20 @@ struct TonightView: View {
     }
 
     private var closedPeople: some View {
-        LazyVStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
-                    .font(.headline)
-                    .foregroundStyle(.white)
-            }
+        LazyVStack(alignment: .leading, spacing: 8) {
+            Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
+                .font(.headline)
+                .foregroundStyle(.white)
             Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in
-                if person.isLocked {
-                    VoiceIntroCard(profile: person, continueTitle: "See profile") {
-                        Task { await unlock(person) }
-                    }
-                } else {
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text("\(person.displayName), \(person.age)")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-                            Text(person.city).foregroundStyle(.white.opacity(0.75))
-                        }
-                        Spacer()
-                    }
-                    .padding(14)
-                    .jellyGlass(cornerRadius: 18, tone: .clear)
+                TonightReplayRow(profile: person) {
+                    Task { await unlock(person) }
                 }
             }
         }
     }
-
-    private func unlockedCard(_ profile: Profile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ProfileHeroCard(profile: profile, height: 360)
-            HStack {
-                Button("Pass") { Task { await pass(profile) } }
-                    .buttonStyle(.jelly)
-                Spacer()
-                Button("Slap") { Task { await like(profile) } }
-                    .buttonStyle(.jellyPrimary)
-            }
-        }
-    }
-
 
     private func nextWindowStart() -> Date? {
         if session?.open == true {
@@ -383,9 +291,7 @@ struct TonightView: View {
         do {
             session = try await APIClient.shared.session()
             loadedAt = Date()
-            index = 0
             errorMessage = nil
-            if session?.open != true { joined = false }
             if reminderOn {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
             }
@@ -418,30 +324,85 @@ struct TonightView: View {
         }
     }
 
-    private func like(_ profile: Profile) async {
-        do {
-            let result = try await APIClient.shared.sessionLike(userId: profile.id)
-            session = try await APIClient.shared.session()
-            loadedAt = Date()
-            index = 0
-            if result.matched {
-                Haptics.matchSucceeded()
-                matched = result.match?.profile ?? profile
+}
+
+/// One compact replay row: avatar, name, voice play, and See profile
+/// once the intro has been heard to the end.
+private struct TonightReplayRow: View {
+    let profile: Profile
+    var onUnlock: () -> Void = {}
+    @StateObject private var player = VoicePlayer()
+
+    var body: some View {
+        HStack(spacing: 12) {
+            avatar
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(profile.displayName), \(max(profile.age, 18))")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(profile.city)
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineLimit(1)
             }
-        } catch {
-            errorMessage = error.localizedDescription
+            Spacer(minLength: 0)
+            if profile.isLocked {
+                if player.didPlay {
+                    Button("See profile") {
+                        player.stop()
+                        onUnlock()
+                    }
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .jellyGel(in: Capsule(), rim: 1.8)
+                    .buttonStyle(GelPressStyle())
+                } else {
+                    Button {
+                        player.toggle(urlString: profile.voiceUrl)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.caption.bold())
+                            Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .jellyPill(tone: .frosted)
+                    }
+                    .buttonStyle(GelPressStyle())
+                    .disabled(profile.voiceUrl == nil)
+                    .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
+                }
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.tealLight)
+            }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .jellyGlass(cornerRadius: 18, tone: .clear)
+        .onDisappear { player.stop() }
     }
 
-    private func pass(_ profile: Profile) async {
-        do {
-            try await APIClient.shared.sessionPass(userId: profile.id)
-            Haptics.swipeAway()
-            session = try await APIClient.shared.session()
-            loadedAt = Date()
-            index = 0
-        } catch {
-            errorMessage = error.localizedDescription
+    @ViewBuilder
+    private var avatar: some View {
+        if let photo = profile.photos.first {
+            RemotePhoto(url: photo.url)
+                .frame(width: 42, height: 42)
+                .clipShape(Circle())
+                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
+        } else {
+            Text(String(profile.displayName.prefix(1)))
+                .font(.headline.weight(.heavy))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .jellyGel(in: Circle(), rim: 2)
         }
     }
 }

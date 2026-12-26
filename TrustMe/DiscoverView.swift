@@ -172,7 +172,7 @@ struct DiscoverView: View {
     }
 
     private func lockedDiscoverCard(_ profile: Profile) -> some View {
-        VoiceIntroCard(profile: profile) {
+        VoiceFirstSquareCard(profile: profile) {
             Task { await unlock(profile) }
         }
         .id(profile.id)
@@ -182,7 +182,7 @@ struct DiscoverView: View {
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
         VStack(spacing: 10) {
-            ProfileHeroCard(profile: profile, height: 356)
+            ProfileHeroCard(profile: profile, square: true)
                 .id(profile.id)
                 .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
                 .offset(drag)
@@ -218,23 +218,8 @@ struct DiscoverView: View {
                 }
                 .padding(.horizontal, 18)
 
-            Button {
-                player.toggle(urlString: profile.voiceUrl)
-            } label: {
-                HStack(spacing: 12) {
-                    JellyOrb(icon: player.isPlaying ? "pause.fill" : "play.fill", fill: true, size: 36)
-                    VoiceWaveform(isPlaying: player.isPlaying)
-                    Text("0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-            }
-            .buttonStyle(.plain)
-            .jellyGlass(cornerRadius: 19)
-            .disabled(profile.voiceUrl == nil)
-            .padding(.horizontal, 18)
+            VoiceBar(player: player, profile: profile)
+                .padding(.horizontal, 18)
 
             HStack(spacing: 10) {
                 JellyOrb(icon: "moon.stars.fill", fill: true, size: 42)

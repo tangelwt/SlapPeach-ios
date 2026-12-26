@@ -13,7 +13,7 @@ struct MainTabView: View {
     var body: some View {
         ZStack {
             switch selection {
-            case .tonight: TonightView()
+            case .tonight: TonightView(onStartSlapping: { selection = .discover })
             case .discover: DiscoverHubView()
             case .matches: MatchesListView()
             case .profile: ProfileHomeView()
