@@ -22,9 +22,13 @@ struct ProfileEditor: View {
     @FocusState private var editingAnswer: Bool
 
     let onboarding: Bool
+    /// True when this editor is the Me tab itself: no close button, and the
+    /// paid matches / preferences / safety / sign-out entries are integrated.
+    let embedded: Bool
 
-    init(profile: Profile, onboarding: Bool = false) {
+    init(profile: Profile, onboarding: Bool = false, embedded: Bool = false) {
         self.onboarding = onboarding
+        self.embedded = embedded
         var initial = profile
         if onboarding && initial.city.isEmpty { initial.city = "New York, NY" }
         _draft = State(initialValue: initial)
@@ -49,7 +53,8 @@ struct ProfileEditor: View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 9) {
                 ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
-                              completed: completedSections, onboarding: onboarding) {
+                              completed: completedSections, onboarding: onboarding,
+                              showsClose: !embedded) {
                     if onboarding {
                         Task { await session.signOut() }
                     } else {
@@ -59,8 +64,16 @@ struct ProfileEditor: View {
                 .disabled(requestingMic)
                 photosCard
                 promptCard
+                if embedded && draft.prompts.count > 1 {
+                    ForEach(Array(draft.prompts.dropFirst())) { prompt in
+                        PromptCard(prompt: prompt)
+                    }
+                }
                 voiceCard
                 basicsCard
+                if embedded {
+                    meLinksCard
+                }
                 if let status {
                     Text(status)
                         .font(.footnote.bold())
@@ -120,6 +133,60 @@ struct ProfileEditor: View {
             player.stop()
             recorder.discard()
         }
+    }
+
+
+    /// Entries that used to live on the old Me page, integrated into the
+    /// editor page: paid matches (with diamond balance), preferences
+    /// (what I'm looking for), safety center, and sign out. Prompts
+    /// (including "The way to win me over") are the prompt card above.
+    private var meLinksCard: some View {
+        VStack(spacing: 8) {
+            NavigationLink {
+                PaidMatchView()
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                meLinkRow(icon: "diamond.fill", title: "Paid matches",
+                          detail: String(format: NSLocalizedString("%lld diamonds", comment: ""), session.me?.diamonds ?? draft.diamonds ?? 0))
+            }
+            NavigationLink {
+                PreferencesView()
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                meLinkRow(icon: "slider.horizontal.3", title: "Preferences", detail: nil)
+            }
+            NavigationLink {
+                SafetyView()
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                meLinkRow(icon: "checkmark.shield.fill", title: "Safety center", detail: nil)
+            }
+            Button {
+                Task { await session.signOut() }
+            } label: {
+                meLinkRow(icon: "rectangle.portrait.and.arrow.right", title: "Sign out", detail: nil)
+            }
+        }
+        .buttonStyle(.plain)
+        .editorCard()
+    }
+
+    private func meLinkRow(icon: String, title: LocalizedStringKey, detail: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 35, height: 21)
+                .jellyGel(in: Capsule(), rim: 1.8)
+            Text(title).font(.headline.bold()).foregroundStyle(Theme.ink)
+            Spacer()
+            if let detail {
+                Text(detail).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.peachDeep)
+            }
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
+        }
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
     }
 
     private var photosCard: some View {
@@ -449,7 +516,10 @@ struct ProfileEditor: View {
                 "interests": interests.sorted(),
             ])
             session.me = updated
-            if !onboarding {
+            draft = updated
+            if embedded {
+                status = String(localized: "Saved")
+            } else if !onboarding {
                 dismiss()
             } else if updated.profileComplete != true {
                 showBasics = true

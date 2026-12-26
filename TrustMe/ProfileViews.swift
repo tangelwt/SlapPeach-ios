@@ -1,114 +1,24 @@
 import SwiftUI
 
+/// Me tab: opens the profile editor page directly (the page behind the
+/// pencil button), with paid matches, preferences, prompts and the safety
+/// center integrated into it instead of a separate Me page.
 struct ProfileHomeView: View {
     @EnvironmentObject private var session: SessionStore
-    private enum Sheet: String, Identifiable {
-        case preferences, editor
-        var id: String { rawValue }
-    }
-    @State private var sheet: Sheet?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack {
-                        SlapPeachWordmark(compact: true, style: .profile)
-                        Spacer()
-                        Button { sheet = .preferences } label: {
-                            JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
-                                .frame(width: 48, height: 48)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Preferences")
-                        .accessibilityIdentifier("profile.preferences")
-                        Button { sheet = .editor } label: {
-                            JellyOrb(icon: "pencil", fill: false, size: 40)
-                                .frame(width: 48, height: 48)
-                                .contentShape(Rectangle())
-                        }
-                        .accessibilityLabel("Edit profile")
-                        .accessibilityIdentifier("profile.edit")
-                    }
-                    .buttonStyle(.plain)
-                    if let me = session.me {
-                        if let photo = me.photos.first {
-                            Color.clear.frame(height: 240)
-                                .overlay { RemotePhoto(url: photo.url) }
-                                .clipShape(RoundedRectangle(cornerRadius: 28))
-                                .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 2.5) }
-                                .allowsHitTesting(false)
-                        }
-                        Text("\(me.displayName), \(me.age)")
-                            .font(.largeTitle.bold())
-                            .foregroundStyle(.white)
-                        Text([me.job, me.city].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundStyle(.white.opacity(0.94))
-                        NavigationLink {
-                            PaidMatchView()
-                                .toolbar(.hidden, for: .tabBar)
-                        } label: {
-                            HStack {
-                                Text("\(me.diamonds ?? 0) diamonds")
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("Paid matches")
-                                    .foregroundStyle(Theme.accent)
-                            }
-                            .padding(16)
-                            .foregroundStyle(Theme.ink)
-                            .jellyGlass(cornerRadius: 20)
-                        }
-                        .buttonStyle(.plain)
-                        if let appearance = me.appearanceSelf, !appearance.isEmpty {
-                            Text(LocalizedStringKey(appearance.capitalized))
-                                .foregroundStyle(.white.opacity(0.94))
-                        }
-                        if let interests = me.interests, !interests.isEmpty {
-                            Text(interests.map { NSLocalizedString($0.capitalized, comment: "") }.joined(separator: " · "))
-                                .font(.footnote)
-                                .foregroundStyle(.white.opacity(0.94))
-                        }
-                        if me.voiceUrl != nil {
-                            VoiceIntroCard(profile: me, showsContinue: false, compact: true)
-                        }
-                        Text(me.bio).foregroundStyle(.white)
-                        ForEach(me.prompts) { prompt in
-                            PromptCard(prompt: prompt)
-                        }
-                    }
-                    NavigationLink {
-                        SafetyView()
-                            .toolbar(.hidden, for: .tabBar)
-                    } label: {
-                        HStack {
-                            Image(systemName: "checkmark.shield.fill")
-                            Text("Safety center")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(16)
-                        .jellyGlass(cornerRadius: 20)
-                    }
-                    .buttonStyle(.plain)
+            if let me = session.me {
+                ProfileEditor(profile: me, embedded: true)
+                    .toolbar(.hidden, for: .navigationBar)
+            } else {
+                VStack(spacing: 16) {
+                    ProgressView()
                     Button("Sign out") { Task { await session.signOut() } }
                         .buttonStyle(.jelly)
-                        .padding(.top, 8)
                 }
-                .padding(18)
-                .padding(.bottom, 16)
-            }
-            .background(ScreenBackground(page: .profile))
-            .toolbar(.hidden, for: .navigationBar)
-        }
-        .fullScreenCover(item: $sheet) { destination in
-            switch destination {
-            case .preferences:
-                PreferencesView()
-            case .editor:
-                if let profile = session.me { ProfileEditor(profile: profile) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(ScreenBackground(page: .profile))
             }
         }
     }
@@ -118,6 +28,7 @@ struct ProfileHeader: View {
     var title: LocalizedStringKey
     var completed: Int? = nil
     var onboarding = false
+    var showsClose = true
     var close: () -> Void
 
     var body: some View {
@@ -128,6 +39,7 @@ struct ProfileHeader: View {
                     .minimumScaleFactor(0.70)
                     .padding(.horizontal, 51)
                 HStack {
+                    if showsClose {
                     Button(action: close) {
                         Image(systemName: onboarding ? "rectangle.portrait.and.arrow.right" : "xmark")
                             .font(.headline.bold())
@@ -140,6 +52,7 @@ struct ProfileHeader: View {
                     .buttonStyle(GelPressStyle())
                     .accessibilityLabel(onboarding ? "Sign out" : "Close")
                     .accessibilityIdentifier("profile.close")
+                    }
                     Spacer()
                     if let completed {
                         Text("\(completed) / 4")
