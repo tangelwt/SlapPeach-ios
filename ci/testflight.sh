@@ -30,11 +30,8 @@ for variable in IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD \
     exit 1
   fi
 done
-if [[ -z "${IOS_PROVISIONING_PROFILE_BASE64:-}" &&
-      ! "${IOS_PROVISIONING_PROFILE_ID:-}" =~ ^[A-Za-z0-9-]+$ ]]; then
-  echo "::error::Set IOS_PROVISIONING_PROFILE_BASE64 or IOS_PROVISIONING_PROFILE_ID for the TrustMe App Store profile."
-  exit 1
-fi
+# The provisioning profile secret is optional: without it, CI fetches or
+# creates the App Store profile through the App Store Connect API.
 
 umask 077
 signing_dir="$(mktemp -d "$RUNNER_TEMP/trustme-signing.XXXXXXXX")"
@@ -48,8 +45,10 @@ printf '%s\n' "$ASC_KEY_P8" > "$asc_key_file"
 
 if [[ -n "${IOS_PROVISIONING_PROFILE_BASE64:-}" ]]; then
   printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -D > "$profile"
-else
+elif [[ "${IOS_PROVISIONING_PROFILE_ID:-}" =~ ^[A-Za-z0-9-]+$ ]]; then
   ruby ci/fetch-profile.rb "$asc_key_file" "$IOS_PROVISIONING_PROFILE_ID" "$profile"
+else
+  node ci/fetch-or-create-profile.mjs "$asc_key_file" "$bundle_id" "$profile"
 fi
 security cms -D -i "$profile" -o "$profile_plist"
 uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")"

@@ -15,7 +15,7 @@ Bundle ID：`app.trustme.TrustMe`，当前版本 `1.0 (1)`，iOS 26+。
 ## 2. 签名材料
 
 - **分发证书**：和 Velora 同一个开发者团队的话，可以复用同一张 Apple Distribution 证书的 `.p12` 和它的密码；没有就新建一张并导出 `.p12`。
-- **描述文件**：为 `app.trustme.TrustMe` 出一份 App Store Connect 分发描述文件（`.mobileprovision`），绑上面那张证书。Velora 的描述文件不能用，Bundle ID 对不上。
+- **描述文件**：不用手动出。只要 App ID 已注册、团队里有一张有效的 Apple Distribution 证书，CI 会用 ASC API 密钥自动查找或创建 `app.trustme.TrustMe` 的 App Store 描述文件。
 - **App Store Connect API 密钥**：同团队可以复用 Velora 那把（`.p8` + Key ID + Issuer ID），前提是手里还有原文件；没有就在 App Store Connect「用户和访问 → 集成」新建，角色 App Manager 或以上。
 
 ## 3. GitHub Secrets
@@ -26,13 +26,13 @@ Bundle ID：`app.trustme.TrustMe`，当前版本 `1.0 (1)`，iOS 26+。
 | --- | --- |
 | `IOS_DISTRIBUTION_P12_BASE64` | `.p12` 文件的 base64：`base64 -i cert.p12 \| pbcopy` |
 | `IOS_DISTRIBUTION_P12_PASSWORD` | 导出 `.p12` 时设的密码 |
-| `IOS_PROVISIONING_PROFILE_BASE64` | `.mobileprovision` 的 base64：`base64 -i profile.mobileprovision \| pbcopy` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | 可选。`.mobileprovision` 的 base64；不填则 CI 用 ASC API 自动查找/创建描述文件 |
 | `ASC_KEY_P8` | `.p8` 文件全文（含 `-----BEGIN PRIVATE KEY-----` 首尾行） |
 | `ASC_KEY_ID` | API 密钥的 Key ID |
 | `ASC_ISSUER_ID` | Issuer ID |
 | `TRUSTME_TESTFLIGHT_TESTER_SHA256` | 可选。测试者邮箱小写去空格后的 sha256；填了只分发到含该测试者的内部组，不填分发到全部内部组 |
 
-描述文件也可以不填 base64，改在 Variables 里填 `IOS_PROVISIONING_PROFILE_ID`（描述文件在 App Store Connect API 里的 ID），CI 会自己下载。二选一即可。
+描述文件三个选项任选其一：填 `IOS_PROVISIONING_PROFILE_BASE64`、在 Variables 里填 `IOS_PROVISIONING_PROFILE_ID`，或者两个都不填（推荐），CI 用 ASC API 密钥自动查找/创建。
 
 ## 4. 后端地址（重要）
 
