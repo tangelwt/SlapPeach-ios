@@ -114,10 +114,10 @@ struct TonightView: View {
             ProfileHeroCard(profile: profile, height: 400)
             HStack {
                 Button("Pass") { Task { await pass(profile) } }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
                 Spacer()
                 Button("Like") { Task { await like(profile) } }
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.jellyPrimary)
             }
         }
     }

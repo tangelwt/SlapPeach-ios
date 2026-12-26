@@ -1,139 +1,111 @@
 import SwiftUI
 
-/// Slap Peach visual identity: saturated teal jelly glass with peach
-/// pink-orange accents, matching the app icon.
+/// Slap Peach visual identity: saturated teal jelly UI with peach
+/// pink-orange accents, matching the app icon. No Apple liquid glass:
+/// every surface is a custom jelly shape with a glossy top highlight,
+/// a thick rim and a soft colored shadow for the 3D feel.
 enum Theme {
-    /// Peach pink, primary accent for buttons and highlights.
     static let accent = Color(red: 1.00, green: 0.36, blue: 0.45)
-    /// Peach orange, paired with `accent` in gradients.
     static let accentWarm = Color(red: 1.00, green: 0.55, blue: 0.30)
-    /// Deep teal ink for text on light glass.
     static let ink = Color(red: 0.02, green: 0.23, blue: 0.25)
-    /// Saturated teal, the icon background color.
     static let teal = Color(red: 0.16, green: 0.85, blue: 0.80)
     static let tealDeep = Color(red: 0.00, green: 0.62, blue: 0.66)
     static let paper = Color(red: 0.93, green: 1.00, blue: 0.98)
 
     static var peachGradient: LinearGradient {
-        LinearGradient(
-            colors: [accent, accentWarm],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        LinearGradient(colors: [accent, accentWarm], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     static var backgroundGradient: LinearGradient {
         LinearGradient(
-            colors: [
-                Color(red: 0.35, green: 0.95, blue: 0.88),
-                teal,
-                tealDeep,
-            ],
+            colors: [Color(red: 0.35, green: 0.95, blue: 0.88), teal, tealDeep],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
     }
+
+    /// Jelly card fill: bright mint at the top, saturated teal below.
+    static var jellyFill: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(red: 0.82, green: 1.00, blue: 0.97),
+                Color(red: 0.45, green: 0.97, blue: 0.92),
+                Color(red: 0.20, green: 0.88, blue: 0.84),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
 }
 
-/// Full-screen saturated teal backdrop with soft peach/teal jelly blobs
-/// and liquid-glass ripple arcs, so glass cards refract real color.
+/// Full-screen saturated teal backdrop. Sized to the screen and clipped,
+/// so decorative blobs can never push content off-screen.
 struct ScreenBackground: View {
     var body: some View {
-        ZStack {
-            Theme.backgroundGradient
-
-            // Jelly color blobs for the glass to refract.
-            Circle()
-                .fill(Theme.accent.opacity(0.55))
-                .frame(width: 340, height: 340)
-                .blur(radius: 70)
-                .offset(x: -150, y: -320)
-            Circle()
-                .fill(Theme.accentWarm.opacity(0.50))
-                .frame(width: 300, height: 300)
-                .blur(radius: 80)
-                .offset(x: 170, y: 330)
-            Circle()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 240, height: 240)
-                .blur(radius: 60)
-                .offset(x: 160, y: -260)
-
-            // Liquid-glass ripple arcs, echoing the icon.
-            RippleArcs()
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.85), .white.opacity(0.15)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
-                )
-                .frame(width: 520, height: 520)
-                .offset(x: 210, y: -300)
-                .opacity(0.5)
-            RippleArcs()
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.7), .white.opacity(0.1)],
-                        startPoint: .bottom,
-                        endPoint: .top
-                    ),
-                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
-                )
-                .frame(width: 460, height: 460)
-                .rotationEffect(.degrees(180))
-                .offset(x: -220, y: 340)
-                .opacity(0.45)
+        GeometryReader { geo in
+            ZStack {
+                Theme.backgroundGradient
+                Circle()
+                    .fill(Theme.accent.opacity(0.45))
+                    .frame(width: 320, height: 320)
+                    .blur(radius: 80)
+                    .position(x: geo.size.width * 0.08, y: geo.size.height * 0.06)
+                Circle()
+                    .fill(Theme.accentWarm.opacity(0.40))
+                    .frame(width: 280, height: 280)
+                    .blur(radius: 85)
+                    .position(x: geo.size.width * 0.95, y: geo.size.height * 0.92)
+                Circle()
+                    .fill(Color.white.opacity(0.30))
+                    .frame(width: 220, height: 220)
+                    .blur(radius: 70)
+                    .position(x: geo.size.width * 0.92, y: geo.size.height * 0.10)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
         }
         .ignoresSafeArea()
     }
 }
 
-/// Three concentric open arcs, like the diffusion ripples on the icon.
-private struct RippleArcs: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let center = CGPoint(x: rect.minX, y: rect.midY)
-        for fraction in [0.42, 0.62, 0.82] {
-            let radius = rect.width * fraction
-            path.addArc(
-                center: center,
-                radius: radius,
-                startAngle: .degrees(-52),
-                endAngle: .degrees(52),
-                clockwise: false
-            )
-        }
-        return path
-    }
-}
-
-/// Thick jelly liquid-glass card: native glass effect plus a bright
-/// specular rim and a soft saturated shadow for the 3D feel.
+/// Thick jelly card: gradient fill, glossy top highlight, bright rim,
+/// inner bottom shade and a soft saturated shadow.
 struct JellyGlass: ViewModifier {
     var cornerRadius: CGFloat = 24
 
     func body(content: Content) -> some View {
         content
-            .glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Theme.jellyFill)
+            }
+            .overlay {
+                // Glossy top highlight, the jelly shine.
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.75), .white.opacity(0.0)],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .padding(2)
+                    .allowsHitTesting(false)
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
-                            colors: [
-                                .white.opacity(0.95),
-                                .white.opacity(0.25),
-                                Theme.accent.opacity(0.35),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            colors: [.white.opacity(0.95), .white.opacity(0.35), Theme.tealDeep.opacity(0.45)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         ),
-                        lineWidth: 1.6
+                        lineWidth: 2
                     )
+                    .allowsHitTesting(false)
             }
-            .shadow(color: Theme.tealDeep.opacity(0.35), radius: 18, y: 10)
-            .shadow(color: Theme.accent.opacity(0.18), radius: 26, y: 14)
+            .shadow(color: Theme.tealDeep.opacity(0.35), radius: 14, y: 8)
+            .shadow(color: Theme.accent.opacity(0.16), radius: 22, y: 12)
     }
 }
 
@@ -141,6 +113,89 @@ extension View {
     func jellyGlass(cornerRadius: CGFloat = 24) -> some View {
         modifier(JellyGlass(cornerRadius: cornerRadius))
     }
+
+    /// Small jelly pill/circle surface, replacing glass chips.
+    func jellyPill() -> some View {
+        background {
+            Capsule().fill(Theme.jellyFill)
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.95), Theme.tealDeep.opacity(0.4)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1.6
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Theme.tealDeep.opacity(0.3), radius: 8, y: 4)
+    }
+}
+
+/// Primary jelly button: peach gradient, glossy, squishes when pressed.
+struct JellyPrimaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 13)
+            .background {
+                Capsule().fill(Theme.peachGradient)
+            }
+            .overlay {
+                Capsule()
+                    .fill(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .center))
+                    .padding(2)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(.white.opacity(0.7), lineWidth: 1.6)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Theme.accent.opacity(0.45), radius: configuration.isPressed ? 4 : 12, y: configuration.isPressed ? 2 : 7)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
+/// Secondary jelly button: mint jelly with teal ink text.
+struct JellyButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 13)
+            .background {
+                Capsule().fill(Theme.jellyFill)
+            }
+            .overlay {
+                Capsule()
+                    .fill(LinearGradient(colors: [.white.opacity(0.7), .white.opacity(0)], startPoint: .top, endPoint: .center))
+                    .padding(2)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.95), Theme.tealDeep.opacity(0.4)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1.6
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Theme.tealDeep.opacity(0.35), radius: configuration.isPressed ? 3 : 10, y: configuration.isPressed ? 2 : 6)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == JellyPrimaryButtonStyle {
+    static var jellyPrimary: JellyPrimaryButtonStyle { JellyPrimaryButtonStyle() }
+}
+
+extension ButtonStyle where Self == JellyButtonStyle {
+    static var jelly: JellyButtonStyle { JellyButtonStyle() }
 }
 
 struct RemotePhoto: View {

@@ -14,7 +14,7 @@ struct WelcomeView: View {
                         .font(.system(size: 44))
                         .foregroundStyle(Theme.accent)
                         .padding(28)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                        .jellyPill()
                     VStack(spacing: 10) {
                         Text("Slap Peach")
                             .font(.largeTitle.bold())
@@ -28,14 +28,14 @@ struct WelcomeView: View {
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .glassEffect()
+                        .jellyPill()
                     Spacer()
                     VStack(spacing: 12) {
                         Button("Create account") { showSignUp = true }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.jellyPrimary)
                             .controlSize(.large)
                         Button("Sign in") { showSignIn = true }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.jelly)
                             .controlSize(.large)
                     }
                     .padding(.horizontal, 24)

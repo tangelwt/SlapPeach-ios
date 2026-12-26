@@ -48,9 +48,9 @@ struct LikesYouView: View {
                                         }
                                         HStack {
                                             Button("Pass") { Task { await pass(like) } }
-                                                .buttonStyle(.glass)
+                                                .buttonStyle(.jelly)
                                             Button("Like back") { Task { await likeBack(like) } }
-                                                .buttonStyle(.glassProminent)
+                                                .buttonStyle(.jellyPrimary)
                                         }
                                     }
                                 }

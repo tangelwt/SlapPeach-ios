@@ -18,6 +18,8 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        // Simplified Chinese for checking, regardless of phone language.
+        .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
     }
 }

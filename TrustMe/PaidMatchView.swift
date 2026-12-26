@@ -59,7 +59,7 @@ struct PaidMatchView: View {
                     Button(buying ? "Adding…" : "Buy \(pack.label)") {
                         Task { await buy(pack) }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
                     .disabled(buying)
                 }
             }
@@ -123,7 +123,7 @@ struct AvatarMatchView: View {
                     lockedCard
                 } else {
                     Button("Review cost") { confirm = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.jellyPrimary)
                         .disabled(quote == nil || running)
                 }
                 if let result {
@@ -220,7 +220,7 @@ struct PreferenceMatchView: View {
                     lockedCard
                 } else {
                     Button("Review cost") { confirm = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.jellyPrimary)
                         .disabled(quote == nil || running || Int(minAge) < 18)
                 }
                 if let result {

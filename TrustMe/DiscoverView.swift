@@ -6,11 +6,28 @@ struct DiscoverHubView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Discover mode", selection: $mode) {
-                    Text("Swipe").tag("Swipe")
-                    Text("Prompts").tag("Prompts")
+                HStack(spacing: 4) {
+                    ForEach(["Swipe", "Prompts"], id: \.self) { item in
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { mode = item }
+                        } label: {
+                            Text(LocalizedStringKey(item))
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(mode == item ? .white : Theme.ink.opacity(0.75))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background {
+                                    if mode == item {
+                                        Capsule().fill(Theme.peachGradient)
+                                            .shadow(color: Theme.accent.opacity(0.4), radius: 7, y: 3)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .pickerStyle(.segmented)
+                .padding(5)
+                .jellyPill()
                 .padding(.horizontal, 18)
                 .padding(.top, 8)
                 if mode == "Swipe" {
@@ -83,7 +100,7 @@ struct DiscoverView: View {
                                             .font(.title.bold())
                                             .frame(width: 68, height: 68)
                                     }
-                                    .buttonStyle(.glass)
+                                    .buttonStyle(.jelly)
                                     .accessibilityLabel("Pass")
 
                                     Button {
@@ -93,7 +110,7 @@ struct DiscoverView: View {
                                             .font(.title.bold())
                                             .frame(width: 76, height: 76)
                                     }
-                                    .buttonStyle(.glassProminent)
+                                    .buttonStyle(.jellyPrimary)
                                     .accessibilityLabel("Like")
                                 }
                             }

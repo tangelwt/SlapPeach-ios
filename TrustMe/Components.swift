@@ -90,7 +90,7 @@ struct PromptCard: View {
                 .font(.title3.weight(.semibold))
             if let onLike {
                 Button("Like this prompt", systemImage: "heart") { onLike() }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,7 +137,7 @@ struct SafetyMenu: View {
         } label: {
             Image(systemName: "ellipsis")
                 .padding(10)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .jellyPill()
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -191,7 +191,7 @@ struct MatchBanner: View {
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             Button("Keep browsing") { onClose() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.jellyPrimary)
         }
         .padding(28)
         .jellyGlass(cornerRadius: 32)

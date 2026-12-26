@@ -34,8 +34,12 @@ struct MatchesListView: View {
                                         .lineLimit(1)
                                 }
                             }
+                            .padding(.vertical, 6)
                         }
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     }
+                    .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 }
             }
@@ -109,7 +113,7 @@ struct ChatView: View {
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .jellyPill()
                 Button {
                     Task { await send() }
                 } label: {
@@ -117,7 +121,7 @@ struct ChatView: View {
                         .font(.headline)
                         .frame(width: 36, height: 36)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.jellyPrimary)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(12)

@@ -56,7 +56,7 @@ struct ProfileHomeView: View {
                         Text(status).foregroundStyle(.secondary)
                     }
                     Button("Sign out") { Task { await session.signOut() } }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.jelly)
                         .padding(.top, 8)
                 }
                 .padding(18)
