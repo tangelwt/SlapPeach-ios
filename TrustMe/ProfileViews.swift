@@ -13,8 +13,9 @@ struct ProfileHomeView: View {
 }
 
 struct EditProfileView: View {
-    /// True when this editor is the Me tab itself: paid matches /
-    /// preferences / safety / sign-out entries are integrated below.
+    /// True when this editor is the Me tab itself: paid matches and
+    /// preferences entries are integrated below (safety center and
+    /// sign out live inside preferences).
     var embedded = false
     @EnvironmentObject private var session: SessionStore
     @Environment(\.dismiss) private var dismiss
@@ -91,15 +92,6 @@ struct EditProfileView: View {
                     } label: {
                         Label("Preferences", systemImage: "slider.horizontal.3")
                     }
-                    NavigationLink {
-                        SafetyView()
-                            .toolbar(.hidden, for: .tabBar)
-                    } label: {
-                        Label("Safety center", systemImage: "checkmark.shield.fill")
-                    }
-                }
-                Section {
-                    Button("Sign out", role: .destructive) { Task { await session.signOut() } }
                 }
             }
             if let errorMessage {
@@ -205,6 +197,17 @@ struct PreferencesView: View {
                 Text(errorMessage).foregroundStyle(.red)
             }
             Button("Save preferences") { Task { await save() } }
+            Section {
+                NavigationLink {
+                    SafetyView()
+                        .toolbar(.hidden, for: .tabBar)
+                } label: {
+                    Label("Safety center", systemImage: "checkmark.shield.fill")
+                }
+            }
+            Section {
+                Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+            }
         }
         .navigationTitle("Preferences")
         .onAppear {
