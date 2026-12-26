@@ -45,6 +45,12 @@ struct Profile: Codable, Identifiable, Hashable {
     var interests: [String]?
 
     var isLocked: Bool { locked == true }
+
+    /// Unified avatar URL: clear photo when unlocked, otherwise the
+    /// server-generated blurred preview. Locked profiles never receive
+    /// the original photo URL, so every avatar/small-image spot must
+    /// use this instead of photos.first directly.
+    var avatarUrl: String? { photos.first?.url ?? blurredPhotoUrl }
 }
 
 struct AuthResponse: Codable {

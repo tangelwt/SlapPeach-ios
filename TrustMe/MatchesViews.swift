@@ -82,8 +82,8 @@ struct MatchesListView: View {
                                                 ZStack(alignment: .bottomTrailing) {
                                                     JellyGel(shape: Circle(), rim: 2.4)
                                                         .frame(width: 64, height: 64)
-                                                    if let photo = match.profile.photos.first {
-                                                        RemotePhoto(url: photo.url)
+                                                    if let photo = match.profile.avatarUrl {
+                                                        RemotePhoto(url: photo)
                                                             .frame(width: 57, height: 57)
                                                             .clipShape(Circle())
                                                             .padding(3.5)
@@ -142,8 +142,8 @@ struct MatchesListView: View {
                                     NavigationLink(value: match) {
                                         HStack(spacing: 12) {
                                             ZStack(alignment: .bottomTrailing) {
-                                                if let photo = match.profile.photos.first {
-                                                    RemotePhoto(url: photo.url)
+                                                if let photo = match.profile.avatarUrl {
+                                                    RemotePhoto(url: photo)
                                                         .frame(width: 46, height: 46)
                                                         .clipShape(Circle())
                                                 }

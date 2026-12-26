@@ -392,8 +392,8 @@ private struct TonightReplayRow: View {
 
     @ViewBuilder
     private var avatar: some View {
-        if let photo = profile.photos.first {
-            RemotePhoto(url: photo.url)
+        if let photo = profile.avatarUrl {
+            RemotePhoto(url: photo)
                 .frame(width: 42, height: 42)
                 .clipShape(Circle())
                 .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }

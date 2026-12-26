@@ -365,8 +365,8 @@ struct PaidSuggestionCard: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    if let photo = profile.photos.first {
-                        RemotePhoto(url: photo.url)
+                    if let photo = profile.avatarUrl {
+                        RemotePhoto(url: photo)
                             .frame(width: 72, height: 92)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }

@@ -213,8 +213,8 @@ struct MatchBanner: View {
                 .foregroundStyle(Theme.ink)
             Text("You and \(profile.displayName) liked each other.")
                 .foregroundStyle(Theme.ink.opacity(0.7))
-            if let photo = profile.photos.first {
-                RemotePhoto(url: photo.url)
+            if let photo = profile.avatarUrl {
+                RemotePhoto(url: photo)
                     .frame(width: 140, height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
@@ -241,8 +241,8 @@ struct NearbyAvatarBubble: View {
                     .frame(width: 60, height: 60)
                     .overlay { GlassRim(shape: Circle(), width: 2.5) }
                     .shadow(color: Theme.tealDeep.opacity(0.14), radius: 3, y: 2)
-                if let photo = profile.photos.first {
-                    RemotePhoto(url: photo.url)
+                if let photo = profile.avatarUrl {
+                    RemotePhoto(url: photo)
                         .frame(width: 53, height: 53)
                         .clipShape(Circle())
                         .overlay { Circle().strokeBorder(.white.opacity(0.88), lineWidth: 1) }

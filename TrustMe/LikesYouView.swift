@@ -28,8 +28,8 @@ struct LikesYouView: View {
                                         }
                                     } else {
                                         HStack(spacing: 12) {
-                                            if let photo = like.profile.photos.first {
-                                                RemotePhoto(url: photo.url)
+                                            if let photo = like.profile.avatarUrl {
+                                                RemotePhoto(url: photo)
                                                     .frame(width: 72, height: 92)
                                                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                                             }
