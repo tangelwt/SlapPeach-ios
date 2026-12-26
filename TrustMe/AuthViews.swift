@@ -16,7 +16,7 @@ struct WelcomeView: View {
                         .padding(28)
                         .glassEffect(.regular.interactive(), in: .circle)
                     VStack(spacing: 10) {
-                        Text("Trust Me")
+                        Text("Slap Peach")
                             .font(.largeTitle.bold())
                         Text("Hear a short hello first. Photos unlock after you continue. Nearby people share one hour each night.")
                             .font(.body)

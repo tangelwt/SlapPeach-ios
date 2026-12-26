@@ -142,7 +142,7 @@ struct VoiceIntroCard: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+        .jellyGlass(cornerRadius: 28)
         .onDisappear { player.stop() }
     }
 }

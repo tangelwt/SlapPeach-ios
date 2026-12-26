@@ -66,7 +66,7 @@ struct PaidMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func featureCard(title: String, detail: String, cost: Int) -> some View {
@@ -84,7 +84,7 @@ struct PaidMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func load() async {
@@ -161,7 +161,7 @@ struct AvatarMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var lockedCard: some View {
@@ -173,7 +173,7 @@ struct AvatarMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func loadQuote() async {
@@ -258,7 +258,7 @@ struct PreferenceMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var filters: some View {
@@ -290,7 +290,7 @@ struct PreferenceMatchView: View {
             }
         }
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var lockedCard: some View {
@@ -302,7 +302,7 @@ struct PreferenceMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func load() async {
@@ -387,7 +387,7 @@ struct PaidSuggestionCard: View {
             }
         }
         .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func unlock() async {

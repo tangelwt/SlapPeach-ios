@@ -55,7 +55,7 @@ struct LikesYouView: View {
                                     }
                                 }
                                 .padding(16)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                                .jellyGlass(cornerRadius: 24)
                             }
                         }
                         .padding(18)

@@ -74,7 +74,7 @@ struct PromptsDiscoverView: View {
                             Text(profile.bio)
                                 .padding(18)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                                .jellyGlass(cornerRadius: 24)
 
                             HStack {
                                 Button("Pass") { Task { await pass(profile) } }

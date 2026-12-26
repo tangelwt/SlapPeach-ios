@@ -32,7 +32,7 @@ struct ProfileHomeView: View {
                                     .foregroundStyle(Theme.accent)
                             }
                             .padding(16)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                            .jellyGlass(cornerRadius: 20)
                         }
                         .buttonStyle(.plain)
                         if let appearance = me.appearanceSelf, !appearance.isEmpty {

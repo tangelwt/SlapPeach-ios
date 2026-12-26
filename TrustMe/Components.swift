@@ -33,7 +33,7 @@ struct ProfileHeroCard: View {
             }
             .foregroundStyle(.white)
             .padding(18)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
+            .jellyGlass(cornerRadius: 22)
             .padding(12)
         }
         .frame(maxWidth: .infinity)
@@ -61,7 +61,19 @@ struct ProfileHeroCard: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        .overlay {
+            RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.9), .white.opacity(0.2), Theme.accent.opacity(0.4)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.8
+                )
+        }
+        .shadow(color: Theme.tealDeep.opacity(0.4), radius: 22, y: 12)
+        .shadow(color: Theme.accent.opacity(0.25), radius: 30, y: 16)
     }
 }
 
@@ -83,7 +95,7 @@ struct PromptCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 }
 
@@ -182,7 +194,7 @@ struct MatchBanner: View {
                 .buttonStyle(.glassProminent)
         }
         .padding(28)
-        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+        .jellyGlass(cornerRadius: 32)
         .padding()
     }
 }

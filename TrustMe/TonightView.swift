@@ -76,7 +76,7 @@ struct TonightView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var remainingText: String {
@@ -100,7 +100,7 @@ struct TonightView: View {
                         Spacer()
                     }
                     .padding(14)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .jellyGlass(cornerRadius: 18)
                 }
             } else {
                 Text("No nearby people are lined up for the next hour.")
