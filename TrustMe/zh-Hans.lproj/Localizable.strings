@@ -302,3 +302,9 @@
 "Something went wrong." = "出了点问题，请稍后再试。";
 "Start slapping" = "开始拍";
 "Saved" = "已保存";
+
+"No one nearby right now" = "附近暂时没有人";
+
+"Your age or distance preferences may be filtering everyone out. Widen them to see more people." = "你的年龄或距离偏好可能把所有人都过滤掉了，放宽一下能看到更多人。";
+
+"Widen preferences" = "放宽偏好";

@@ -143,13 +143,20 @@ struct DiscoverView: View {
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
             } else {
-                VStack(spacing: 8) {
-                    Text("You're all caught up")
+                VStack(spacing: 10) {
+                    Text("No one nearby right now")
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
-                    Text("Check Prompts or Likes, or widen your preferences.")
+                    Text("Your age or distance preferences may be filtering everyone out. Widen them to see more people.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                    Button("Widen preferences") {
+                        Task { await widenPreferences() }
+                    }
+                    .buttonStyle(.jellyPrimary)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(.jelly)
                 }
                 .padding(22)
                 .jellyGlass(cornerRadius: 24)
@@ -318,6 +325,18 @@ struct DiscoverView: View {
         do {
             profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }
             errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func widenPreferences() async {
+        do {
+            _ = try await APIClient.shared.updatePreferences(
+                Preferences(minAge: 18, maxAge: 99, maxDistanceMiles: 100,
+                            interestedIn: ["woman", "man", "nonbinary"])
+            )
+            await load()
         } catch {
             errorMessage = error.localizedDescription
         }
