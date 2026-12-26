@@ -15,6 +15,24 @@ enum Haptics {
         generator.impactOccurred(intensity: 0.8)
     }
 
+    /// Peach slap: a firm tap with a soft jelly bounce after it.
+    static func peachSlap() {
+        log.info("haptic peachSlap")
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.prepare()
+        generator.impactOccurred(intensity: 1.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+            let bounce = UIImpactFeedbackGenerator(style: .soft)
+            bounce.prepare()
+            bounce.impactOccurred(intensity: 0.55)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            let settle = UIImpactFeedbackGenerator(style: .soft)
+            settle.prepare()
+            settle.impactOccurred(intensity: 0.3)
+        }
+    }
+
     /// Longer pulse when a match succeeds.
     static func matchSucceeded() {
         log.info("haptic matchSucceeded")

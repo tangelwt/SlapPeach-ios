@@ -114,6 +114,35 @@ struct VoiceIntroCard: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink.opacity(0.7))
 
+            if !compact {
+                // Voice-first ritual: photo stays a blurred silhouette
+                // until the intro has been heard.
+                ZStack {
+                    Theme.peachGradient
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 84))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .blur(radius: player.didPlay ? 6 : 18)
+                    VStack(spacing: 6) {
+                        Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
+                            .font(.title3.bold())
+                        Text(player.didPlay ? "Photo ready to unlock" : "Listen to unlock the photo")
+                            .font(.caption.weight(.bold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(.black.opacity(0.28)))
+                }
+                .frame(height: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .stroke(Color.white.opacity(0.55), lineWidth: 1.4)
+                }
+                .animation(.easeInOut(duration: 0.45), value: player.didPlay)
+            }
+
             VoiceWaveform(isPlaying: player.isPlaying)
 
             Button {

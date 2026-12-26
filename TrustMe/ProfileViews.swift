@@ -55,6 +55,21 @@ struct ProfileHomeView: View {
                     if let status {
                         Text(status).foregroundStyle(.secondary)
                     }
+                    NavigationLink {
+                        SafetyView()
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        HStack {
+                            Image(systemName: "checkmark.shield.fill")
+                            Text("Safety center")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(16)
+                        .jellyGlass(cornerRadius: 20)
+                    }
+                    .buttonStyle(.plain)
                     Button("Sign out") { Task { await session.signOut() } }
                         .buttonStyle(.jelly)
                         .padding(.top, 8)
@@ -252,5 +267,62 @@ struct PreferencesView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// Safety center: verification, reporting and women-first protection,
+/// stated plainly instead of buried in settings.
+struct SafetyView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                safetyCard(
+                    icon: "checkmark.shield.fill",
+                    title: "Adults only, verified",
+                    detail: "Slap Peach is 18+ only. Birthdate is checked at signup, and profiles that look underage are hidden and reviewed."
+                )
+                safetyCard(
+                    icon: "person.badge.shield.checkmark.fill",
+                    title: "Real people first",
+                    detail: "Every profile starts with a voice intro. Hearing a real voice before photos makes fake profiles much harder to hide behind."
+                )
+                safetyCard(
+                    icon: "flag.fill",
+                    title: "Report and block, fast",
+                    detail: "Tap the menu on any profile to block or report. Reports are reviewed, and blocked people can never see you again."
+                )
+                safetyCard(
+                    icon: "heart.fill",
+                    title: "Women set the pace",
+                    detail: "Photos unlock only after your voice is heard, matches need both sides to slap, and you can pause or hide your profile any time."
+                )
+                safetyCard(
+                    icon: "lock.fill",
+                    title: "Your data stays yours",
+                    detail: "Paid matching only uses fields you filled in yourself. We never infer body type, marital status, or other sensitive traits from photos."
+                )
+            }
+            .padding(18)
+            .padding(.bottom, 110)
+        }
+        .background(ScreenBackground())
+        .navigationTitle("Safety")
+    }
+
+    private func safetyCard(icon: String, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(Theme.peachGradient))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 22)
     }
 }

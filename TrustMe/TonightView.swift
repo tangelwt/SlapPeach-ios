@@ -8,6 +8,7 @@ struct TonightView: View {
     @State private var loading = true
     @State private var joined = false
     @State private var loadedAt = Date()
+    @AppStorage("tonightReminder") private var reminderOn = false
 
     private var current: Profile? {
         guard let people = session?.people, people.indices.contains(index) else { return nil }
@@ -248,9 +249,18 @@ struct TonightView: View {
     }
 
     private func countdownParts(now: Date) -> (String, String, String) {
+        if session?.open != true {
+            // Preview countdown to the next window.
+            let target = parseDate(session?.nextStartsAt) ?? parseDate(session?.startsAt)
+            let seconds = max(0, Int((target ?? now).timeIntervalSince(now)))
+            return (
+                String(format: "%02d", seconds / 3600),
+                String(format: "%02d", (seconds % 3600) / 60),
+                String(format: "%02d", seconds % 60)
+            )
+        }
         let elapsed = Int(now.timeIntervalSince(loadedAt))
         let seconds = max(0, (session?.remainingSeconds ?? 0) - elapsed)
-        if session?.open != true { return ("00", "00", "00") }
         let value = seconds == 0 ? 3600 : seconds
         return (
             String(format: "%02d", value / 3600),
@@ -278,23 +288,52 @@ struct TonightView: View {
         }
     }
 
+    private func parseDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
+    }
+
     private var closedPeople: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(session?.phase == "before" ? "Who is lined up tonight" : "Who was in the round")
-                .font(.headline)
-                .foregroundStyle(.white)
+            HStack {
+                Text(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Spacer()
+                Toggle("Remind me", isOn: $reminderOn)
+                    .labelsHidden()
+                    .tint(Theme.accent)
+                Text("Remind me")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+            }
+            Text(session?.phase == "before"
+                 ? "These peaches are lined up for tonight. Hear their voices when the window opens."
+                 : "You missed this hour — replay their voice intros here, then catch the next window live.")
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text("\(person.displayName), \(person.age)")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                        Text(person.city).foregroundStyle(.white.opacity(0.75))
+                if person.isLocked {
+                    VoiceIntroCard(profile: person, continueTitle: "See profile") {
+                        Task { await unlock(person) }
                     }
-                    Spacer()
+                } else {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("\(person.displayName), \(person.age)")
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                            Text(person.city).foregroundStyle(.white.opacity(0.75))
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .jellyGlass(cornerRadius: 18)
                 }
-                .padding(14)
-                .jellyGlass(cornerRadius: 18)
             }
         }
     }

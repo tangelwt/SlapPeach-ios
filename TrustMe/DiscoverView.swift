@@ -146,7 +146,7 @@ struct DiscoverView: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if drag.width > 40 {
-                        stamp("SLAP", color: Theme.accentWarm)
+                        stamp("KISS", color: Theme.accentWarm)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -306,6 +306,7 @@ struct DiscoverView: View {
     }
 
     private func like(_ profile: Profile) async {
+        Haptics.peachSlap()
         do {
             let result = try await APIClient.shared.like(userId: profile.id, targetType: "photo")
             withAnimation(.spring) {

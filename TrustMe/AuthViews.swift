@@ -15,7 +15,7 @@ struct WelcomeView: View {
                         Text("Slap Peach")
                             .font(.largeTitle.bold())
                             .foregroundStyle(.white)
-                        Text("Hear a short hello first. Photos unlock after you continue. Nearby people share one hour each night.")
+                        Text("Swipe less, slap more. Tonight, only one hour.")
                             .font(.body)
                             .foregroundStyle(.white.opacity(0.88))
                             .multilineTextAlignment(.center)

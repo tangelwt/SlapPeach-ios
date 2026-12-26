@@ -382,8 +382,19 @@ struct PaidSuggestionCard: View {
                     Spacer()
                 }
             }
-            ForEach(suggestion.reasons, id: \.self) { reason in
-                Text(reason).font(.footnote).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Why this match")
+                    .font(.subheadline.weight(.bold))
+                ForEach(suggestion.reasons, id: \.self) { reason in
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(Theme.accent)
+                        Text(reason).font(.footnote)
+                    }
+                }
+                Text("You only pay when you confirm. Cancel keeps your diamonds.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(16)
