@@ -10,32 +10,30 @@ struct WelcomeView: View {
                 ScreenBackground()
                 VStack(spacing: 28) {
                     Spacer()
-                    Image(systemName: "waveform")
-                        .font(.system(size: 44))
-                        .foregroundStyle(Theme.accent)
-                        .padding(28)
-                        .glassEffect(.regular.interactive(), in: .circle)
+                    PeachMark(size: 88)
                     VStack(spacing: 10) {
-                        Text("Trust Me")
+                        Text("Slap Peach")
                             .font(.largeTitle.bold())
-                        Text("Hear a short hello first. Photos unlock after you continue. Nearby people share one hour each night.")
+                            .foregroundStyle(.white)
+                        Text("Swipe less, slap more. Tonight, only one hour.")
                             .font(.body)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.88))
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 28)
                     }
                     Text("18+ only")
                         .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .glassEffect()
+                        .jellyPill()
                     Spacer()
                     VStack(spacing: 12) {
                         Button("Create account") { showSignUp = true }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(.jellyPrimary)
                             .controlSize(.large)
                         Button("Sign in") { showSignIn = true }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.jelly)
                             .controlSize(.large)
                     }
                     .padding(.horizontal, 24)
@@ -103,7 +101,7 @@ struct SignUpView: View {
                 DatePicker("Birthdate", selection: $birthdate, in: ...Date(), displayedComponents: .date)
                 Toggle("I confirm I am 18 or older", isOn: $confirmedAdult)
                 if age < 18 {
-                    Text("Trust Me is only for adults 18 and older.")
+                    Text("Slap Peach is only for adults 18 and older.")
                         .foregroundStyle(.red)
                 }
             }
@@ -152,7 +150,7 @@ struct SignUpView: View {
                 .disabled(session.isBusy || age < 18 || !confirmedAdult || interestedIn.isEmpty)
             }
         }
-        .navigationTitle("Join Trust Me")
+        .navigationTitle("Join Slap Peach")
         .scrollContentBackground(.hidden)
         .background(ScreenBackground())
     }

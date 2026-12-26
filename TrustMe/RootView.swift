@@ -8,17 +8,17 @@ struct RootView: View {
             if !session.bootstrapped {
                 ZStack {
                     ScreenBackground()
-                    ProgressView("Loading Trust Me")
+                    ProgressView("Loading Slap Peach")
+                        .tint(.white)
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
-            } else if session.needsOnboarding {
-                OnboardingView()
+            } else if session.needsOnboarding, let profile = session.me {
+                ProfileEditor(profile: profile, onboarding: true)
             } else {
                 MainTabView()
             }
         }
-        .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
     }
 }

@@ -66,12 +66,13 @@ final class APIClient {
         ])
     }
 
-    func uploadPhoto(data: Data, mime: String) async throws {
+    func uploadPhoto(data: Data, mime: String) async throws -> [Photo] {
         struct PhotoUploadResponse: Codable { let photos: [Photo] }
-        let _: PhotoUploadResponse = try await post("/me/photos", body: [
+        let response: PhotoUploadResponse = try await post("/me/photos", body: [
             "data": data.base64EncodedString(),
             "mime": mime,
         ])
+        return response.photos
     }
 
     func uploadVoice(data: Data, seconds: Double) async throws -> Profile {

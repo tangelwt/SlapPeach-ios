@@ -59,14 +59,14 @@ struct PaidMatchView: View {
                     Button(buying ? "Adding…" : "Buy \(pack.label)") {
                         Task { await buy(pack) }
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
                     .disabled(buying)
                 }
             }
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func featureCard(title: LocalizedStringKey, detail: LocalizedStringKey, cost: Int) -> some View {
@@ -84,7 +84,7 @@ struct PaidMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func load() async {
@@ -123,7 +123,7 @@ struct AvatarMatchView: View {
                     lockedCard
                 } else {
                     Button("Review cost") { confirm = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.jellyPrimary)
                         .disabled(quote == nil || running)
                 }
                 if let result {
@@ -161,7 +161,7 @@ struct AvatarMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var lockedCard: some View {
@@ -173,7 +173,7 @@ struct AvatarMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func loadQuote() async {
@@ -220,7 +220,7 @@ struct PreferenceMatchView: View {
                     lockedCard
                 } else {
                     Button("Review cost") { confirm = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.jellyPrimary)
                         .disabled(quote == nil || running || Int(minAge) < 18)
                 }
                 if let result {
@@ -258,7 +258,7 @@ struct PreferenceMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var filters: some View {
@@ -290,7 +290,7 @@ struct PreferenceMatchView: View {
             }
         }
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private var lockedCard: some View {
@@ -302,7 +302,7 @@ struct PreferenceMatchView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func load() async {
@@ -398,7 +398,7 @@ struct PaidSuggestionCard: View {
             }
         }
         .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 
     private func unlock() async {

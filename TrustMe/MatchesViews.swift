@@ -4,56 +4,222 @@ struct MatchesListView: View {
     @State private var matches: [MatchSummary] = []
     @State private var errorMessage: String?
     @State private var loading = true
+    @State private var showLikes = false
+    @State private var showBoost = false
+    @State private var filter = "All"
+
+    private var adultMatches: [MatchSummary] {
+        matches.filter { $0.profile.age >= 18 }
+    }
 
     var body: some View {
         NavigationStack {
             ZStack {
-                ScreenBackground()
-                if loading {
-                    ProgressView()
-                } else if matches.isEmpty {
-                    ContentUnavailableView(
-                        "No matches yet",
-                        systemImage: "bubble.left.and.bubble.right",
-                        description: Text("When you both like each other, you can chat here.")
-                    )
-                } else {
-                    List(matches) { match in
-                        NavigationLink(value: match) {
-                            HStack(spacing: 12) {
-                                if let photo = match.profile.photos.first {
-                                    RemotePhoto(url: photo.url)
-                                        .frame(width: 58, height: 58)
-                                        .clipShape(Circle())
+                ScreenBackground(page: .matches)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SlapPeachWordmark(style: .matches)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Matches")
+                                    .font(.system(size: 36, weight: .heavy, design: .rounded))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(.white)
+                                Text("\(adultMatches.count) new people slapped you back")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.86))
+                            }
+                            Spacer()
+                            Button {
+                                showBoost = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text("Slap Boost")
+                                    Image(systemName: "bolt.fill")
                                 }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(match.profile.displayName).font(.headline)
-                                    Text(match.lastMessage?.body ?? String(localized: "Say hello"))
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                .font(.subheadline.weight(.heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .jellyGel(in: Capsule(), rim: 2.5)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("New Matches")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Button("See all") { showLikes = true }
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white.opacity(0.9))
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    Button { showLikes = true } label: {
+                                        VStack(spacing: 6) {
+                                            ZStack {
+                                                JellyGel(shape: Circle(), rim: 2.5)
+                                                    .frame(width: 57, height: 57)
+                                                Image(systemName: "plus")
+                                                    .font(.title2.weight(.bold))
+                                                    .foregroundStyle(.white)
+                                            }
+                                            .frame(width: 64, height: 64)
+                                            .overlay { Circle().stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [5])) }
+                                            Text("You")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    ForEach(adultMatches) { match in
+                                        NavigationLink(value: match) {
+                                            VStack(spacing: 6) {
+                                                ZStack(alignment: .bottomTrailing) {
+                                                    JellyGel(shape: Circle(), rim: 2.4)
+                                                        .frame(width: 64, height: 64)
+                                                    if let photo = match.profile.photos.first {
+                                                        RemotePhoto(url: photo.url)
+                                                            .frame(width: 57, height: 57)
+                                                            .clipShape(Circle())
+                                                            .padding(3.5)
+                                                    } else {
+                                                        Text(String(match.profile.displayName.prefix(1))).font(.title.bold()).foregroundStyle(.white).frame(width: 64, height: 64)
+                                                    }
+                                                    Circle()
+                                                        .fill(Theme.tealLight)
+                                                        .frame(width: 12, height: 12)
+                                                        .overlay { Circle().stroke(.white, lineWidth: 1.5) }
+                                                }
+                                                Text("\(match.profile.displayName.split(separator: " ").first.map(String.init) ?? match.profile.displayName), \(match.profile.age)")
+                                                    .font(.caption.weight(.bold))
+                                                    .foregroundStyle(.white)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(width: 78)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Messages")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Text("All Chats")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .jellyPill()
+                            }
+                            HStack(spacing: 8) {
+                                filterChip("All")
+                                filterChip("Unread")
+                                filterChip("Online")
+                            }
+                            if loading {
+                                ProgressView().tint(.white)
+                            } else if adultMatches.isEmpty {
+                                Text("No matches yet")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.white)
+                                    .padding(16)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2)
+                            } else {
+                                ForEach(adultMatches) { match in
+                                    NavigationLink(value: match) {
+                                        HStack(spacing: 12) {
+                                            ZStack(alignment: .bottomTrailing) {
+                                                if let photo = match.profile.photos.first {
+                                                    RemotePhoto(url: photo.url)
+                                                        .frame(width: 46, height: 46)
+                                                        .clipShape(Circle())
+                                                }
+                                                Circle()
+                                                    .fill(Theme.tealLight)
+                                                    .frame(width: 11, height: 11)
+                                                    .overlay { Circle().stroke(.white, lineWidth: 1.4) }
+                                            }
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text("\(match.profile.displayName), \(match.profile.age)")
+                                                    .font(.headline.weight(.bold))
+                                                    .foregroundStyle(.white)
+                                                Text(match.lastMessage?.body ?? String(localized: "Say hello"))
+                                                    .font(.subheadline)
+                                                    .foregroundStyle(.white.opacity(0.82))
+                                                    .lineLimit(1)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "heart.fill")
+                                                .foregroundStyle(Theme.peachSoft)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 1.9)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
                     }
-                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 16)
                 }
             }
-            .navigationTitle("Matches")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MatchSummary.self) { match in
                 ChatView(match: match) {
                     Task { await load() }
                 }
-                .toolbar(.hidden, for: .tabBar)
+            }
+            .navigationDestination(isPresented: $showLikes) {
+                LikesYouView()
+            }
+            .navigationDestination(isPresented: $showBoost) {
+                PaidMatchView()
             }
             .task { await load() }
             .refreshable { await load() }
             .safeAreaInset(edge: .bottom) {
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).padding(.bottom, 8)
+                    Text(errorMessage).foregroundStyle(.white).padding(.bottom, 8)
                 }
             }
         }
+    }
+
+    private func filterChip(_ title: String) -> some View {
+        Button {
+            filter = title
+        } label: {
+            Text(LocalizedStringKey(title))
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background {
+                    if filter == title {
+                        JellyGel(shape: Capsule(), rim: 1.5)
+                    } else {
+                        JellyGlassSurface(shape: Capsule(), tone: .clear, rim: 1.5)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 
     private func load() async {
@@ -87,9 +253,15 @@ struct ChatView: View {
                                 Text(message.body)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 10)
-                                    .background(message.fromMe ? Theme.accent.opacity(0.92) : Color(.secondarySystemGroupedBackground))
-                                    .foregroundStyle(message.fromMe ? .white : Theme.ink)
-                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .background {
+                                        if message.fromMe {
+                                            Capsule().fill(Theme.peachGradient)
+                                        } else {
+                                            Capsule().fill(.ultraThinMaterial)
+                                            Capsule().fill(Theme.jellyGlassFill)
+                                        }
+                                    }
+                                    .foregroundStyle(.white)
                                 if !message.fromMe { Spacer() }
                             }
                             .id(message.id)
@@ -109,20 +281,22 @@ struct ChatView: View {
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .glassEffect(.regular, in: .capsule)
+                    .jellyPill()
+                    .foregroundStyle(.white)
                 Button {
                     Task { await send() }
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
+                        .background(Circle().fill(Theme.peachGradient))
                 }
-                .buttonStyle(.glassProminent)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(12)
         }
-        .background(ScreenBackground())
+        .background(ScreenBackground(page: .matches))
         .navigationTitle(match.profile.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -136,7 +310,7 @@ struct ChatView: View {
         .task { await load() }
         .safeAreaInset(edge: .bottom) {
             if let errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.footnote)
+                Text(errorMessage).foregroundStyle(.white).font(.footnote)
             }
         }
     }

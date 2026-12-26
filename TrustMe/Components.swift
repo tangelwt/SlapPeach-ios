@@ -6,6 +6,7 @@ struct ProfileHeroCard: View {
     /// Design-mockup square photo card (height follows the width).
     var square = false
     @State private var photoIndex = 0
+    private let frameShape = RoundedRectangle(cornerRadius: 30)
 
     var body: some View {
         if square {
@@ -16,38 +17,63 @@ struct ProfileHeroCard: View {
     }
 
     private var card: some View {
-        ZStack(alignment: .bottomLeading) {
-            if profile.photos.indices.contains(photoIndex) {
-                RemotePhoto(url: profile.photos[photoIndex].url)
-            } else {
-                Color.gray.opacity(0.2)
-            }
-
-            LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .center, endPoint: .bottom)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(profile.displayName), \(profile.age)")
-                        .font(.title.bold())
-                    Spacer()
-                    if let miles = profile.distanceMiles {
-                        Text("\(miles) mi")
-                            .font(.subheadline.weight(.semibold))
+        GeometryReader { geo in
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if profile.photos.indices.contains(photoIndex) {
+                        RemotePhoto(url: profile.photos[photoIndex].url)
+                    } else {
+                        Theme.peachGradient
                     }
                 }
-                Text([profile.job, profile.city].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline)
-                Text(profile.bio)
-                    .font(.footnote)
-                    .lineLimit(3)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+
+                LinearGradient(
+                    colors: [.clear, Theme.glassMilk.opacity(0.24), Theme.glassBright.opacity(0.93)],
+                    startPoint: UnitPoint(x: 0.5, y: 0.61),
+                    endPoint: .bottom
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(profile.displayName), \(max(profile.age, 18))")
+                            .font(.title.bold())
+                            .foregroundStyle(Theme.ink)
+                        Image(systemName: "heart.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.peach)
+                        Spacer()
+                        if let miles = profile.distanceMiles {
+                            Text("\(miles) mi")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.teal)
+                        }
+                    }
+                    Text([profile.job, profile.city].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.ink.opacity(0.8))
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 16)
             }
-            .foregroundStyle(.white)
-            .padding(18)
-            .glassEffect(.regular, in: .rect(cornerRadius: 22))
-            .padding(12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .clipped()
+        .clipShape(frameShape)
+        .overlay(alignment: .topLeading) {
+            if let miles = profile.distanceMiles {
+                Text("\(miles) mi away")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .jellyPill(tone: .frosted)
+                    .padding(14)
+            }
+        }
+        .overlay { GlassRim(shape: frameShape, width: 2.8) }
         .overlay(alignment: .top) {
             if profile.photos.count > 1 {
                 HStack(spacing: 6) {
@@ -70,7 +96,7 @@ struct ProfileHeroCard: View {
                 }
             }
         }
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
+        .shadow(color: Theme.tealDeep.opacity(0.12), radius: 10, y: 5)
     }
 }
 
@@ -80,19 +106,20 @@ struct PromptCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(prompt.question.uppercased())
+            Text(LocalizedStringKey(prompt.question))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
             Text(prompt.answer)
                 .font(.title3.weight(.semibold))
+                .foregroundStyle(Theme.ink)
             if let onLike {
                 Button("Like this prompt", systemImage: "heart") { onLike() }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.jelly)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .jellyGlass(cornerRadius: 24)
     }
 }
 
@@ -133,8 +160,10 @@ struct SafetyMenu: View {
             Button("Report") { showReport = true }
         } label: {
             Image(systemName: "ellipsis")
+                .font(.headline)
+                .foregroundStyle(Theme.ink)
                 .padding(10)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .jellyPill(tone: .frosted)
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -178,20 +207,75 @@ struct MatchBanner: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            PeachMark(size: 44)
             Text("It's a match")
                 .font(.largeTitle.bold())
+                .foregroundStyle(Theme.ink)
             Text("You and \(profile.displayName) liked each other.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.7))
             if let photo = profile.photos.first {
                 RemotePhoto(url: photo.url)
                     .frame(width: 140, height: 180)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
             Button("Keep browsing") { onClose() }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.jellyPrimary)
         }
         .padding(28)
-        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+        .jellyGlass(cornerRadius: 32)
         .padding()
+    }
+}
+
+struct NearbyAvatarBubble: View {
+    let profile: Profile
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottomTrailing) {
+                Circle()
+                    .fill(AngularGradient(
+                        colors: [Theme.glassBright, Theme.tealLight, Theme.apricot, Theme.cherry, Theme.glassBright],
+                        center: .center
+                    ))
+                    .frame(width: 60, height: 60)
+                    .overlay { GlassRim(shape: Circle(), width: 2.5) }
+                    .shadow(color: Theme.tealDeep.opacity(0.14), radius: 3, y: 2)
+                if let photo = profile.photos.first {
+                    RemotePhoto(url: photo.url)
+                        .frame(width: 53, height: 53)
+                        .clipShape(Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.88), lineWidth: 1) }
+                        .padding(3.5)
+                } else {
+                    Text(String(profile.displayName.prefix(1)))
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 53, height: 53)
+                        .jellyGel(in: Circle(), rim: 2.5)
+                        .padding(3.5)
+                }
+                Circle()
+                    .fill(Theme.tealLight)
+                    .frame(width: 12, height: 12)
+                    .overlay { Circle().stroke(Color.white, lineWidth: 1.5) }
+                    .offset(x: 1, y: 1)
+            }
+            Text("\(profile.displayName.split(separator: " ").first.map(String.init) ?? profile.displayName), \(max(profile.age, 18))")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Group {
+                if let miles = profile.distanceMiles {
+                    Text("\(miles) mi")
+                } else {
+                    Text(profile.city.split(separator: ",").first.map(String.init) ?? profile.city)
+                }
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.91))
+            .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
     }
 }

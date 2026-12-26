@@ -16,14 +16,16 @@ struct PromptsDiscoverView: View {
 
     var body: some View {
             ZStack {
-                ScreenBackground()
                 if loading {
                     ProgressView("Loading prompts")
                 } else if let profile = current, profile.isLocked {
-                    VoiceIntroCard(profile: profile) {
-                        Task { await unlock(profile) }
+                    ScrollView {
+                        VoiceIntroCard(profile: profile) {
+                            Task { await unlock(profile) }
+                        }
+                        .id(profile.id)
+                        .padding(18)
                     }
-                    .padding(18)
                 } else if let profile = current {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
@@ -53,7 +55,7 @@ struct PromptsDiscoverView: View {
                                             Image(systemName: "heart.fill")
                                                 .padding(12)
                                         }
-                                        .buttonStyle(.glassProminent)
+                                        .buttonStyle(.jellyPrimary)
                                         .padding(14)
                                     }
                                 if offset < profile.prompts.count {
@@ -74,22 +76,24 @@ struct PromptsDiscoverView: View {
                             Text(profile.bio)
                                 .padding(18)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .glassEffect(.regular, in: .rect(cornerRadius: 24))
+                                .jellyGlass(cornerRadius: 24)
 
                             HStack {
                                 Button("Pass") { Task { await pass(profile) } }
-                                    .buttonStyle(.glass)
+                                    .buttonStyle(.jelly)
                                 Spacer()
                                 Button("Next profile") {
                                     index = min(index + 1, max(0, profiles.count - 1))
                                 }
-                                .buttonStyle(.glass)
+                                .buttonStyle(.jelly)
                             }
                             .padding(.bottom, 24)
                         }
                         .padding(18)
                         .padding(.bottom, 128)
                     }
+                } else if let errorMessage {
+                    DiscoveryLoadError(message: errorMessage, retry: load)
                 } else {
                     ContentUnavailableView("No more prompt profiles", systemImage: "text.quote")
                 }

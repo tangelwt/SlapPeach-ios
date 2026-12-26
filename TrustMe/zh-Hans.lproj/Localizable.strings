@@ -3,6 +3,7 @@
 "Discover" = "发现";
 "Likes" = "喜欢我";
 "Matches" = "匹配";
+"Match" = "匹配";
 "Profile" = "我的";
 "Swipe" = "刷卡";
 "Prompts" = "话题";
@@ -24,7 +25,7 @@
 "Join Trust Me" = "加入 Slap Peach";
 "Age check" = "年龄确认";
 "I confirm I am 18 or older" = "我确认已满 18 岁";
-"Trust Me is only for adults 18 and older." = "Slap Peach 仅供 18 岁及以上成年人使用。";
+"Slap Peach is only for adults 18 and older." = "Slap Peach 仅供 18 岁及以上成年人使用。";
 "Birthdate" = "出生日期";
 "Build your profile" = "完善你的资料";
 "Basics" = "基本信息";
@@ -145,6 +146,24 @@
 "Other" = "其他";
 "Continue" = "继续";
 "The server returned an unexpected response." = "服务器返回了意外响应。";
+"LIVE" = "进行中";
+"Nearby hour" = "附近一小时";
+"Nearby tonight" = "今晚附近";
+"I'm In" = "我加入";
+"I'm In when it opens" = "开启后加入";
+"people nearby tonight" = "今晚附近的人";
+"SLAP" = "拍桃";
+"New matches" = "新匹配";
+"Messages" = "消息";
+"Slap Boost" = "拍桃加速";
+"Get seen by more nearby adults during tonight's hour." = "今晚这一小时让更多附近的成年人看到你。";
+"Join Slap Peach" = "加入 Slap Peach";
+"This profile is hidden." = "该资料已隐藏。";
+"Nearby people share one hour every day: %@" = "附近的人每天共享一小时：%@";
+"%lld people nearby tonight" = "今晚附近有 %lld 人";
+"Maya" = "Maya";
+
+"Swipe less, slap more. Tonight, only one hour." = "少刷，多拍。今晚，只有一小时。";
 "Listen to unlock the photo" = "听完声音解锁照片";
 "Photo ready to unlock" = "照片可以解锁了";
 "Why this match" = "为什么推荐他/她";
@@ -165,28 +184,11 @@
 "Replay: who was in the round" = "回放：这一轮的人";
 "These peaches are lined up for tonight. Hear their voices when the window opens." = "开场后，来听听他们的声音。";
 "You missed this hour — replay their voice intros here, then catch the next window live." = "听听这一轮的语音介绍，下次开场再见。";
-"Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder." = "Slap Peach 通知已关闭，请在系统设置中开启，以便接收今晚提醒。";
-"Match" = "匹配";
-"Slap Peach is only for adults 18 and older." = "Slap Peach 仅供 18 岁及以上成年人使用。";
-"LIVE" = "进行中";
-"Nearby hour" = "附近一小时";
-"Nearby tonight" = "今晚附近";
-"I'm In" = "我加入";
-"I'm In when it opens" = "开启后加入";
-"people nearby tonight" = "今晚附近的人";
-"SLAP" = "拍桃";
-"New matches" = "新匹配";
-"Messages" = "消息";
-"Slap Boost" = "拍桃加速";
-"Get seen by more nearby adults during tonight's hour." = "今晚这一小时让更多附近的成年人看到你。";
-"Join Slap Peach" = "加入 Slap Peach";
-"This profile is hidden." = "该资料已隐藏。";
-"Nearby people share one hour every day: %@" = "附近的人每天共享一小时：%@";
-"%lld people nearby tonight" = "今晚附近有 %lld 人";
-"Maya" = "Maya";
-"Swipe less, slap more. Tonight, only one hour." = "少刷，多拍。今晚，只有一小时。";
 "Kiss" = "亲亲";
 "Slap" = "拍";
+"Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder." = "Slap Peach 通知已关闭，请在系统设置中开启，以便接收今晚提醒。";
+
+/* Tonight, discovery and navigation */
 "tonight • nearby • real" = "今晚 · 附近 · 真实";
 "flirt a little." = "心动一下";
 "Opens Discover" = "打开发现页";
@@ -224,6 +226,8 @@
 "All" = "全部";
 "Unread" = "未读";
 "Online" = "在线";
+
+/* Profile and preferences */
 "Close" = "关闭";
 "Done" = "完成";
 "Set up your profile" = "完善资料";
@@ -266,6 +270,9 @@
 "Food" = "美食";
 "Trivia" = "知识问答";
 "Try again" = "重试";
+
+/* Completed translations */
+"Trust Me is only for adults 18 and older." = "Slap Peach 仅供 18 岁及以上成年人使用。";
 "Buy %@" = "购买 %@";
 "Confirm %lld diamonds" = "确认扣除 %lld 颗钻石";
 "Ages %lld – %lld" = "年龄 %lld – %lld";

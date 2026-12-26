@@ -1,161 +1,529 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
-struct OnboardingView: View {
+/// Profile setup and later edits use the same draft and the same controls.
+struct ProfileEditor: View {
     @EnvironmentObject private var session: SessionStore
-    @State private var bio = ""
-    @State private var job = ""
-    @State private var city = "New York, NY"
-    @State private var promptQuestion = promptCatalog[0]
-    @State private var promptAnswer = ""
-    @State private var appearanceSelf = "average"
-    @State private var selectedInterests: Set<String> = ["books"]
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: Profile
+    @State private var question: String
+    @State private var answer: String
+    @State private var interests: Set<String>
+    @State private var appearance: String
+    @State private var showBasics: Bool
     @State private var pickerItem: PhotosPickerItem?
+    @State private var preview: Photo?
     @State private var status: String?
-    @State private var saving = false
+    @State private var busy = false
+    @State private var requestingMic = false
     @StateObject private var recorder = VoiceRecorder()
     @StateObject private var player = VoicePlayer()
+    @FocusState private var editingAnswer: Bool
+
+    let onboarding: Bool
+    /// True when this editor is the Me tab itself: no close button, and the
+    /// paid matches / preferences / safety / sign-out entries are integrated.
+    let embedded: Bool
+
+    init(profile: Profile, onboarding: Bool = false, embedded: Bool = false) {
+        self.onboarding = onboarding
+        self.embedded = embedded
+        var initial = profile
+        if onboarding && initial.city.isEmpty { initial.city = "New York, NY" }
+        _draft = State(initialValue: initial)
+        _question = State(initialValue: profile.prompts.first?.question ?? promptCatalog[0])
+        _answer = State(initialValue: profile.prompts.first?.answer ?? "")
+        _interests = State(initialValue: Set(profile.interests ?? []))
+        _appearance = State(initialValue: profile.appearanceSelf.flatMap { $0.isEmpty ? nil : $0 } ?? "average")
+        _showBasics = State(initialValue: onboarding && profile.bio.isEmpty)
+    }
+
+    private var voiceURL: String? {
+        recorder.fileURL?.absoluteString ?? draft.voiceUrl
+    }
+
+    private var completedSections: Int {
+        let hasAnswer = !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasBio = !draft.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return [!draft.photos.isEmpty, hasAnswer, voiceURL != nil && !recorder.isRecording, hasBio].filter { $0 }.count
+    }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Voice intro") {
-                    Text("Record about 15 seconds. People hear this before they see your photos.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if session.me?.voiceUrl != nil {
-                        Button("Play saved intro") {
-                            player.toggle(urlString: session.me?.voiceUrl)
-                        }
-                    }
-                    Button(recorder.isRecording ? "Stop recording" : "Record intro") {
-                        Task { await toggleRecord() }
-                    }
-                    if recorder.fileURL != nil && !recorder.isRecording {
-                        Button("Save intro") { Task { await saveVoice() } }
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 9) {
+                ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
+                              completed: completedSections, onboarding: onboarding,
+                              showsClose: !embedded) {
+                    if onboarding {
+                        Task { await session.signOut() }
+                    } else {
+                        dismiss()
                     }
                 }
-                Section("Photos") {
-                    if let photos = session.me?.photos, !photos.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(photos) { photo in
-                                    RemotePhoto(url: photo.url)
-                                        .frame(width: 92, height: 120)
-                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                }
-                            }
-                        }
-                    }
-                    PhotosPicker(selection: $pickerItem, matching: .images) {
-                        Label("Add a photo", systemImage: "photo.badge.plus")
+                .disabled(requestingMic)
+                photosCard
+                promptCard
+                if embedded && draft.prompts.count > 1 {
+                    ForEach(Array(draft.prompts.dropFirst())) { prompt in
+                        PromptCard(prompt: prompt)
                     }
                 }
-                Section("About you") {
-                    TextField("Job", text: $job)
-                    TextField("City", text: $city)
-                    TextField("Bio", text: $bio, axis: .vertical)
-                        .lineLimit(3...6)
-                    Picker("How you describe your appearance", selection: $appearanceSelf) {
-                        ForEach(appearanceCatalog, id: \.self) { Text($0.capitalized).tag($0) }
-                    }
-                    ForEach(interestCatalog, id: \.self) { interest in
-                        Toggle(interest.capitalized, isOn: Binding(
-                            get: { selectedInterests.contains(interest) },
-                            set: { on in
-                                if on { selectedInterests.insert(interest) }
-                                else { selectedInterests.remove(interest) }
-                            }
-                        ))
-                    }
-                }
-                Section("A prompt") {
-                    Picker("Prompt", selection: $promptQuestion) {
-                        ForEach(promptCatalog, id: \.self) { Text($0) }
-                    }
-                    TextField("Your answer", text: $promptAnswer, axis: .vertical)
+                voiceCard
+                basicsCard
+                if embedded {
+                    meLinksCard
                 }
                 if let status {
-                    Section { Text(status).foregroundStyle(.secondary) }
+                    Text(status)
+                        .font(.footnote.bold())
+                        .foregroundStyle(Theme.ink)
+                        .padding(12)
+                        .jellyGlass(cornerRadius: 16)
                 }
-                Section {
-                    Button(saving ? "Saving…" : "Finish profile") {
-                        Task { await save() }
+                Button {
+                    Task { await save() }
+                } label: {
+                    HStack {
+                        Spacer()
+                        if busy {
+                            ProgressView().tint(.white)
+                        } else {
+                            Text(LocalizedStringKey(onboarding ? "Continue" : "Save"))
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.right")
                     }
-                    .disabled(saving)
+                    .frame(maxWidth: 194)
                 }
+                .buttonStyle(.jellyPrimary)
+                .disabled(recorder.isRecording || requestingMic)
+                .padding(.top, 3)
             }
-            .navigationTitle("Build your profile")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Sign out") { Task { await session.signOut() } }
+            .disabled(busy)
+            .padding(.horizontal, 17)
+            .padding(.top, 5)
+            .padding(.bottom, 24)
+        }
+        .background(ScreenBackground(page: .editor))
+        .scrollDismissesKeyboard(.interactively)
+        .fontDesign(.rounded)
+        .environment(\.colorScheme, .light)
+        .onChange(of: pickerItem) { _, item in
+            if let item { Task { await addPhoto(item) } }
+        }
+        .sheet(item: $preview) { photo in
+            AsyncImage(url: URL(string: photo.url)) { image in
+                image.resizable().scaledToFit()
+            } placeholder: {
+                ProgressView()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ScreenBackground(page: .editor))
+            .overlay(alignment: .topTrailing) {
+                Button { preview = nil } label: {
+                    JellyOrb(icon: "xmark", fill: false, size: 40)
                 }
+                .accessibilityLabel("Close")
+                .padding()
             }
-            .onChange(of: pickerItem) { _, item in
-                Task { await upload(item) }
-            }
-            .onAppear {
-                bio = session.me?.bio ?? ""
-                job = session.me?.job ?? ""
-                city = session.me?.city.isEmpty == false ? session.me!.city : "New York, NY"
-                appearanceSelf = session.me?.appearanceSelf?.isEmpty == false ? session.me!.appearanceSelf! : "average"
-                if let interests = session.me?.interests, !interests.isEmpty {
-                    selectedInterests = Set(interests)
-                }
-            }
+        }
+        .onDisappear {
+            requestingMic = false
+            player.stop()
+            recorder.discard()
         }
     }
 
-    private func toggleRecord() async {
-        do {
+
+    /// Entries that used to live on the old Me page, integrated into the
+    /// editor page: paid matches (with diamond balance) and preferences
+    /// (what I'm looking for; safety center and sign out live inside
+    /// preferences). Prompts
+    /// (including "The way to win me over") are the prompt card above.
+    private var meLinksCard: some View {
+        VStack(spacing: 8) {
+            NavigationLink {
+                PaidMatchView()
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                meLinkRow(icon: "diamond.fill", title: "Paid matches",
+                          detail: String(format: NSLocalizedString("%lld diamonds", comment: ""), session.me?.diamonds ?? draft.diamonds ?? 0))
+            }
+            NavigationLink {
+                PreferencesView()
+                    .toolbar(.hidden, for: .tabBar)
+            } label: {
+                meLinkRow(icon: "slider.horizontal.3", title: "Preferences", detail: nil)
+            }
+        }
+        .buttonStyle(.plain)
+        .editorCard()
+    }
+
+    private func meLinkRow(icon: String, title: LocalizedStringKey, detail: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 35, height: 21)
+                .jellyGel(in: Capsule(), rim: 1.8)
+            Text(title).font(.headline.bold()).foregroundStyle(Theme.ink)
+            Spacer()
+            if let detail {
+                Text(detail).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.peachDeep)
+            }
+            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.ink.opacity(0.55))
+        }
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+    }
+
+    private var photosCard: some View {
+        VStack(spacing: 7) {
+            HStack {
+                EditorHeading("Add photos", icon: "camera.fill")
+                Spacer()
+                Text("\(draft.photos.count) of 6 added")
+                    .font(.caption2.bold())
+                    .foregroundStyle(Theme.peachDeep)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.glassMilk, in: Capsule())
+            }
+            HStack(spacing: 8) {
+                photoSlot(0)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        photoSlot(1)
+                        photoSlot(2)
+                    }
+                    HStack(spacing: 8) {
+                        photoSlot(3)
+                        photoSlot(4)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(height: 144)
+            HStack(spacing: 5) {
+                Image(systemName: "lightbulb.fill").foregroundStyle(Theme.peachDeep)
+                Text("Tip: Photos with you smiling get more slaps.")
+                Spacer(minLength: 0)
+                if draft.photos.count >= 5 {
+                    photoSlot(5).frame(width: 54, height: 46)
+                }
+            }
+            .font(.caption2.weight(.medium))
+        }
+        .editorCard()
+    }
+
+    @ViewBuilder
+    private func photoSlot(_ index: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: index == 0 ? 16 : 12)
+        if draft.photos.indices.contains(index) {
+            let photo = draft.photos[index]
+            Button { preview = photo } label: {
+                Color.clear
+                    .overlay { RemotePhoto(url: photo.url) }
+                    .clipShape(shape)
+                    .contentShape(shape)
+                    .overlay { GlassRim(shape: shape, width: 2.4) }
+                    .overlay(alignment: .topLeading) {
+                        if index == 0 {
+                            Image(systemName: "checkmark.seal.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Theme.peachGradient)
+                                .font(.title2.bold())
+                                .shadow(color: Theme.peachDeep.opacity(0.4), radius: 3, y: 1)
+                                .padding(8)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if index == 0 {
+                            JellyOrb(icon: "arrow.up.left.and.arrow.down.right", fill: false, size: 27)
+                                .padding(8)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("View photo \(index + 1)")
+        } else {
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                shape.fill(Theme.glass.opacity(0.45))
+                    .overlay { shape.strokeBorder(.white.opacity(0.90), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
+                    .overlay {
+                        VStack(spacing: 4) {
+                            JellyOrb(icon: "plus", fill: true, size: 27)
+                            if index < 5 {
+                                Text("Add photo")
+                                    .font(.caption2.bold())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .foregroundStyle(Theme.ink)
+                            }
+                        }
+                    }
+            }
+            .buttonStyle(GelPressStyle())
+            .accessibilityLabel("Add a photo")
+            .disabled(recorder.isRecording || requestingMic)
+        }
+    }
+
+    private var promptCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                EditorHeading("Answer a prompt", icon: "bubble.left.fill")
+                Spacer()
+                Text("Required").editorTag()
+            }
+            Menu {
+                ForEach(promptCatalog, id: \.self) { prompt in
+                    Button(LocalizedStringKey(prompt)) { question = prompt }
+                }
+            } label: {
+                HStack {
+                    Text(LocalizedStringKey(question))
+                    Image(systemName: "chevron.down").font(.caption2)
+                }
+                .font(.subheadline.bold())
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.glassMilk, in: Capsule())
+            }
+            VStack(alignment: .trailing, spacing: 0) {
+                TextField("Your answer", text: $answer, axis: .vertical)
+                    .focused($editingAnswer)
+                    .lineLimit(2...5)
+                    .font(.subheadline)
+                HStack {
+                    Text("\(answer.count) characters")
+                        .foregroundStyle(Theme.ink.opacity(0.7))
+                    Spacer()
+                    Button {
+                        editingAnswer.toggle()
+                    } label: {
+                        Label(editingAnswer ? "Done" : "Edit", systemImage: editingAnswer ? "checkmark" : "pencil")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(Theme.ink)
+                            .background(.white.opacity(0.9), in: Capsule())
+                    }
+                }
+                .font(.caption2.bold())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.top, -6)
+        }
+        .editorCard()
+    }
+
+    private var voiceCard: some View {
+        VStack(spacing: 3) {
+            HStack {
+                EditorHeading("Add a voice intro", icon: "mic.fill")
+                Spacer()
+                Text("15 sec").editorTag()
+            }
+            Text("Let them hear your vibe in 15 seconds.").font(.caption)
+            VoiceWaveform(isPlaying: recorder.isRecording || player.isPlaying, barCount: 36, warm: true)
+                .padding(.horizontal, 10)
+
+            HStack(spacing: 0) {
+                Text(verbatim: String(format: "0:%02d / 0:15", voiceDuration))
+                    .font(.caption.bold().monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                recordButton
+                HStack(spacing: 4) {
+                    if recorder.fileURL != nil {
+                        Button {
+                            player.stop()
+                            recorder.discard()
+                        } label: {
+                            Image(systemName: "trash").frame(width: 28, height: 28)
+                        }
+                        .accessibilityLabel("Discard recording")
+                        .jellyPill(tone: .frosted)
+                    }
+                    Button { player.toggle(urlString: voiceURL) } label: {
+                        Label(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .padding(.horizontal, 7)
+                            .frame(minHeight: 28)
+                    }
+                    .jellyPill(tone: .frosted)
+                    .disabled(voiceURL == nil)
+                }
+                .buttonStyle(.plain)
+                .disabled(recorder.isRecording || requestingMic)
+                .font(.caption.bold())
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.horizontal, 2)
+            Text(LocalizedStringKey(recorder.isRecording ? "Tap to stop" : "Tap the mic to record or re-record"))
+                .font(.caption2.weight(.semibold))
+                .editorTag()
+        }
+        .editorCard()
+    }
+
+    private var voiceDuration: Int {
+        let seconds = recorder.fileURL == nil ? draft.voiceSeconds ?? 0 : recorder.seconds
+        return min(15, max(0, Int(seconds.rounded())))
+    }
+
+    private var recordButton: some View {
+        Button {
             if recorder.isRecording {
                 recorder.stop()
             } else {
-                try recorder.start()
+                player.stop()
+                requestingMic = true
+                Task {
+                    defer { requestingMic = false }
+                    guard await AVAudioApplication.requestRecordPermission() else {
+                        status = String(localized: "Allow microphone access in Settings to record an intro.")
+                        return
+                    }
+                    guard requestingMic else { return }
+                    do {
+                        try recorder.start()
+                        status = nil
+                    } catch {
+                        status = error.localizedDescription
+                    }
+                }
             }
-        } catch {
-            status = error.localizedDescription
+        } label: {
+            GelMedallion(diameter: 62) {
+                Image(systemName: recorder.isRecording ? "stop.fill" : "mic.fill")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+            }
+            .background {
+                Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1.2).padding(-5)
+                Circle().strokeBorder(.white.opacity(0.36), lineWidth: 1.2).padding(-10)
+            }
         }
+        .buttonStyle(GelPressStyle())
+        .disabled(requestingMic)
+        .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Record intro")
     }
 
-    private func saveVoice() async {
-        guard let url = recorder.fileURL, let data = try? Data(contentsOf: url) else { return }
-        do {
-            session.me = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
-        } catch {
-            status = error.localizedDescription
+    private var basicsCard: some View {
+        DisclosureGroup(isExpanded: $showBasics) {
+            VStack(spacing: 8) {
+                TextField("Name", text: $draft.displayName)
+                TextField("Job", text: $draft.job)
+                TextField("City", text: $draft.city)
+                TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6)
+            }
+            .textFieldStyle(ProfileFieldStyle())
+            HStack {
+                Text("How you describe your appearance").font(.subheadline)
+                Spacer()
+                Picker("How you describe your appearance", selection: $appearance) {
+                    ForEach(appearanceCatalog, id: \.self) { value in
+                        Text(LocalizedStringKey(value.capitalized)).tag(value)
+                    }
+                }
+                .labelsHidden()
+            }
+            Text("Interests you list").font(.subheadline.bold()).frame(maxWidth: .infinity, alignment: .leading)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
+                ForEach(interestCatalog, id: \.self) { interest in
+                    SelectionPill(title: LocalizedStringKey(interest.capitalized), value: interest, selection: $interests)
+                }
+            }
+        } label: {
+            EditorHeading("About you", icon: "person.fill")
         }
+        .tint(Theme.ink)
+        .editorCard()
     }
 
-    private func upload(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
+    private func addPhoto(_ item: PhotosPickerItem) async {
+        guard !busy, draft.photos.count < 6 else { return }
+        busy = true
+        status = nil
+        defer {
+            busy = false
+            pickerItem = nil
+        }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else { return }
-            try await APIClient.shared.uploadPhoto(data: data, mime: "image/jpeg")
-            await session.refreshMe()
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.86) else {
+                throw APIClientError.message(String(localized: "Could not open this photo."))
+            }
+            let photos = try await APIClient.shared.uploadPhoto(data: jpeg, mime: "image/jpeg")
+            draft.photos = photos
+            session.me?.photos = photos
         } catch {
             status = error.localizedDescription
         }
     }
 
     private func save() async {
-        saving = true
-        defer { saving = false }
+        guard !busy, !recorder.isRecording, !requestingMic else { return }
+        busy = true
+        status = nil
+        player.stop()
+        defer { busy = false }
         do {
+            if let url = recorder.fileURL {
+                let data = try Data(contentsOf: url)
+                let uploaded = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
+                draft.voiceUrl = uploaded.voiceUrl
+                draft.voiceSeconds = uploaded.voiceSeconds
+                session.me?.voiceUrl = uploaded.voiceUrl
+                session.me?.voiceSeconds = uploaded.voiceSeconds
+                recorder.discard()
+            }
+            var prompts = draft.prompts.map { ["question": $0.question, "answer": $0.answer] }
+            if !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let first = ["question": question, "answer": answer]
+                if prompts.isEmpty {
+                    prompts.append(first)
+                } else {
+                    prompts[0] = first
+                }
+            }
             let updated = try await APIClient.shared.updateProfile([
-                "bio": bio,
-                "job": job,
-                "city": city,
-                "prompts": [["question": promptQuestion, "answer": promptAnswer]],
-                "appearanceSelf": appearanceSelf,
-                "interests": Array(selectedInterests),
+                "displayName": draft.displayName,
+                "bio": draft.bio,
+                "job": draft.job,
+                "city": draft.city,
+                "prompts": prompts,
+                "appearanceSelf": appearance,
+                "interests": interests.sorted(),
             ])
             session.me = updated
-            if updated.profileComplete != true {
-                status = "Add a voice intro, at least one photo, a short bio, and a prompt answer."
+            draft = updated
+            if embedded {
+                status = String(localized: "Saved")
+            } else if !onboarding {
+                dismiss()
+            } else if updated.profileComplete != true {
+                showBasics = true
+                status = String(localized: "Add a voice intro, at least one photo, a short bio, and a prompt answer.")
             }
         } catch {
             status = error.localizedDescription
         }
+    }
+}
+
+private struct ProfileFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.padding(10)
+            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 12))
     }
 }

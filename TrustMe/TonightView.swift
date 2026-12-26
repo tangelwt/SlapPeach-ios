@@ -2,12 +2,14 @@ import SwiftUI
 import UserNotifications
 
 struct TonightView: View {
-    /// Jumps to the Discover swipe deck. Tonight only owns the clock;
-    /// picking people happens one card at a time there.
+    /// Jumps to the Discover swipe deck (the peach tab). Tonight only
+    /// owns the clock; picking people happens one card at a time there.
     var onStartSlapping: () -> Void = {}
     @State private var session: SessionResponse?
     @State private var errorMessage: String?
     @State private var loading = true
+    @State private var showPreferences = false
+    @State private var loadedAt = Date()
     @AppStorage("tonightReminder") private var reminderOn = false
 
     private var nearbyPeople: [Profile] {
@@ -17,9 +19,11 @@ struct TonightView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScreenBackground()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                ScreenBackground(page: .tonight)
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        header
+                        titleBlock
                         windowCard
                         avatarRow
                         if session != nil, session?.open != true {
@@ -28,15 +32,21 @@ struct TonightView: View {
                             closedPeople
                         }
                         if let errorMessage {
-                            Text(errorMessage).foregroundStyle(.red).font(.footnote)
+                            Text(errorMessage).foregroundStyle(.white).font(.footnote)
                         }
                     }
-                    .padding(18)
-                    .padding(.bottom, 120)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .padding(.bottom, 16)
                 }
             }
-            .navigationTitle("Tonight")
+            .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
+            .fullScreenCover(isPresented: $showPreferences, onDismiss: {
+                Task { await load() }
+            }) {
+                PreferencesView()
+            }
             .onChange(of: reminderOn) { _, on in
                 Task { await updateReminder(enabled: on) }
             }
@@ -44,64 +54,189 @@ struct TonightView: View {
         }
     }
 
-    private var windowCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(session?.open == true ? "The hour is open" : "The hour is closed"))
-                .font(.headline)
-            Text("Nearby people share one hour every day: \(session?.label ?? "8:00–9:00 PM ET").")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            if session?.open == true {
-                Text("\(session?.people.count ?? 0) people in this round · \(remainingText)")
-                    .font(.footnote)
-            } else {
-                Text(LocalizedStringKey(session?.closedMessage ?? "Come back when the next window opens."))
-                    .font(.footnote)
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(previewCountdownText(now: context.date))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
+    private var header: some View {
+        HStack(spacing: 9) {
+            SlapPeachWordmark(tagline: "tonight • nearby • real", style: .tonight)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            Spacer(minLength: 0)
+            Button { showPreferences = true } label: {
+                JellyOrb(icon: "location.fill", fill: false, size: 40)
+            }
+            .accessibilityLabel("Preferences")
+            Button { reminderOn.toggle() } label: {
+                JellyOrb(icon: reminderOn ? "bell.fill" : "bell", fill: reminderOn, size: 40)
+            }
+            .accessibilityLabel(reminderOn ? "Turn off reminder" : "Remind me")
+        }
+        .buttonStyle(GelPressStyle())
+    }
+
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Text("Tonight")
+                    .font(.system(size: 37, weight: .heavy, design: .rounded))
+                if session?.open == true {
+                    Label("LIVE", systemImage: "bolt.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .jellyGel(in: Capsule(), rim: 1.8)
                 }
             }
-            if session?.open == true {
-                Button {
-                    onStartSlapping()
-                } label: {
-                    Label("Start slapping", systemImage: "hand.raised.fill")
-                        .frame(maxWidth: .infinity)
+            Text(LocalizedStringKey(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night."))
+                .font(.subheadline.weight(.medium))
+        }
+        .foregroundStyle(.white)
+        .shadow(color: Theme.tealDeep.opacity(0.35), radius: 1, y: 1)
+    }
+
+    private var windowCard: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 4) {
+                Label(session?.open == true ? "Ends in" : "Starts in", systemImage: "clock.fill")
+                    .textCase(.uppercase)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .jellyPill()
+                Spacer(minLength: 0)
+                if let label = session?.label {
+                    Text(label)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .jellyPill()
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
-            } else if session != nil {
-                Button {
-                    reminderOn.toggle()
-                } label: {
-                    Label(reminderOn ? "Reminder on" : "Remind me",
-                          systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
-                        .frame(maxWidth: .infinity)
+            }
+            .font(.caption.bold())
+            .minimumScaleFactor(0.75)
+            .lineLimit(1)
+
+            if let session {
+                let deadline = session.open
+                    ? loadedAt.addingTimeInterval(Double(session.remainingSeconds))
+                    : nextWindowStart()
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = max(0, Int(ceil(deadline?.timeIntervalSince(context.date) ?? 0)))
+                    countdown(remaining, open: session.open)
+                        .onChange(of: remaining == 0) { _, expired in
+                            if expired && !loading { Task { await load() } }
+                        }
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
+                Text(LocalizedStringKey(session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts."))
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                Button {
+                    if session.open {
+                        onStartSlapping()
+                    } else {
+                        reminderOn.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if session.open {
+                            Label("Start slapping", systemImage: "hand.raised.fill")
+                        } else {
+                            Label(reminderOn ? "Reminder on" : "Remind me", systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: reminderOn && !session.open ? "checkmark" : "chevron.right")
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.72)
+                }
+                .buttonStyle(.jellyPrimary)
+                .padding(.horizontal, 9)
+            } else if loading {
+                ProgressView("Loading tonight's hour")
+                    .tint(.white)
+                    .frame(height: 100)
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .foregroundStyle(.white)
+        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
+        .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 3.3)
     }
 
-    private var remainingText: String {
-        let seconds = session?.remainingSeconds ?? 0
-        if seconds <= 0 { return "Open for this demo hour" }
-        return "\(seconds / 60)m left"
+    private func countdown(_ remaining: Int, open: Bool) -> some View {
+        let fraction = min(1, CGFloat(remaining) / (open ? 3600 : 86400))
+        return VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                countdownUnit(remaining / 3600, label: "HRS")
+                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                countdownUnit((remaining % 3600) / 60, label: "MIN")
+                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                countdownUnit(remaining % 60, label: "SEC")
+            }
+            .font(.system(size: 56, weight: .heavy, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.60)
+            .monospacedDigit()
+            .shadow(color: Theme.tealDeep.opacity(0.24), radius: 2, y: 2)
+            GeometryReader { geo in
+                let filled = max(0, geo.size.width - 12) * fraction
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.17))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.52)) }
+                    JellyGel(shape: Capsule(), rim: 1.1)
+                        .frame(width: filled + 6)
+                    Circle().fill(.white)
+                        .frame(width: 12, height: 12)
+                        .offset(x: filled)
+                        .shadow(color: Theme.peachDeep.opacity(0.34), radius: 3, y: 1)
+                }
+                .frame(height: 9)
+            }
+            .frame(height: 10)
+            .padding(.horizontal, 13)
+        }
     }
 
-    private func previewCountdownText(now: Date) -> String {
-        let target = parseDate(session?.nextStartsAt) ?? parseDate(session?.startsAt)
-        let seconds = max(0, Int((target ?? now).timeIntervalSince(now)))
-        let hours = seconds / 3600
-        let minutes = (seconds % 3600) / 60
-        let secs = seconds % 60
-        return String(format: "%02d:%02d:%02d", hours, minutes, secs)
+    private func countdownUnit(_ value: Int, label: LocalizedStringKey) -> some View {
+        VStack(spacing: -2) {
+            Text(verbatim: String(format: "%02d", value))
+            Text(label).font(.caption2.bold())
+        }
+    }
+
+    /// Who is in tonight, as one compact avatar row. No big cards
+    /// here: swiping people one by one lives on the peach tab.
+    private var avatarRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Near you")
+                    .font(.title2.weight(.heavy))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(nearbyPeople.count) people nearby • tonight only")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+            }
+            if loading && nearbyPeople.isEmpty {
+                ProgressView("Loading tonight's hour")
+                    .tint(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            } else if nearbyPeople.isEmpty {
+                Text("No nearby people are lined up for the next hour.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .jellyGlass(cornerRadius: 22, tone: .clear)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(nearbyPeople) { person in
+                            NearbyAvatarBubble(profile: person)
+                                .frame(width: 72)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
     }
 
     private func parseDate(_ value: String?) -> Date? {
@@ -113,79 +248,18 @@ struct TonightView: View {
         return formatter.date(from: value)
     }
 
-    /// Who is in tonight, as one compact avatar row. No big cards
-    /// here: swiping people one by one lives on Discover.
-    private var avatarRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Near you").font(.headline)
-                Spacer()
-                Text("\(nearbyPeople.count) people nearby • tonight only")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            if loading && nearbyPeople.isEmpty {
-                ProgressView("Loading tonight's hour")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            } else if nearbyPeople.isEmpty {
-                Text("No nearby people are lined up for the next hour.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(nearbyPeople) { person in
-                            VStack(spacing: 5) {
-                                if let photo = person.photos.first {
-                                    RemotePhoto(url: photo.url)
-                                        .frame(width: 54, height: 54)
-                                        .clipShape(Circle())
-                                } else {
-                                    Text(String(person.displayName.prefix(1)))
-                                        .font(.headline.weight(.bold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 54, height: 54)
-                                        .background(Circle().fill(Theme.accent))
-                                }
-                                Text("\(person.displayName.split(separator: " ").first.map(String.init) ?? person.displayName), \(max(person.age, 18))")
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 68)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            }
-        }
-    }
-
     private var closedPeople: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
-                    .font(.headline)
-                Spacer()
-                Toggle("Remind me", isOn: $reminderOn)
-                    .labelsHidden()
-                    .tint(Theme.accent)
-                Text("Remind me")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
+        LazyVStack(alignment: .leading, spacing: 8) {
+            Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
+                .font(.headline)
+                .foregroundStyle(.white)
             Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
-            if !nearbyPeople.isEmpty {
-                ForEach(nearbyPeople) { person in
-                    TonightReplayRow(profile: person) {
-                        Task { await unlock(person) }
-                    }
+                .foregroundStyle(.white.opacity(0.85))
+            ForEach(nearbyPeople) { person in
+                TonightReplayRow(profile: person) {
+                    Task { await unlock(person) }
                 }
-            } else {
-                Text("No nearby people are lined up for the next hour.")
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -204,7 +278,7 @@ struct TonightView: View {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
             } else {
                 reminderOn = false
-                errorMessage = "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder."
+                errorMessage = String(localized: "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder.")
             }
         } else {
             TonightReminder.cancel()
@@ -216,6 +290,7 @@ struct TonightView: View {
         defer { loading = false }
         do {
             session = try await APIClient.shared.session()
+            loadedAt = Date()
             errorMessage = nil
             if reminderOn {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
@@ -228,23 +303,21 @@ struct TonightView: View {
     private func unlock(_ profile: Profile) async {
         do {
             let unlocked = try await APIClient.shared.unlock(userId: profile.id)
-            if var current = session {
-                if let idx = current.people.firstIndex(where: { $0.id == profile.id }) {
-                    var people = current.people
-                    people[idx] = unlocked
-                    session = SessionResponse(
-                        open: current.open,
-                        phase: current.phase,
-                        timezone: current.timezone,
-                        label: current.label,
-                        startsAt: current.startsAt,
-                        endsAt: current.endsAt,
-                        nextStartsAt: current.nextStartsAt,
-                        remainingSeconds: current.remainingSeconds,
-                        people: people,
-                        closedMessage: current.closedMessage
-                    )
-                }
+            if let current = session, let idx = current.people.firstIndex(where: { $0.id == profile.id }) {
+                var people = current.people
+                people[idx] = unlocked
+                session = SessionResponse(
+                    open: current.open,
+                    phase: current.phase,
+                    timezone: current.timezone,
+                    label: current.label,
+                    startsAt: current.startsAt,
+                    endsAt: current.endsAt,
+                    nextStartsAt: current.nextStartsAt,
+                    remainingSeconds: current.remainingSeconds,
+                    people: people,
+                    closedMessage: current.closedMessage
+                )
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -266,10 +339,11 @@ private struct TonightReplayRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(profile.displayName), \(max(profile.age, 18))")
                     .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(profile.city)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.78))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -279,8 +353,12 @@ private struct TonightReplayRow: View {
                         player.stop()
                         onUnlock()
                     }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.small)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .jellyGel(in: Capsule(), rim: 1.8)
+                    .buttonStyle(GelPressStyle())
                 } else {
                     Button {
                         player.toggle(urlString: profile.voiceUrl)
@@ -292,19 +370,23 @@ private struct TonightReplayRow: View {
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                         }
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .jellyPill(tone: .frosted)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(GelPressStyle())
                     .disabled(profile.voiceUrl == nil)
                     .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
                 }
             } else {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tealLight)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .jellyGlass(cornerRadius: 18, tone: .clear)
         .onDisappear { player.stop() }
     }
 
@@ -314,12 +396,13 @@ private struct TonightReplayRow: View {
             RemotePhoto(url: photo.url)
                 .frame(width: 42, height: 42)
                 .clipShape(Circle())
+                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
         } else {
             Text(String(profile.displayName.prefix(1)))
-                .font(.headline.weight(.bold))
+                .font(.headline.weight(.heavy))
                 .foregroundStyle(.white)
                 .frame(width: 42, height: 42)
-                .background(Circle().fill(Theme.accent))
+                .jellyGel(in: Circle(), rim: 2)
         }
     }
 }
@@ -352,8 +435,8 @@ enum TonightReminder {
             if fireDate <= Date() { return }
         }
         let content = UNMutableNotificationContent()
-        content.title = "Slap Peach — Tonight"
-        content.body = "Swipe less, slap more. Tonight, only one hour — your nearby window opens in 15 minutes."
+        content.title = String(localized: "Slap Peach — Tonight")
+        content.body = String(localized: "Tonight starts in 15 minutes.")
         content.sound = .default
         let components = Calendar.current.dateComponents(
             [.year, .month, .day, .hour, .minute], from: fireDate
