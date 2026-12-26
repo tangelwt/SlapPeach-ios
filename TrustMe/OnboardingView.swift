@@ -119,7 +119,9 @@ struct ProfileEditor: View {
             .disabled(busy)
             .padding(.horizontal, 17)
             .padding(.top, 5)
-            .padding(.bottom, 24)
+            // Clear the floating dock (49pt + safe area) so Save can
+            // always be scrolled fully above it and tapped.
+            .padding(.bottom, embedded ? 110 : 24)
         }
         .background(ScreenBackground(page: .editor))
         .scrollDismissesKeyboard(.interactively)

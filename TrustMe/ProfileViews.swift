@@ -277,7 +277,10 @@ struct PreferencesView: View {
             }
             .disabled(saving)
             .padding(.horizontal, 17)
-            .padding(.vertical, 10)
+            .padding(.top, 10)
+            // Clear the floating dock so Save preferences / safety /
+            // sign out can be scrolled fully above it and tapped.
+            .padding(.bottom, 110)
         }
         .fontDesign(.rounded)
         .background(ScreenBackground(page: .editor))

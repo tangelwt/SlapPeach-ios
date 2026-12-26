@@ -37,7 +37,7 @@ struct PaidMatchView: View {
                 }
             }
             .padding(18)
-            .padding(.bottom, 40)
+            .padding(.bottom, 110)
         }
         .background(ScreenBackground())
         .navigationTitle("Paid matches")
@@ -134,7 +134,7 @@ struct AvatarMatchView: View {
                 }
             }
             .padding(18)
-            .padding(.bottom, 40)
+            .padding(.bottom, 110)
         }
         .background(ScreenBackground())
         .navigationTitle("AI avatar match")
@@ -231,7 +231,7 @@ struct PreferenceMatchView: View {
                 }
             }
             .padding(18)
-            .padding(.bottom, 40)
+            .padding(.bottom, 110)
         }
         .background(ScreenBackground())
         .navigationTitle("Preference match")

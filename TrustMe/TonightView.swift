@@ -37,7 +37,7 @@ struct TonightView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 110)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)

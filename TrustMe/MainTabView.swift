@@ -27,8 +27,8 @@ struct MainTabView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PeachDock(selection: $selection)
                 .padding(.horizontal, 14)
-                .padding(.top, 8)
-                .padding(.bottom, 3)
+                .padding(.top, 4)
+                .padding(.bottom, 2)
                 .background {
                     Rectangle().fill(.ultraThinMaterial)
                         .environment(\.colorScheme, .light)
@@ -51,9 +51,9 @@ private struct PeachDock: View {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.discover, title: "Discover", icon: "safari")
             Button { selection = .discover } label: {
-                GelMedallion(diameter: 64) { PeachMark(size: 32, dock: true) }
+                GelMedallion(diameter: 52) { PeachMark(size: 26, dock: true) }
                     .offset(y: -3)
-                    .frame(width: 68, height: 64)
+                    .frame(width: 58, height: 49)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())
@@ -66,7 +66,7 @@ private struct PeachDock: View {
         .padding(.horizontal, 5)
         .background {
             dockGlass
-                .frame(height: 58)
+                .frame(height: 49)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -90,9 +90,9 @@ private struct PeachDock: View {
     private func tabButton(_ tab: MainTab, title: LocalizedStringKey, icon: String) -> some View {
         let isSelected = selection == tab
         return Button { selection = tab } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: 2) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                 Text(title)
                     .font(.caption2.weight(isSelected ? .heavy : .semibold))
                     .lineLimit(1)
@@ -107,7 +107,7 @@ private struct PeachDock: View {
             }
             .foregroundStyle(.white)
             .shadow(color: Theme.lagoon.opacity(0.36), radius: 1, y: 1)
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 49)
             .background {
                 if isSelected {
                     RadialGradient(colors: [Theme.peach.opacity(0.82), Theme.apricot.opacity(0.44), .clear],
