@@ -10,6 +10,7 @@ struct ProfileEditor: View {
     @State private var question: String
     @State private var answer: String
     @State private var mainPromptID: String?
+    @State private var lookingAnswer: String
     @State private var winAnswer: String
     @State private var interests: Set<String>
     @State private var appearance: String
@@ -22,6 +23,7 @@ struct ProfileEditor: View {
     @StateObject private var recorder = VoiceRecorder()
     @StateObject private var player = VoicePlayer()
     @FocusState private var editingAnswer: Bool
+    @FocusState private var editingLookingAnswer: Bool
     @FocusState private var editingWinAnswer: Bool
 
     let onboarding: Bool
@@ -35,15 +37,19 @@ struct ProfileEditor: View {
         var initial = profile
         if onboarding && initial.city.isEmpty { initial.city = "New York, NY" }
         _draft = State(initialValue: initial)
-        // Me tab order has "The way to win me over" as its own section
-        // near the bottom, so the answer-a-prompt card edits the first
-        // other prompt there instead of duplicating it.
+        // Me tab order has "I'm looking for" and "The way to win me
+        // over" as their own sections near the bottom, so the
+        // answer-a-prompt card edits the first other prompt there
+        // instead of duplicating either fixed section.
         let mainPrompt = embedded
-            ? profile.prompts.first { $0.question != "The way to win me over" }
+            ? profile.prompts.first {
+                $0.question != "I'm looking for" && $0.question != "The way to win me over"
+            }
             : profile.prompts.first
         _question = State(initialValue: mainPrompt?.question ?? promptCatalog[0])
         _answer = State(initialValue: mainPrompt?.answer ?? "")
         _mainPromptID = State(initialValue: mainPrompt?.id)
+        _lookingAnswer = State(initialValue: profile.prompts.first { $0.question == "I'm looking for" }?.answer ?? "")
         _winAnswer = State(initialValue: profile.prompts.first { $0.question == "The way to win me over" }?.answer ?? "")
         _interests = State(initialValue: Set(profile.interests ?? []))
         _appearance = State(initialValue: profile.appearanceSelf.flatMap { $0.isEmpty ? nil : $0 } ?? "average")
@@ -55,8 +61,8 @@ struct ProfileEditor: View {
     }
 
     /// Profile completion as a percentage (0-100). Only the first
-    /// four sections count, 25% each; "The way to win me over"
-    /// and paid matches do not participate.
+    /// four sections count, 25% each; "I'm looking for", "The way
+    /// to win me over" and paid matches do not participate.
     /// - Photos: 5% each, capped at 5 photos (25%).
     /// - Answer a prompt: character count of the first prompt
     ///   answer, 60 characters = full 25%, proportional, capped.
@@ -96,20 +102,26 @@ struct ProfileEditor: View {
                     }
                 }
                 .disabled(requestingMic)
-                // Me tab section order: photos, answer a prompt (the
-                // "I'm looking for" prompt template lives in the prompt
-                // area), voice intro, about you, the way to win me
-                // over, paid matches.
+                // Me tab section order: photos, answer a prompt, voice
+                // intro, about you, I'm looking for, the way to win me
+                // over, paid matches. The two fixed prompt sections are
+                // excluded from the extra prompt cards above so neither
+                // title is duplicated on the Me tab.
                 photosCard
                 promptCard
                 if embedded {
-                    ForEach(draft.prompts.filter { $0.id != mainPromptID && $0.question != "The way to win me over" }) { prompt in
+                    ForEach(draft.prompts.filter {
+                        $0.id != mainPromptID
+                            && $0.question != "I'm looking for"
+                            && $0.question != "The way to win me over"
+                    }) { prompt in
                         PromptCard(prompt: prompt)
                     }
                 }
                 voiceCard
                 basicsCard
                 if embedded {
+                    lookingForCard
                     winMeOverCard
                     paidMatchesCard
                 }
@@ -176,6 +188,39 @@ struct ProfileEditor: View {
         }
     }
 
+
+    /// "I'm looking for" as its own editable section, between
+    /// About you and "The way to win me over" on the Me tab.
+    private var lookingForCard: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            EditorHeading("I'm looking for", icon: "heart.fill")
+            VStack(alignment: .trailing, spacing: 0) {
+                TextField("Your answer", text: $lookingAnswer, axis: .vertical)
+                    .focused($editingLookingAnswer)
+                    .lineLimit(2...5)
+                    .font(.subheadline)
+                HStack {
+                    Text("\(lookingAnswer.count) characters")
+                        .foregroundStyle(Theme.ink.opacity(0.7))
+                    Spacer()
+                    Button {
+                        editingLookingAnswer.toggle()
+                    } label: {
+                        Label(editingLookingAnswer ? "Done" : "Edit", systemImage: editingLookingAnswer ? "checkmark" : "pencil")
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(Theme.ink)
+                            .background(.white.opacity(0.9), in: Capsule())
+                    }
+                }
+                .font(.caption2.bold())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .editorCard()
+    }
 
     /// "The way to win me over" as its own editable section.
     private var winMeOverCard: some View {
@@ -343,7 +388,7 @@ struct ProfileEditor: View {
                 Text("Required").editorTag()
             }
             Menu {
-                ForEach(promptCatalog.filter { !embedded || $0 != "The way to win me over" }, id: \.self) { prompt in
+                ForEach(promptCatalog.filter { !embedded || ($0 != "I'm looking for" && $0 != "The way to win me over") }, id: \.self) { prompt in
                     Button(LocalizedStringKey(prompt)) { question = prompt }
                 }
             } label: {
@@ -553,7 +598,9 @@ struct ProfileEditor: View {
             var prompts = draft.prompts.map { ["question": $0.question, "answer": $0.answer] }
             if !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let first = ["question": question, "answer": answer]
-                if embedded, let index = prompts.firstIndex(where: { $0["question"] != "The way to win me over" }) {
+                if embedded, let index = prompts.firstIndex(where: {
+                    $0["question"] != "I'm looking for" && $0["question"] != "The way to win me over"
+                }) {
                     prompts[index] = first
                 } else if prompts.isEmpty || embedded {
                     prompts.insert(first, at: 0)
@@ -562,6 +609,14 @@ struct ProfileEditor: View {
                 }
             }
             if embedded {
+                let trimmedLooking = lookingAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmedLooking.isEmpty {
+                    prompts.removeAll { $0["question"] == "I'm looking for" }
+                } else if let index = prompts.firstIndex(where: { $0["question"] == "I'm looking for" }) {
+                    prompts[index] = ["question": "I'm looking for", "answer": lookingAnswer]
+                } else {
+                    prompts.append(["question": "I'm looking for", "answer": lookingAnswer])
+                }
                 let trimmedWin = winAnswer.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmedWin.isEmpty {
                     prompts.removeAll { $0["question"] == "The way to win me over" }
