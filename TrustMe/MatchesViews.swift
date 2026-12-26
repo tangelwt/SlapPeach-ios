@@ -1,6 +1,13 @@
 import SwiftUI
 
 struct MatchesListView: View {
+    /// Set while a chat is pushed so MainTabView hides the dock and
+    /// the chat input bar is not covered by it.
+    @Binding var dockHidden: Bool
+    init(dockHidden: Binding<Bool> = .constant(false)) {
+        _dockHidden = dockHidden
+    }
+
     @State private var matches: [MatchSummary] = []
     @State private var errorMessage: String?
     @State private var loading = true
@@ -182,7 +189,7 @@ struct MatchesListView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: MatchSummary.self) { match in
-                ChatView(match: match) {
+                ChatView(match: match, dockHidden: $dockHidden) {
                     Task { await load() }
                 }
             }
@@ -236,11 +243,19 @@ struct MatchesListView: View {
 
 struct ChatView: View {
     let match: MatchSummary
+    @Binding var dockHidden: Bool
     var onChanged: () -> Void
+    init(match: MatchSummary, dockHidden: Binding<Bool> = .constant(false), onChanged: @escaping () -> Void) {
+        self.match = match
+        _dockHidden = dockHidden
+        self.onChanged = onChanged
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
     @State private var errorMessage: String?
+    @State private var sending = false
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -269,6 +284,7 @@ struct ChatView: View {
                     }
                     .padding(16)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.count) { _, _ in
                     if let last = messages.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
@@ -276,25 +292,42 @@ struct ChatView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            if let errorMessage {
+                Text(errorMessage).foregroundStyle(.white).font(.footnote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
                 TextField("Message", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
+                    .lineLimit(1...4)
+                    .focused($inputFocused)
+                    .submitLabel(.send)
+                    .onSubmit { Task { await send() } }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .jellyPill()
                     .foregroundStyle(.white)
+                    .accessibilityIdentifier("chat.input")
                 Button {
                     Task { await send() }
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
                         .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 38, height: 38)
                         .background(Circle().fill(Theme.peachGradient))
                 }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .opacity(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
+                .accessibilityLabel("Send")
+                .accessibilityIdentifier("chat.send")
             }
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
+            .background(.ultraThinMaterial)
         }
         .background(ScreenBackground(page: .matches))
         .navigationTitle(match.profile.displayName)
@@ -307,12 +340,9 @@ struct ChatView: View {
                 }
             }
         }
+        .onAppear { dockHidden = true }
+        .onDisappear { dockHidden = false }
         .task { await load() }
-        .safeAreaInset(edge: .bottom) {
-            if let errorMessage {
-                Text(errorMessage).foregroundStyle(.white).font(.footnote)
-            }
-        }
     }
 
     private func load() async {
@@ -326,7 +356,9 @@ struct ChatView: View {
 
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !sending else { return }
+        sending = true
+        defer { sending = false }
         do {
             let message = try await APIClient.shared.sendMessage(matchId: match.id, body: text)
             messages.append(message)

@@ -9,13 +9,21 @@ enum MainTab: Int {
 
 struct MainTabView: View {
     @State private var selection: MainTab = .tonight
+    /// The dock must stay pinned to the physical bottom of the screen.
+    /// A bottom safeAreaInset follows the keyboard safe area, so the
+    /// dock used to ride up on top of the keyboard. Hide it while the
+    /// keyboard is up (the keyboard covers that space anyway) and
+    /// while a chat is open, so the chat input bar owns the bottom.
+    @State private var keyboardVisible = false
+    @State private var chatActive = false
+    private var dockVisible: Bool { !keyboardVisible && !chatActive }
 
     var body: some View {
         ZStack {
             switch selection {
             case .tonight: TonightView(onStartSlapping: { selection = .discover })
             case .discover: DiscoverHubView()
-            case .matches: MatchesListView()
+            case .matches: MatchesListView(dockHidden: $chatActive)
             case .profile: ProfileHomeView()
             }
         }
@@ -24,7 +32,14 @@ struct MainTabView: View {
         // login/onboarding. Discover loads await the same report, so
         // distances refresh as soon as it succeeds.
         .task { _ = await LocationManager.shared.reportLocationIfNeeded() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardVisible = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.easeOut(duration: 0.25)) { keyboardVisible = false }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            if dockVisible {
             PeachDock(selection: $selection)
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
@@ -37,6 +52,7 @@ struct MainTabView: View {
                         .ignoresSafeArea(edges: .bottom)
                         .allowsHitTesting(false)
                 }
+            }
         }
     }
 }
