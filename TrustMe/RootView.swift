@@ -13,8 +13,8 @@ struct RootView: View {
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
-            } else if session.needsOnboarding {
-                OnboardingView()
+            } else if session.needsOnboarding, let profile = session.me {
+                ProfileEditor(profile: profile, onboarding: true)
             } else {
                 MainTabView()
             }

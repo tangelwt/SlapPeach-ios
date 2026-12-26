@@ -221,7 +221,7 @@ struct DiscoverView: View {
                     .frame(width: 86, height: 64)
                     .jellyGlass(cornerRadius: 22)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GelPressStyle())
 
                 Button {
                     Task { await like(profile) }
@@ -233,7 +233,7 @@ struct DiscoverView: View {
                             .foregroundStyle(.white)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GelPressStyle())
 
                 Button {
                     Task { await like(profile) }
@@ -245,11 +245,11 @@ struct DiscoverView: View {
                     .font(.headline.weight(.heavy))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 64)
+                    .frame(height: 60)
                     .shadow(color: Theme.peachDeep.opacity(0.67), radius: 1, y: 1)
                     .jellyGel(in: Capsule(), rim: 3.5)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GelPressStyle())
             }
             .padding(.horizontal, 18)
         }

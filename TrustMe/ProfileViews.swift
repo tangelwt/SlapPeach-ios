@@ -1,25 +1,39 @@
-import PhotosUI
 import SwiftUI
 
 struct ProfileHomeView: View {
     @EnvironmentObject private var session: SessionStore
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var status: String?
+    @State private var editing = false
+    @State private var preferences = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    HStack {
+                        SlapPeachWordmark(compact: true)
+                        Spacer()
+                        Button { preferences = true } label: {
+                            JellyOrb(icon: "slider.horizontal.3", fill: false, size: 42)
+                        }
+                        .accessibilityLabel("Preferences")
+                        Button { editing = true } label: {
+                            JellyOrb(icon: "pencil", fill: false, size: 42)
+                        }
+                        .accessibilityLabel("Edit profile")
+                    }
+                    .buttonStyle(GelPressStyle())
                     if let me = session.me {
                         if let photo = me.photos.first {
-                            RemotePhoto(url: photo.url)
-                                .frame(height: 240)
-                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                            Color.clear.frame(height: 240)
+                                .overlay { RemotePhoto(url: photo.url) }
+                                .clipShape(RoundedRectangle(cornerRadius: 28))
+                                .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 4) }
                         }
                         Text("\(me.displayName), \(me.age)")
                             .font(.largeTitle.bold())
+                            .foregroundStyle(.white)
                         Text([me.job, me.city].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.white.opacity(0.94))
                         NavigationLink {
                             PaidMatchView()
                                 .toolbar(.hidden, for: .tabBar)
@@ -32,28 +46,26 @@ struct ProfileHomeView: View {
                                     .foregroundStyle(Theme.accent)
                             }
                             .padding(16)
+                            .foregroundStyle(Theme.ink)
                             .jellyGlass(cornerRadius: 20)
                         }
                         .buttonStyle(.plain)
                         if let appearance = me.appearanceSelf, !appearance.isEmpty {
-                            Text("You describe your appearance as \(appearance)")
-                                .foregroundStyle(.secondary)
+                            Text(LocalizedStringKey(appearance.capitalized))
+                                .foregroundStyle(.white.opacity(0.94))
                         }
                         if let interests = me.interests, !interests.isEmpty {
-                            Text(interests.joined(separator: " · "))
+                            Text(interests.map { NSLocalizedString($0.capitalized, comment: "") }.joined(separator: " · "))
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.white.opacity(0.94))
                         }
                         if me.voiceUrl != nil {
                             VoiceIntroCard(profile: me, showsContinue: false, compact: true)
                         }
-                        Text(me.bio)
+                        Text(me.bio).foregroundStyle(.white)
                         ForEach(me.prompts) { prompt in
                             PromptCard(prompt: prompt)
                         }
-                    }
-                    if let status {
-                        Text(status).foregroundStyle(.secondary)
                     }
                     NavigationLink {
                         SafetyView()
@@ -66,6 +78,7 @@ struct ProfileHomeView: View {
                             Image(systemName: "chevron.right")
                         }
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
                         .padding(16)
                         .jellyGlass(cornerRadius: 20)
                     }
@@ -78,130 +91,244 @@ struct ProfileHomeView: View {
                 .padding(.bottom, 16)
             }
             .background(ScreenBackground())
-            .navigationTitle("Profile")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink("Edit") {
-                        EditProfileView()
-                            .toolbar(.hidden, for: .tabBar)
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink("Preferences") {
-                        PreferencesView()
-                            .toolbar(.hidden, for: .tabBar)
-                    }
-                }
+            .toolbar(.hidden, for: .navigationBar)
+            .fullScreenCover(isPresented: $editing) {
+                if let profile = session.me { ProfileEditor(profile: profile) }
+            }
+            .fullScreenCover(isPresented: $preferences) {
+                PreferencesView()
             }
         }
     }
 }
 
-struct EditProfileView: View {
-    @EnvironmentObject private var session: SessionStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var displayName = ""
-    @State private var bio = ""
-    @State private var job = ""
-    @State private var city = ""
-    @State private var promptQuestion = promptCatalog[0]
-    @State private var promptAnswer = ""
-    @State private var appearanceSelf = "average"
-    @State private var selectedInterests: Set<String> = []
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var errorMessage: String?
+struct ProfileHeader: View {
+    var title: LocalizedStringKey
+    var completed: Int? = nil
+    var onboarding = false
+    var close: () -> Void
 
     var body: some View {
-        Form {
-            Section("Photos") {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("Add a photo", systemImage: "photo")
+        VStack(spacing: 5) {
+            ZStack {
+                SlapPeachWordmark(badge: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.70)
+                    .padding(.horizontal, 51)
+                HStack {
+                    Button(action: close) {
+                        Image(systemName: onboarding ? "rectangle.portrait.and.arrow.right" : "xmark")
+                            .font(.headline.bold())
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .jellyPill()
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(GelPressStyle())
+                    .accessibilityLabel(onboarding ? "Sign out" : "Close")
+                    Spacer()
+                    if let completed {
+                        Text("\(completed) / 4")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .jellyPill()
+                            .accessibilityLabel("\(completed) of 4 profile sections complete")
+                    }
                 }
             }
-            Section("Basics") {
-                TextField("Name", text: $displayName)
-                TextField("Job", text: $job)
-                TextField("City", text: $city)
-                TextField("Bio", text: $bio, axis: .vertical)
-                Picker("How you describe your appearance", selection: $appearanceSelf) {
-                    ForEach(appearanceCatalog, id: \.self) { Text($0.capitalized).tag($0) }
+            if let completed {
+                GeometryReader { frame in
+                    Capsule().fill(.white.opacity(0.22))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.36), lineWidth: 1) }
+                    if completed > 0 {
+                        JellyGel(shape: Capsule(), rim: 1)
+                            .frame(width: frame.size.width * CGFloat(completed) / 4)
+                    }
                 }
+                .frame(height: 7)
+                .accessibilityHidden(true)
             }
-            Section("Interests you list") {
-                ForEach(interestCatalog, id: \.self) { interest in
-                    Toggle(interest.capitalized, isOn: Binding(
-                        get: { selectedInterests.contains(interest) },
-                        set: { on in
-                            if on { selectedInterests.insert(interest) }
-                            else { selectedInterests.remove(interest) }
-                        }
-                    ))
-                }
+            HStack(spacing: 7) {
+                Text(title)
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                PeachMark(size: 22)
             }
-            Section("Prompt") {
-                Picker("Prompt", selection: $promptQuestion) {
-                    ForEach(promptCatalog, id: \.self) { Text($0) }
-                }
-                TextField("Answer", text: $promptAnswer, axis: .vertical)
-            }
-            if let errorMessage {
-                Text(errorMessage).foregroundStyle(.red)
+            .shadow(color: Theme.tealDeep.opacity(0.30), radius: 2, y: 1)
+            if completed != nil {
+                Text("Add a few fun details so people can get to know the real you.")
+                    .font(.footnote.weight(.medium))
+                    .multilineTextAlignment(.center)
             }
         }
-        .navigationTitle("Edit profile")
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { Task { await save() } }
-            }
-        }
-        .onAppear {
-            displayName = session.me?.displayName ?? ""
-            bio = session.me?.bio ?? ""
-            job = session.me?.job ?? ""
-            city = session.me?.city ?? ""
-            appearanceSelf = session.me?.appearanceSelf?.isEmpty == false ? session.me!.appearanceSelf! : "average"
-            selectedInterests = Set(session.me?.interests ?? [])
-            if let first = session.me?.prompts.first {
-                promptQuestion = first.question
-                promptAnswer = first.answer
-            }
-        }
-        .onChange(of: pickerItem) { _, item in
-            Task { await upload(item) }
-        }
+        .foregroundStyle(.white)
+    }
+}
+
+struct EditorHeading: View {
+    let title: LocalizedStringKey
+    let icon: String
+
+    init(_ title: LocalizedStringKey, icon: String) {
+        self.title = title
+        self.icon = icon
     }
 
-    private func upload(_ item: PhotosPickerItem?) async {
-        guard let item else { return }
-        do {
-            guard let data = try await item.loadTransferable(type: Data.self) else { return }
-            try await APIClient.shared.uploadPhoto(data: data, mime: "image/jpeg")
-            await session.refreshMe()
-        } catch {
-            errorMessage = error.localizedDescription
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 35, height: 21)
+                .jellyGel(in: Capsule(), rim: 1.8)
+            Text(title)
+                .font(.headline.bold())
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+extension View {
+    func editorCard() -> some View {
+        foregroundStyle(Theme.ink)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .jellyGlass(cornerRadius: 25, rim: 4.5)
+    }
+
+    func editorTag() -> some View {
+        font(.caption2.bold())
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(Theme.glass.opacity(0.76), in: Capsule())
+            .overlay { Capsule().strokeBorder(.white.opacity(0.72), lineWidth: 1) }
+    }
+}
+
+struct SelectionPill: View {
+    let title: LocalizedStringKey
+    let value: String
+    @Binding var selection: Set<String>
+
+    var body: some View {
+        let selected = selection.contains(value)
+        Button {
+            if selected {
+                selection.remove(value)
+            } else {
+                selection.insert(value)
+            }
+        } label: {
+            HStack(spacing: 3) {
+                if selected { Image(systemName: "checkmark").font(.caption2.bold()) }
+                Text(title).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .font(.footnote.bold())
+            .foregroundStyle(selected ? .white : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background {
+                if selected {
+                    JellyGel(shape: Capsule(), rim: 2.4)
+                } else {
+                    Capsule().fill(.white.opacity(0.54))
+                    GlassRim(shape: Capsule(), width: 2)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(GelPressStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct PreferencesView: View {
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var minAge = 21.0
+    @State private var maxAge = 40.0
+    @State private var distance = 25.0
+    @State private var interestedIn: Set<String> = []
+    @State private var errorMessage: String?
+    @State private var saving = false
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 16) {
+                ProfileHeader(title: "Preferences") { dismiss() }
+                VStack(spacing: 8) {
+                    HStack {
+                        EditorHeading("Age range", icon: "birthday.cake.fill")
+                        Spacer()
+                        Text("\(Int(minAge)) – \(Int(maxAge))").editorTag()
+                    }
+                    PreferenceTrack(bounds: 18...70, lower: $minAge, upper: $maxAge)
+                }
+                .editorCard()
+                VStack(spacing: 8) {
+                    HStack {
+                        EditorHeading("Distance", icon: "location.fill")
+                        Spacer()
+                        Text("\(Int(distance)) miles").editorTag()
+                    }
+                    PreferenceTrack(bounds: 1...100, upper: $distance)
+                }
+                .editorCard()
+                VStack(alignment: .leading, spacing: 13) {
+                    EditorHeading("Show me", icon: "heart.fill")
+                    HStack(spacing: 7) {
+                        ForEach(GenderOption.allCases) { option in
+                            SelectionPill(title: LocalizedStringKey(option.label), value: option.rawValue, selection: $interestedIn)
+                        }
+                    }
+                }
+                .editorCard()
+                if let errorMessage {
+                    Text(errorMessage).font(.footnote.bold()).editorCard()
+                }
+                Button {
+                    Task { await save() }
+                } label: {
+                    Text(saving ? "Saving…" : "Save preferences")
+                        .frame(minWidth: 164)
+                }
+                .buttonStyle(.jellyPrimary)
+            }
+            .disabled(saving)
+            .padding(.horizontal, 17)
+            .padding(.vertical, 10)
+        }
+        .fontDesign(.rounded)
+        .background(ScreenBackground(editor: true))
+        .environment(\.colorScheme, .light)
+        .onAppear {
+            if let prefs = session.me?.preferences {
+                minAge = Double(min(prefs.minAge, prefs.maxAge))
+                maxAge = Double(max(prefs.minAge, prefs.maxAge))
+                distance = Double(prefs.maxDistanceMiles)
+                interestedIn = Set(prefs.interestedIn)
+            } else {
+                interestedIn = Set(session.me?.interestedIn ?? [])
+            }
         }
     }
 
     private func save() async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        let preferences = Preferences(
+            minAge: Int(minAge),
+            maxAge: Int(maxAge),
+            maxDistanceMiles: Int(distance),
+            interestedIn: interestedIn.sorted()
+        )
         do {
-            var prompts = session.me?.prompts.map { ["question": $0.question, "answer": $0.answer] } ?? []
-            if !promptAnswer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                if prompts.isEmpty {
-                    prompts = [["question": promptQuestion, "answer": promptAnswer]]
-                } else {
-                    prompts[0] = ["question": promptQuestion, "answer": promptAnswer]
-                }
-            }
-            let updated = try await APIClient.shared.updateProfile([
-                "displayName": displayName,
-                "bio": bio,
-                "job": job,
-                "city": city,
-                "prompts": prompts,
-                "appearanceSelf": appearanceSelf,
-                "interests": Array(selectedInterests),
-            ])
-            session.me = updated
+            session.me = try await APIClient.shared.updatePreferences(preferences)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
@@ -209,63 +336,89 @@ struct EditProfileView: View {
     }
 }
 
-struct PreferencesView: View {
-    @EnvironmentObject private var session: SessionStore
-    @State private var minAge = 21.0
-    @State private var maxAge = 40.0
-    @State private var distance = 25.0
-    @State private var interestedIn: Set<String> = []
-    @State private var errorMessage: String?
+private struct PreferenceTrack: View {
+    let bounds: ClosedRange<Double>
+    var lower: Binding<Double>? = nil
+    @Binding var upper: Double
+    @GestureState private var movingLower: Bool? = nil
+
+    private func fraction(_ value: Double) -> CGFloat {
+        CGFloat(max(0, min(1, (value - bounds.lowerBound) / (bounds.upperBound - bounds.lowerBound))))
+    }
 
     var body: some View {
-        Form {
-            Section("Age range") {
-                Text("\(Int(minAge)) – \(Int(maxAge))")
-                Slider(value: $minAge, in: 18...70, step: 1)
-                Slider(value: $maxAge, in: 18...70, step: 1)
-            }
-            Section("Distance") {
-                Text("\(Int(distance)) miles")
-                Slider(value: $distance, in: 1...100, step: 1)
-            }
-            Section("Show me") {
-                ForEach(GenderOption.allCases) { option in
-                    Toggle(option.label, isOn: Binding(
-                        get: { interestedIn.contains(option.rawValue) },
-                        set: { on in
-                            if on { interestedIn.insert(option.rawValue) }
-                            else { interestedIn.remove(option.rawValue) }
-                        }
-                    ))
+        VStack(spacing: 0) {
+            GeometryReader { frame in
+                let length = max(1, frame.size.width - 30)
+                let start = length * fraction(lower?.wrappedValue ?? bounds.lowerBound)
+                let end = length * fraction(upper)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.teal.opacity(0.14))
+                        .frame(width: length, height: 9)
+                        .offset(x: 15)
+                    JellyGel(shape: Capsule(), rim: 1.4)
+                        .frame(width: max(1, end - start), height: 9)
+                        .offset(x: 15 + start)
+                    if let lower {
+                        thumb("Minimum age", value: lower, isLower: true)
+                            .offset(x: start)
+                    }
+                    thumb(lower == nil ? "Distance" : "Maximum age", value: $upper, isLower: false)
+                        .offset(x: end)
                 }
+                .frame(width: frame.size.width, height: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($movingLower) { drag, active, _ in
+                            if active == nil, start != end || drag.translation.width != 0 {
+                                active = lower != nil && (start == end
+                                    ? drag.translation.width < 0
+                                    : drag.startLocation.x < 15 + (start + end) / 2)
+                            }
+                        }
+                        .onChanged { drag in
+                            let x = (drag.location.x - 15) / length
+                            let value = bounds.lowerBound + Double(x) * (bounds.upperBound - bounds.lowerBound)
+                            if let movingLower {
+                                update(value.rounded(), isLower: movingLower)
+                            } else if lower == nil {
+                                update(value.rounded(), isLower: false)
+                            }
+                        }
+                )
             }
-            if let errorMessage {
-                Text(errorMessage).foregroundStyle(.red)
+            .frame(height: 44)
+            HStack {
+                Text(verbatim: String(Int(bounds.lowerBound)))
+                Spacer()
+                Text(verbatim: String(Int(bounds.upperBound)))
             }
-            Button("Save preferences") { Task { await save() } }
-        }
-        .navigationTitle("Preferences")
-        .onAppear {
-            if let prefs = session.me?.preferences {
-                minAge = Double(prefs.minAge)
-                maxAge = Double(prefs.maxAge)
-                distance = Double(prefs.maxDistanceMiles)
-                interestedIn = Set(prefs.interestedIn)
-            }
+            .font(.caption.weight(.medium))
         }
     }
 
-    private func save() async {
-        let prefs = Preferences(
-            minAge: Int(min(minAge, maxAge)),
-            maxAge: Int(max(minAge, maxAge)),
-            maxDistanceMiles: Int(distance),
-            interestedIn: Array(interestedIn)
-        )
-        do {
-            session.me = try await APIClient.shared.updatePreferences(prefs)
-        } catch {
-            errorMessage = error.localizedDescription
+    private func thumb(_ title: LocalizedStringKey, value: Binding<Double>, isLower: Bool) -> some View {
+        Circle()
+            .fill(Theme.glassBright)
+            .overlay { Circle().strokeBorder(Theme.peachGradient, lineWidth: 3) }
+            .overlay { GlassRim(shape: Circle(), width: 2) }
+            .frame(width: 30, height: 30)
+            .shadow(color: Theme.tealDeep.opacity(0.24), radius: 3, y: 2)
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityValue(Text(verbatim: String(Int(value.wrappedValue))))
+            .accessibilityAdjustableAction { direction in
+                update(value.wrappedValue + (direction == .increment ? 1 : -1), isLower: isLower)
+            }
+    }
+
+    private func update(_ value: Double, isLower: Bool) {
+        let clamped = min(bounds.upperBound, max(bounds.lowerBound, value))
+        if isLower, let lower {
+            lower.wrappedValue = min(clamped, upper)
+        } else {
+            upper = max(clamped, lower?.wrappedValue ?? bounds.lowerBound)
         }
     }
 }

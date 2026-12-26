@@ -11,29 +11,37 @@ struct MainTabView: View {
     @State private var selection: MainTab = .tonight
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch selection {
-                case .tonight: TonightView()
-                case .discover: DiscoverHubView()
-                case .matches: MatchesListView()
-                case .profile: ProfileHomeView()
-                }
+        Group {
+            switch selection {
+            case .tonight: TonightView()
+            case .discover: DiscoverHubView()
+            case .matches: MatchesListView()
+            case .profile: ProfileHomeView()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: 80)
-            }
-
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             PeachDock(selection: $selection)
                 .padding(.horizontal, 14)
+                .padding(.top, 10)
                 .padding(.bottom, 3)
+                .background {
+                    // Blur scrolling text before it reaches the transparent dock.
+                    Rectangle().fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .light)
+                        .overlay(Theme.teal.opacity(0.55))
+                        .ignoresSafeArea(edges: .bottom)
+                        .mask(LinearGradient(colors: [.clear, .white], startPoint: .top,
+                                             endPoint: UnitPoint(x: 0.5, y: 0.28))
+                            .ignoresSafeArea(edges: .bottom))
+                }
         }
     }
 }
 
 private struct PeachDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Binding var selection: MainTab
 
     var body: some View {
@@ -47,11 +55,23 @@ private struct PeachDock: View {
                 tabButton(.profile, title: "Profile", icon: "person")
             }
             .padding(.horizontal, 6)
-            .frame(height: 69)
-            .background { DockGlass(shape: RoundedRectangle(cornerRadius: 27)) }
+            .frame(height: 62)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 22)
+                if reduceTransparency {
+                    shape.fill(Theme.tealDeep)
+                } else {
+                    shape.fill(LinearGradient(
+                        colors: [Theme.peachSoft.opacity(0.44), Theme.glass.opacity(0.23), Theme.teal.opacity(0.32)],
+                        startPoint: .leading, endPoint: .trailing
+                    ))
+                    .glassEffect(.clear, in: shape)
+                }
+                GlassRim(shape: shape, width: 3.2)
+            }
 
             peachButton
-                .offset(y: -8)
+                .offset(y: -3)
         }
     }
 
@@ -70,11 +90,22 @@ private struct PeachDock: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
-                Circle()
-                    .fill(isSelected ? Theme.peachSoft : .clear)
-                    .frame(width: 4, height: 4)
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Circle().fill(index == 1 ? Theme.peach : Theme.glassMilk)
+                            .frame(width: index == 1 ? 5 : 3, height: index == 1 ? 5 : 3)
+                    }
+                }
+                .opacity(isSelected ? 1 : 0)
             }
-            .shadow(color: Theme.lagoon.opacity(0.6), radius: 1, y: 1)
+            .background {
+                if isSelected {
+                    RadialGradient(colors: [Theme.peach.opacity(0.94), Theme.apricot.opacity(0.4), .clear],
+                                   center: .center, startRadius: 1, endRadius: 34)
+                        .frame(width: 68, height: 58)
+                }
+            }
+            .shadow(color: Theme.lagoon.opacity(0.42), radius: 1, y: 1)
             .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(Rectangle())
         }
@@ -86,16 +117,12 @@ private struct PeachDock: View {
         Button {
             select(.discover)
         } label: {
-            ZStack {
-                DockGlass(shape: Circle())
-                    .frame(width: 68, height: 68)
-                JellyGel(shape: Circle(), rim: 2.5)
-                    .frame(width: 56, height: 56)
-                PeachMark(size: 33)
+            GelMedallion(diameter: 68) {
+                PeachMark(size: 34, dock: true)
             }
             .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GelPressStyle())
         .accessibilityLabel("Slap")
         .accessibilityHint("Opens Discover")
     }
@@ -104,29 +131,5 @@ private struct PeachDock: View {
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.67)) {
             selection = tab
         }
-    }
-}
-
-private struct DockGlass<Surface: InsettableShape>: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    let shape: Surface
-
-    var body: some View {
-        ZStack {
-            shape.fill(Theme.lagoon.opacity(0.34))
-                .offset(y: 3)
-                .shadow(color: Theme.lagoon.opacity(0.46), radius: 10, y: 5)
-
-            if reduceTransparency {
-                shape.fill(Theme.tealDeep)
-            } else {
-                shape.fill(Theme.tealDeep.opacity(0.28))
-                    .glassEffect(.clear, in: shape)
-            }
-
-            GlassRim(shape: shape, width: 3.5)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }

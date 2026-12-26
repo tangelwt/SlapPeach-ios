@@ -97,7 +97,7 @@ struct PromptCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(prompt.question.uppercased())
+            Text(LocalizedStringKey(prompt.question))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.ink.opacity(0.7))
             Text(prompt.answer)
@@ -154,7 +154,7 @@ struct SafetyMenu: View {
                 .font(.headline)
                 .foregroundStyle(Theme.ink)
                 .padding(10)
-                .jellyPill()
+                .jellyPill(tone: .frosted)
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -224,22 +224,27 @@ struct NearbyAvatarBubble: View {
     var body: some View {
         VStack(spacing: 6) {
             ZStack(alignment: .bottomTrailing) {
-                JellyGel(shape: Circle(), rim: 2)
-                    .frame(width: 54, height: 54)
-                    .overlay { GlassRim(shape: Circle(), width: 1.6) }
+                Circle()
+                    .fill(AngularGradient(
+                        colors: [Theme.glassBright, Theme.tealLight, Theme.apricot, Theme.cherry, Theme.glassBright],
+                        center: .center
+                    ))
+                    .frame(width: 60, height: 60)
+                    .overlay { GlassRim(shape: Circle(), width: 2.5) }
+                    .shadow(color: Theme.tealDeep.opacity(0.25), radius: 4, y: 3)
                 if let photo = profile.photos.first {
                     RemotePhoto(url: photo.url)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 53, height: 53)
                         .clipShape(Circle())
+                        .overlay { Circle().strokeBorder(.white.opacity(0.88), lineWidth: 1) }
+                        .padding(3.5)
                 } else {
-                    Circle()
-                        .fill(Theme.peachGradient)
-                        .frame(width: 46, height: 46)
-                        .overlay {
-                            Text(String(profile.displayName.prefix(1)))
-                                .font(.title2.weight(.heavy))
-                                .foregroundStyle(.white)
-                        }
+                    Text(String(profile.displayName.prefix(1)))
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 53, height: 53)
+                        .jellyGel(in: Circle(), rim: 2.5)
+                        .padding(3.5)
                 }
                 Circle()
                     .fill(Theme.tealLight)
@@ -251,7 +256,13 @@ struct NearbyAvatarBubble: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
-            Text(profile.distanceMiles.map { "\($0) mi" } ?? (profile.city.split(separator: ",").first.map(String.init) ?? profile.city))
+            Group {
+                if let miles = profile.distanceMiles {
+                    Text("\(miles) mi")
+                } else {
+                    Text(profile.city.split(separator: ",").first.map(String.init) ?? profile.city)
+                }
+            }
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.78))
                 .lineLimit(1)

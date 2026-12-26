@@ -55,7 +55,7 @@ final class VoicePlayer: ObservableObject {
 }
 
 @MainActor
-final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
+final class VoiceRecorder: ObservableObject {
     @Published var isRecording = false
     @Published var seconds: Double = 0
     @Published var fileURL: URL?
@@ -73,17 +73,22 @@ final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
             AVNumberOfChannelsKey: 1,
             AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
         ]
-        recorder = try AVAudioRecorder(url: url, settings: settings)
-        recorder?.delegate = self
-        recorder?.record(forDuration: 15)
+        let next = try AVAudioRecorder(url: url, settings: settings)
+        guard next.record(forDuration: 15) else {
+            throw APIClientError.message(String(localized: "Recording could not start. Please try again."))
+        }
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+        recorder = next
         fileURL = url
         isRecording = true
         seconds = 0
         timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
-                self.seconds = self.recorder?.currentTime ?? self.seconds
-                if self.recorder?.isRecording != true {
+                guard let self, let current = self.recorder, self.isRecording else { return }
+                if current.isRecording {
+                    self.seconds = current.currentTime
+                } else {
+                    if self.seconds >= 14.7 { self.seconds = 15 }
                     self.finish()
                 }
             }
@@ -91,15 +96,23 @@ final class VoiceRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
     }
 
     func stop() {
+        seconds = max(seconds, recorder?.currentTime ?? 0)
         recorder?.stop()
         finish()
+    }
+
+    func discard() {
+        if isRecording { stop() }
+        if let fileURL { try? FileManager.default.removeItem(at: fileURL) }
+        fileURL = nil
+        seconds = 0
     }
 
     private func finish() {
         timer?.invalidate()
         timer = nil
         isRecording = false
-        seconds = recorder?.currentTime ?? seconds
+        recorder = nil
     }
 }
 

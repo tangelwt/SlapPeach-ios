@@ -60,14 +60,14 @@ struct MatchesListView: View {
                                     Button { showLikes = true } label: {
                                         VStack(spacing: 6) {
                                             ZStack {
-                                                Circle()
-                                                    .fill(Theme.jellyGlassFill)
-                                                    .frame(width: 68, height: 68)
+                                                JellyGel(shape: Circle(), rim: 2.5)
+                                                    .frame(width: 57, height: 57)
                                                 Image(systemName: "plus")
                                                     .font(.title2.weight(.bold))
                                                     .foregroundStyle(.white)
                                             }
-                                            .overlay { Circle().stroke(Color.white.opacity(0.7), style: StrokeStyle(lineWidth: 2, dash: [5])) }
+                                            .frame(width: 64, height: 64)
+                                            .overlay { Circle().stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, dash: [5])) }
                                             Text("You")
                                                 .font(.caption.weight(.bold))
                                                 .foregroundStyle(.white)
@@ -78,15 +78,15 @@ struct MatchesListView: View {
                                         NavigationLink(value: match) {
                                             VStack(spacing: 6) {
                                                 ZStack(alignment: .bottomTrailing) {
-                                                    Circle()
-                                                        .stroke(Theme.peachGradient, lineWidth: 3)
-                                                        .frame(width: 70, height: 70)
+                                                    JellyGel(shape: Circle(), rim: 2.4)
+                                                        .frame(width: 64, height: 64)
                                                     if let photo = match.profile.photos.first {
                                                         RemotePhoto(url: photo.url)
-                                                            .frame(width: 60, height: 60)
+                                                            .frame(width: 57, height: 57)
                                                             .clipShape(Circle())
+                                                            .padding(3.5)
                                                     } else {
-                                                        Circle().fill(Theme.peachGradient).frame(width: 60, height: 60)
+                                                        Text(String(match.profile.displayName.prefix(1))).font(.title.bold()).foregroundStyle(.white).frame(width: 64, height: 64)
                                                     }
                                                     Circle()
                                                         .fill(Theme.tealLight)
@@ -141,7 +141,7 @@ struct MatchesListView: View {
                                             ZStack(alignment: .bottomTrailing) {
                                                 if let photo = match.profile.photos.first {
                                                     RemotePhoto(url: photo.url)
-                                                        .frame(width: 54, height: 54)
+                                                        .frame(width: 46, height: 46)
                                                         .clipShape(Circle())
                                                 }
                                                 Circle()
@@ -153,7 +153,7 @@ struct MatchesListView: View {
                                                 Text("\(match.profile.displayName), \(match.profile.age)")
                                                     .font(.headline.weight(.bold))
                                                     .foregroundStyle(.white)
-                                                Text(match.lastMessage?.body ?? "Say hello")
+                                                Text(match.lastMessage?.body ?? String(localized: "Say hello"))
                                                     .font(.subheadline)
                                                     .foregroundStyle(.white.opacity(0.82))
                                                     .lineLimit(1)
@@ -162,8 +162,9 @@ struct MatchesListView: View {
                                             Image(systemName: "heart.fill")
                                                 .foregroundStyle(Theme.peachSoft)
                                         }
-                                        .padding(12)
-                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2.4)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -201,7 +202,7 @@ struct MatchesListView: View {
         Button {
             filter = title
         } label: {
-            Text(title)
+            Text(LocalizedStringKey(title))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)

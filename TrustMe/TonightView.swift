@@ -8,6 +8,8 @@ struct TonightView: View {
     @State private var matched: Profile?
     @State private var loading = true
     @State private var joined = false
+    @State private var showAll = false
+    @State private var showPreferences = false
     @State private var loadedAt = Date()
     @AppStorage("tonightReminder") private var reminderOn = false
 
@@ -25,7 +27,7 @@ struct TonightView: View {
             ZStack {
                 ScreenBackground()
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         header
                         titleBlock
                         windowCard
@@ -66,6 +68,11 @@ struct TonightView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
+            .fullScreenCover(isPresented: $showPreferences, onDismiss: {
+                Task { await load() }
+            }) {
+                PreferencesView()
+            }
             .onChange(of: reminderOn) { _, on in
                 Task { await updateReminder(enabled: on) }
             }
@@ -74,109 +81,149 @@ struct TonightView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center) {
+        HStack(spacing: 9) {
             SlapPeachWordmark(tagline: "tonight • nearby • real")
-            Spacer()
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            Spacer(minLength: 0)
+            Button { showPreferences = true } label: {
+                JellyOrb(icon: "location.fill", fill: false, size: 40)
+            }
+            .accessibilityLabel("Preferences")
+            Button { reminderOn.toggle() } label: {
+                JellyOrb(icon: reminderOn ? "bell.fill" : "bell", fill: reminderOn, size: 40)
+            }
+            .accessibilityLabel(reminderOn ? "Turn off reminder" : "Remind me")
         }
+        .buttonStyle(GelPressStyle())
     }
 
     private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
                 Text("Tonight")
-                    .font(.system(size: 32, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 37, weight: .heavy, design: .rounded))
                 if session?.open == true {
-                    HStack(spacing: 5) {
-                        Image(systemName: "bolt.fill")
-                        Text("LIVE")
-                    }
-                    .font(.caption.weight(.heavy))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .jellyGel(in: Capsule(), rim: 1.5)
+                    Label("LIVE", systemImage: "bolt.fill")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .jellyGel(in: Capsule(), rim: 1.8)
                 }
             }
-            Text(session?.open == true ? "Your 1-hour nearby window is open." : (session?.closedMessage ?? "Come back when the next window opens."))
+            Text(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night.")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.white.opacity(0.9))
         }
+        .foregroundStyle(.white)
+        .shadow(color: Theme.tealDeep.opacity(0.35), radius: 1, y: 1)
     }
 
     private var windowCard: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Label("TONIGHT'S WINDOW ENDS IN", systemImage: "clock.fill")
-                    .font(.caption2.weight(.heavy))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+        VStack(spacing: 7) {
+            HStack(spacing: 4) {
+                Label(session?.open == true ? "Ends in" : "Starts in", systemImage: "clock.fill")
+                    .textCase(.uppercase)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
                     .jellyPill()
+                Spacer(minLength: 0)
+                if let label = session?.label {
+                    Text(label)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .jellyPill()
+                }
+            }
+            .font(.caption.bold())
+            .minimumScaleFactor(0.75)
+            .lineLimit(1)
+
+            if let session {
+                let deadline = session.open
+                    ? loadedAt.addingTimeInterval(Double(session.remainingSeconds))
+                    : nextWindowStart()
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let remaining = max(0, Int(ceil(deadline?.timeIntervalSince(context.date) ?? 0)))
+                    countdown(remaining, open: session.open)
+                        .onChange(of: remaining == 0) { _, expired in
+                            if expired && !loading { Task { await load() } }
+                        }
+                }
+                Text(session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts.")
+                    .font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                Button {
+                    if session.open {
+                        joined = true
+                    } else {
+                        reminderOn.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if session.open {
+                            Label("I'm In — Show Me Tonight", systemImage: "hand.raised.fill")
+                        } else {
+                            Label(reminderOn ? "Reminder on" : "Remind me", systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: reminderOn && !session.open ? "checkmark" : "chevron.right")
+                    }
                     .lineLimit(1)
-                Spacer()
-                Text(session?.label ?? "8:00 – 9:00 PM")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .jellyPill()
-            }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let parts = countdownParts(now: context.date)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    countdownUnit(parts.0, label: "HRS")
-                    Text(":")
-                        .font(.system(size: 36, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Theme.peachSoft)
-                    countdownUnit(parts.1, label: "MIN")
-                    Text(":")
-                        .font(.system(size: 36, weight: .heavy, design: .rounded))
-                        .foregroundStyle(Theme.peachSoft)
-                    countdownUnit(parts.2, label: "SEC")
+                    .minimumScaleFactor(0.72)
                 }
-                .frame(maxWidth: .infinity)
+                .buttonStyle(.jellyPrimary)
+                .padding(.horizontal, 9)
+            } else if loading {
+                ProgressView("Loading tonight's hour")
+                    .tint(.white)
+                    .frame(height: 100)
             }
-            GeometryReader { geo in
-                let progress = countdownProgress
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.lagoon.opacity(0.35))
-                        .overlay { Capsule().strokeBorder(.white.opacity(0.30), lineWidth: 1) }
-                    Capsule()
-                        .fill(Theme.peachGradient)
-                        .frame(width: max(18, geo.size.width * progress))
-                    Circle()
-                        .fill(Theme.peachHighlight)
-                        .frame(width: 16, height: 16)
-                        .offset(x: max(0, geo.size.width * progress - 16))
-                        .shadow(color: Theme.peachDeep.opacity(0.35), radius: 4, y: 2)
-                }
-            }
-            .frame(height: 12)
-            Text("Peaches nearby unlock at 8 PM sharp")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.white.opacity(0.88))
-            Button {
-                joined = true
-            } label: {
-                HStack {
-                    Image(systemName: "hand.raised.fill")
-                    Text(session?.open == true ? "I'm In — Show Me Tonight" : "I'm In when it opens")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                }
-                .padding(.horizontal, 6)
-            }
-            .buttonStyle(.jellyPrimary)
-            .disabled(session?.open != true)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity)
+        .foregroundStyle(.white)
+        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
         .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 5)
+    }
+
+    private func countdown(_ remaining: Int, open: Bool) -> some View {
+        let fraction = min(1, CGFloat(remaining) / (open ? 3600 : 86400))
+        return VStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                countdownUnit(remaining / 3600, label: "HRS")
+                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                countdownUnit((remaining % 3600) / 60, label: "MIN")
+                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                countdownUnit(remaining % 60, label: "SEC")
+            }
+            .font(.system(size: 56, weight: .heavy, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.60)
+            .monospacedDigit()
+            .shadow(color: Theme.tealDeep.opacity(0.24), radius: 2, y: 2)
+            GeometryReader { geo in
+                let filled = max(0, geo.size.width - 12) * fraction
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.17))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.52)) }
+                    JellyGel(shape: Capsule(), rim: 1.1)
+                        .frame(width: filled + 6)
+                    Circle().fill(.white)
+                        .frame(width: 12, height: 12)
+                        .offset(x: filled)
+                        .shadow(color: Theme.peachDeep.opacity(0.34), radius: 3, y: 1)
+                }
+                .frame(height: 9)
+            }
+            .frame(height: 10)
+            .padding(.horizontal, 13)
+        }
+    }
+
+    private func countdownUnit(_ value: Int, label: LocalizedStringKey) -> some View {
+        VStack(spacing: -2) {
+            Text(verbatim: String(format: "%02d", value))
+            Text(label).font(.caption2.bold())
+        }
     }
 
     private var nearbyGrid: some View {
@@ -191,14 +238,16 @@ struct TonightView: View {
                         .foregroundStyle(.white.opacity(0.82))
                 }
                 Spacer()
-                Text("See all")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .jellyPill()
+                if nearbyPeople.count > 8 {
+                    Button(showAll ? "Show less" : "See all") { showAll.toggle() }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .jellyPill()
+                }
             }
-            if nearbyPeople.isEmpty {
+            if nearbyPeople.isEmpty && !loading {
                 Text("No nearby people are lined up for the next hour.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.9))
@@ -207,7 +256,7 @@ struct TonightView: View {
                     .jellyGlass(cornerRadius: 22, tone: .clear)
             } else {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(nearbyPeople.prefix(8)) { person in
+                    ForEach(nearbyPeople.prefix(showAll ? nearbyPeople.count : 8)) { person in
                         NearbyAvatarBubble(profile: person)
                     }
                 }
@@ -252,46 +301,6 @@ struct TonightView: View {
         .jellyGlass(cornerRadius: 24, tone: .clear)
     }
 
-    private func countdownParts(now: Date) -> (String, String, String) {
-        if session?.open != true {
-            // Preview countdown to the next window.
-            let target = parseDate(session?.nextStartsAt) ?? parseDate(session?.startsAt)
-            let seconds = max(0, Int((target ?? now).timeIntervalSince(now)))
-            return (
-                String(format: "%02d", seconds / 3600),
-                String(format: "%02d", (seconds % 3600) / 60),
-                String(format: "%02d", seconds % 60)
-            )
-        }
-        let elapsed = Int(now.timeIntervalSince(loadedAt))
-        let seconds = max(0, (session?.remainingSeconds ?? 0) - elapsed)
-        let value = seconds == 0 ? 3600 : seconds
-        return (
-            String(format: "%02d", value / 3600),
-            String(format: "%02d", (value % 3600) / 60),
-            String(format: "%02d", value % 60)
-        )
-    }
-
-    private var countdownProgress: CGFloat {
-        let elapsed = Int(Date().timeIntervalSince(loadedAt))
-        let seconds = max(0, (session?.remainingSeconds ?? 0) - elapsed)
-        return CGFloat(min(1, max(0, Double(seconds) / 3600)))
-    }
-
-    private func countdownUnit(_ value: String, label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(.system(size: 36, weight: .heavy, design: .rounded))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-                .shadow(color: Theme.glassShade.opacity(0.35), radius: 2, y: 1)
-            Text(label)
-                .font(.caption2.weight(.heavy))
-                .foregroundStyle(.white.opacity(0.8))
-        }
-    }
-
     private func parseDate(_ value: String?) -> Date? {
         guard let value else { return nil }
         let formatter = ISO8601DateFormatter()
@@ -302,17 +311,10 @@ struct TonightView: View {
     }
 
     private var closedPeople: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        LazyVStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round")
                     .font(.headline)
-                    .foregroundStyle(.white)
-                Spacer()
-                Toggle("Remind me", isOn: $reminderOn)
-                    .labelsHidden()
-                    .tint(Theme.accent)
-                Text("Remind me")
-                    .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
             }
             Text(session?.phase == "before"
@@ -370,7 +372,7 @@ struct TonightView: View {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
             } else {
                 reminderOn = false
-                errorMessage = "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder."
+                errorMessage = String(localized: "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder.")
             }
         } else {
             TonightReminder.cancel()
@@ -385,6 +387,7 @@ struct TonightView: View {
             loadedAt = Date()
             index = 0
             errorMessage = nil
+            if session?.open != true { joined = false }
             if reminderOn {
                 await TonightReminder.schedule(nextStart: nextWindowStart())
             }
@@ -473,8 +476,8 @@ enum TonightReminder {
             if fireDate <= Date() { return }
         }
         let content = UNMutableNotificationContent()
-        content.title = "Slap Peach — Tonight"
-        content.body = "Swipe less, slap more. Tonight, only one hour — your nearby window opens in 15 minutes."
+        content.title = String(localized: "Slap Peach — Tonight")
+        content.body = String(localized: "Tonight starts in 15 minutes.")
         content.sound = .default
         let components = Calendar.current.dateComponents(
             [.year, .month, .day, .hour, .minute], from: fireDate
