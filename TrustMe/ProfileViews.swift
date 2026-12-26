@@ -1,103 +1,21 @@
 import PhotosUI
 import SwiftUI
 
+/// Me tab: opens the edit-profile page directly, with paid matches,
+/// preferences, prompts and the safety center integrated into it instead
+/// of a separate Me page.
 struct ProfileHomeView: View {
-    @EnvironmentObject private var session: SessionStore
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var status: String?
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if let me = session.me {
-                        if let photo = me.photos.first {
-                            RemotePhoto(url: photo.url)
-                                .frame(height: 240)
-                                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                        }
-                        Text("\(me.displayName), \(me.age)")
-                            .font(.largeTitle.bold())
-                        Text([me.job, me.city].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .foregroundStyle(.secondary)
-                        NavigationLink {
-                            PaidMatchView()
-                                .toolbar(.hidden, for: .tabBar)
-                        } label: {
-                            HStack {
-                                Text("\(me.diamonds ?? 0) diamonds")
-                                    .font(.subheadline.weight(.semibold))
-                                Spacer()
-                                Text("Paid matches")
-                                    .foregroundStyle(Theme.accent)
-                            }
-                            .padding(16)
-                            .glassEffect(.regular, in: .rect(cornerRadius: 20))
-                        }
-                        .buttonStyle(.plain)
-                        if let appearance = me.appearanceSelf, !appearance.isEmpty {
-                            Text("You describe your appearance as \(appearance)")
-                                .foregroundStyle(.secondary)
-                        }
-                        if let interests = me.interests, !interests.isEmpty {
-                            Text(interests.joined(separator: " · "))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        if me.voiceUrl != nil {
-                            VoiceIntroCard(profile: me, showsContinue: false, compact: true)
-                        }
-                        Text(me.bio)
-                        ForEach(me.prompts) { prompt in
-                            PromptCard(prompt: prompt)
-                        }
-                    }
-                    if let status {
-                        Text(status).foregroundStyle(.secondary)
-                    }
-                    NavigationLink {
-                        SafetyView()
-                            .toolbar(.hidden, for: .tabBar)
-                    } label: {
-                        HStack {
-                            Image(systemName: "checkmark.shield.fill")
-                            Text("Safety center")
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(16)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-                    }
-                    .buttonStyle(.plain)
-                    Button("Sign out") { Task { await session.signOut() } }
-                        .buttonStyle(.glass)
-                        .padding(.top, 8)
-                }
-                .padding(18)
-                .padding(.bottom, 110)
-            }
-            .background(ScreenBackground())
-            .navigationTitle("Profile")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink("Edit") {
-                        EditProfileView()
-                            .toolbar(.hidden, for: .tabBar)
-                    }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink("Preferences") {
-                        PreferencesView()
-                            .toolbar(.hidden, for: .tabBar)
-                    }
-                }
-            }
+            EditProfileView(embedded: true)
         }
     }
 }
 
 struct EditProfileView: View {
+    /// True when this editor is the Me tab itself: paid matches /
+    /// preferences / safety / sign-out entries are integrated below.
+    var embedded = false
     @EnvironmentObject private var session: SessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var displayName = ""
@@ -124,12 +42,12 @@ struct EditProfileView: View {
                 TextField("City", text: $city)
                 TextField("Bio", text: $bio, axis: .vertical)
                 Picker("How you describe your appearance", selection: $appearanceSelf) {
-                    ForEach(appearanceCatalog, id: \.self) { Text($0.capitalized).tag($0) }
+                    ForEach(appearanceCatalog, id: \.self) { Text(LocalizedStringKey($0.capitalized)).tag($0) }
                 }
             }
             Section("Interests you list") {
                 ForEach(interestCatalog, id: \.self) { interest in
-                    Toggle(interest.capitalized, isOn: Binding(
+                    Toggle(LocalizedStringKey(interest.capitalized), isOn: Binding(
                         get: { selectedInterests.contains(interest) },
                         set: { on in
                             if on { selectedInterests.insert(interest) }
@@ -140,9 +58,49 @@ struct EditProfileView: View {
             }
             Section("Prompt") {
                 Picker("Prompt", selection: $promptQuestion) {
-                    ForEach(promptCatalog, id: \.self) { Text($0) }
+                    ForEach(promptCatalog, id: \.self) { Text(LocalizedStringKey($0)) }
                 }
                 TextField("Answer", text: $promptAnswer, axis: .vertical)
+                if embedded, let prompts = session.me?.prompts, prompts.count > 1 {
+                    ForEach(Array(prompts.dropFirst())) { prompt in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(LocalizedStringKey(prompt.question))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(prompt.answer)
+                        }
+                    }
+                }
+            }
+            if embedded {
+                Section {
+                    NavigationLink {
+                        PaidMatchView()
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        HStack {
+                            Label("Paid matches", systemImage: "diamond.fill")
+                            Spacer()
+                            Text("\(session.me?.diamonds ?? 0) diamonds")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    NavigationLink {
+                        PreferencesView()
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        Label("Preferences", systemImage: "slider.horizontal.3")
+                    }
+                    NavigationLink {
+                        SafetyView()
+                            .toolbar(.hidden, for: .tabBar)
+                    } label: {
+                        Label("Safety center", systemImage: "checkmark.shield.fill")
+                    }
+                }
+                Section {
+                    Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                }
             }
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(.red)
@@ -202,7 +160,11 @@ struct EditProfileView: View {
                 "interests": Array(selectedInterests),
             ])
             session.me = updated
-            dismiss()
+            if embedded {
+                errorMessage = String(localized: "Saved")
+            } else {
+                dismiss()
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
