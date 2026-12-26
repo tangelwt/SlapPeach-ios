@@ -22,6 +22,8 @@ struct ProfileHeroCard: View {
                 Group {
                     if profile.photos.indices.contains(photoIndex) {
                         RemotePhoto(url: profile.photos[photoIndex].url)
+                    } else if let avatar = profile.avatarUrl {
+                        RemotePhoto(url: avatar)
                     } else {
                         Theme.peachGradient
                     }
