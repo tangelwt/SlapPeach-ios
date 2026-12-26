@@ -326,6 +326,10 @@ struct DiscoverView: View {
         loading = true
         errorMessage = nil
         defer { loading = false }
+        // Report the coarse location first (once per session) so the
+        // distances below already reflect it; any failure silently
+        // keeps the backend fallback distance.
+        _ = await LocationManager.shared.reportLocationIfNeeded()
         do {
             profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }
             errorMessage = nil

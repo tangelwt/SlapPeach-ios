@@ -20,6 +20,10 @@ struct MainTabView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Signed-in entry point: report the coarse location once after
+        // login/onboarding. Discover loads await the same report, so
+        // distances refresh as soon as it succeeds.
+        .task { _ = await LocationManager.shared.reportLocationIfNeeded() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             PeachDock(selection: $selection)
                 .padding(.horizontal, 14)

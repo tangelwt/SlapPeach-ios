@@ -56,6 +56,16 @@ final class APIClient {
         ])
     }
 
+    /// Uploads a coarse location (rounded to ~100 m by the caller) so
+    /// the backend can compute real distances. The response body is
+    /// unused, so any 2xx body shape is accepted.
+    func updateLocation(latitude: Double, longitude: Double) async throws {
+        let _: EmptyResponse = try await post("/me/location", body: [
+            "latitude": latitude,
+            "longitude": longitude,
+        ])
+    }
+
     func uploadPhoto(data: Data, mime: String) async throws -> [Photo] {
         struct PhotoUploadResponse: Codable { let photos: [Photo] }
         let response: PhotoUploadResponse = try await post("/me/photos", body: [
