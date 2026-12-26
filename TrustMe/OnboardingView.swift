@@ -165,21 +165,8 @@ struct ProfileEditor: View {
         .onChange(of: pickerItem) { _, item in
             if let item { Task { await addPhoto(item) } }
         }
-        .sheet(item: $preview) { photo in
-            AsyncImage(url: URL(string: photo.url)) { image in
-                image.resizable().scaledToFit()
-            } placeholder: {
-                ProgressView()
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ScreenBackground(page: .editor))
-            .overlay(alignment: .topTrailing) {
-                Button { preview = nil } label: {
-                    JellyOrb(icon: "xmark", fill: false, size: 40)
-                }
-                .accessibilityLabel("Close")
-                .padding()
-            }
+        .fullScreenCover(item: $preview) { photo in
+            FullScreenPhotoViewer(photo: photo) { preview = nil }
         }
         .onDisappear {
             requestingMic = false
@@ -655,5 +642,113 @@ private struct ProfileFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration.padding(10)
             .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Apple Photos-style full-screen viewer: black background, image
+/// centered, pinch to zoom, double-tap to toggle zoom, swipe down
+/// (or the close button) to dismiss. Replaces the old partial sheet.
+struct FullScreenPhotoViewer: View {
+    let photo: Photo
+    let onClose: () -> Void
+
+    @State private var scale: CGFloat = 1
+    @State private var lastScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    @State private var dragDown: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            Color.black
+                .opacity(1 - min(dragDown / 500, 0.6))
+                .ignoresSafeArea()
+
+            AsyncImage(url: URL(string: photo.url)) { image in
+                image
+                    .resizable()
+                    .scaledToFit()
+            } placeholder: {
+                ProgressView()
+                    .tint(.white)
+            }
+            .scaleEffect(scale)
+            .offset(x: offset.width, y: offset.height + dragDown)
+            .gesture(magnify)
+            .simultaneousGesture(pan)
+            .onTapGesture(count: 2) { toggleZoom() }
+
+            VStack {
+                HStack {
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.headline.bold())
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(.white.opacity(0.18), in: Circle())
+                    }
+                    .accessibilityLabel("Close")
+                }
+                Spacer()
+            }
+            .padding()
+            .opacity(dragDown > 40 ? 0 : 1)
+        }
+        .statusBarHidden(true)
+    }
+
+    private var magnify: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                scale = min(max(lastScale * value.magnification, 1), 5)
+            }
+            .onEnded { _ in
+                lastScale = scale
+                if scale <= 1 { reset() }
+            }
+    }
+
+    private var pan: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if scale > 1 {
+                    offset = CGSize(
+                        width: lastOffset.width + value.translation.width,
+                        height: lastOffset.height + value.translation.height
+                    )
+                } else {
+                    // Swipe down to dismiss, like Apple Photos.
+                    dragDown = max(value.translation.height, 0)
+                }
+            }
+            .onEnded { value in
+                if scale > 1 {
+                    lastOffset = offset
+                } else if value.translation.height > 120 {
+                    onClose()
+                } else {
+                    withAnimation(.spring(duration: 0.3)) { dragDown = 0 }
+                }
+            }
+    }
+
+    private func toggleZoom() {
+        withAnimation(.spring(duration: 0.3)) {
+            if scale > 1 {
+                reset()
+            } else {
+                scale = 2.5
+                lastScale = 2.5
+            }
+        }
+    }
+
+    private func reset() {
+        scale = 1
+        lastScale = 1
+        offset = .zero
+        lastOffset = .zero
+        dragDown = 0
     }
 }
