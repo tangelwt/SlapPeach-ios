@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Trust Me</string>
+	<string>Slap Peach</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -39,11 +39,11 @@
 		<true/>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Trust Me uses your photos so you can add them to your dating profile.</string>
+	<string>Slap Peach uses your photos so you can add them to your dating profile.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Trust Me uses the camera so you can take a profile photo.</string>
+	<string>Slap Peach uses the camera so you can take a profile photo.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Trust Me uses the microphone so you can record a short voice introduction.</string>
+	<string>Slap Peach uses the microphone so you can record a short voice introduction.</string>
 	<key>TRUSTME_API_BASE_URL</key>
 	<string>http://127.0.0.1:8787</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
