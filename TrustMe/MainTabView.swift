@@ -65,29 +65,18 @@ struct MainTabView: View {
     }
 }
 
-/// One continuous band. Only the upper edge dips behind the floating peach.
+/// One continuous band with a straight upper edge behind the floating peach.
 private struct PeachDockShape: Shape {
     static let ringSize: CGFloat = 66
     static let peachSize: CGFloat = 56
     static let lift: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
-        let x = rect.midX
         let y = rect.minY
         let radius = min(23, rect.height / 2)
-        let shoulder = Self.ringSize / 2 + 18
-        let dip: CGFloat = 5
         var band = Path()
         band.move(to: CGPoint(x: rect.minX + radius, y: y))
-        // Flat tangents at the shoulders and center keep the shallow dip
-        // continuous behind the ring. The bottom edge stays unbroken.
-        band.addLine(to: CGPoint(x: x - shoulder, y: y))
-        band.addCurve(to: CGPoint(x: x, y: y + dip),
-                      control1: CGPoint(x: x - shoulder + 20, y: y),
-                      control2: CGPoint(x: x - 22, y: y + dip))
-        band.addCurve(to: CGPoint(x: x + shoulder, y: y),
-                      control1: CGPoint(x: x + 22, y: y + dip),
-                      control2: CGPoint(x: x + shoulder - 20, y: y))
+        // Straight top edge: no notch or dip behind the peach ring.
         band.addLine(to: CGPoint(x: rect.maxX - radius, y: y))
         band.addArc(center: CGPoint(x: rect.maxX - radius, y: y + radius), radius: radius,
                     startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
