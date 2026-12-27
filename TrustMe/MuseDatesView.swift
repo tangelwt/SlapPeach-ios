@@ -129,7 +129,7 @@ struct MuseDatesView: View {
                     .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
                     .frame(height: Theme.pageTitleHeight)
                     .lineLimit(1).minimumScaleFactor(0.75)
-                Text("let your AI slap first")
+                Text("Sample preview · AI chat coming soon")
                     .font(.subheadline.weight(.semibold))
                     .frame(height: Theme.pageSubtitleHeight)
             }
@@ -175,9 +175,9 @@ struct MuseDatesView: View {
             .id(candidate.id)
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").foregroundStyle(Theme.peachHighlight)
-                Text("Nova is chatting with \(candidate.museName) for you")
+                Text("Sample conversation · not live yet")
                 Spacer(minLength: 0)
-                Text("2 min ago · AI-to-AI").font(.caption2)
+                Text("Preview only").font(.caption2)
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
@@ -207,7 +207,7 @@ struct MuseDatesView: View {
             HStack(spacing: 10) {
                 MusePortrait(mine: false, diameter: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Report from my AI Nova")
+                    Text("Sample report from my AI Nova")
                         .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text("on \(candidate.ownerName) · \(candidate.age) · \(candidate.miles) mi away")
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.tealDeep)
@@ -260,14 +260,14 @@ struct MuseDatesView: View {
     private var decisionButtons: some View {
         HStack(spacing: 12) {
             Button {
-                decided = "You said yes. Nova will set it up."
+                decided = "Sample choice saved. AI chat is coming soon."
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
             } label: {
                 HStack(spacing: 10) {
                     PeachMark(size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Meet them").font(.headline.weight(.heavy))
-                        Text("Nova says it's a yes").font(.caption.weight(.semibold)).opacity(0.9)
+                        Text("Sample report says yes").font(.caption.weight(.semibold)).opacity(0.9)
                     }
                     Spacer()
                 }
@@ -278,7 +278,7 @@ struct MuseDatesView: View {
             }
             .buttonStyle(GelPressStyle())
             Button {
-                decided = "Passed. Nova keeps slapping."
+                decided = "Sample pass saved. AI chat is coming soon."
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
             } label: {
                 HStack(spacing: 10) {
@@ -304,7 +304,7 @@ struct MuseDatesView: View {
     private var pastChatsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Past M ass Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
+                Text("Sample M ass Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
                 Spacer()
                 Button(LocalizedStringKey(showingAll ? "Show less" : "See all")) { showingAll.toggle() }
                     .font(.caption.bold())
@@ -408,7 +408,7 @@ private struct ConnectAIView: View {
                     Text("Connect your AI")
                         .font(.system(size: 30, weight: .heavy, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Your AI chats first, reports back, you decide. It only sees what you allow below.")
+                    Text("Coming soon: your AI will chat first, report back, and you decide. This setup is a preview and is not live yet.")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.92))
 
