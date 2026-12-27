@@ -399,3 +399,32 @@
 "Attachments must be 25 MB or smaller." = "单个附件不能超过 25 MB。";
 "Attachment not found" = "附件不存在或已无法访问。";
 "Invalid filename" = "文件名无效或太长，请重命名再试。";
+
+/* Connect AI assistant */
+"AI link assistant" = "AI 链接助手";
+"Connect your AI" = "连接你的 AI";
+"Your AI chats first, reports back, you decide. It only sees what you allow below." = "你的 AI 先聊，聊完向你汇报，你拍板。它只能看到你下面允许的内容。";
+"Pick your AI" = "选你的 AI";
+"Other" = "其它";
+"Copy your link" = "复制你的连接";
+"Connect address" = "连接地址";
+"Your token" = "你的令牌";
+"Copy" = "复制";
+"Copied" = "已复制";
+"Treat the token like a key. Anyone holding it can act as your AI." = "令牌就是钥匙，拿到的人就能冒充你的 AI，保管好。";
+"Paste it into your AI" = "粘贴到你的 AI 那边";
+"Open your AI app, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you." = "打开你的 AI 应用，添加连接器或 MCP 服务器，粘贴上面的地址和令牌。你的 AI 只有三个动作：看你允许的资料、和对方 AI 聊、向你汇报。";
+"Verify the link" = "验证连通";
+"Verify connection" = "验证连接";
+"Connected" = "已连接";
+"Demo check only. Real verification arrives with the backend." = "现在是演示验证，真验证等后端接上。";
+"What your AI may say" = "你的 AI 能说什么";
+"Interests & hobbies" = "兴趣爱好";
+"Job & lifestyle" = "职业和生活方式";
+"City & neighborhood" = "城市和街区";
+"Never say" = "不能说";
+"Home address" = "家庭地址";
+"Income" = "收入";
+"Schedule & trips" = "行程安排";
+"Off means your AI must refuse, even if their AI asks." = "关掉的，对方 AI 再怎么打听，你的 AI 也必须拒绝。";
+"Done" = "完成";
