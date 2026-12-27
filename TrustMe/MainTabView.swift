@@ -116,8 +116,13 @@ private struct PeachDock: View {
         let isSelected = selection == tab
         return Button { selection = tab } label: {
             VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
+                if tab == .matches {
+                    DoubleHeartIcon(isSelected: isSelected)
+                } else {
+                    Image(systemName: icon)
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(height: 19)
+                }
                 Text(title)
                     .font(.caption2.weight(isSelected ? .heavy : .semibold))
                     .lineLimit(1)
@@ -145,5 +150,28 @@ private struct PeachDock: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("dock.\(tab)")
+    }
+}
+
+/// Match tab icon: a large outline heart with a small solid heart
+/// tucked at its upper-right, like the reference dock. The small
+/// heart stays peach so the pair reads at tab-bar size; selection
+/// is still shown by the dock glow and dots, as on the other tabs.
+private struct DoubleHeartIcon: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            Image(systemName: "heart")
+                .font(.system(size: 17, weight: .semibold))
+                .offset(x: -3.5, y: 1)
+            Image(systemName: "heart.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.peach)
+                .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 0.5)
+                .offset(x: 7.5, y: -4.5)
+        }
+        .frame(width: 26, height: 19)
+        .accessibilityHidden(true)
     }
 }
