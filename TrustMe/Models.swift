@@ -132,7 +132,6 @@ struct DiamondPack: Codable, Identifiable, Hashable {
 }
 
 struct PaidCosts: Codable, Hashable {
-    let avatarMatch: Int
     let preferenceMatch: Int
 }
 
