@@ -172,16 +172,8 @@ final class APIClient {
         try await post("/wallet/buy", body: ["packId": packId])
     }
 
-    func avatarQuote() async throws -> PaidQuote {
-        try await get("/paid/avatar/quote")
-    }
-
     func preferenceQuote() async throws -> PaidQuote {
         try await get("/paid/preference/quote")
-    }
-
-    func runAvatarMatch() async throws -> PaidMatchResponse {
-        try await post("/paid/avatar/run", body: ["confirm": true])
     }
 
     func runPreferenceMatch(gender: String, minAge: Int, maxAge: Int, appearanceSelf: String, interests: [String]) async throws -> PaidMatchResponse {
