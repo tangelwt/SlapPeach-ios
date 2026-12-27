@@ -57,7 +57,10 @@ final class APIClient {
     }
 
     func widenPreferences() async throws -> Profile {
-        try await patch("/me/preferences", body: ["minAge": 18, "maxAge": 99, "maxDistanceMiles": 100])
+        try await patch("/me/preferences", body: [
+            "minAge": 18, "maxAge": 99, "maxDistanceMiles": 100,
+            "confirmRanges": false,
+        ] as [String: Any])
     }
 
     func updatePreferences(_ preferences: Preferences) async throws -> Profile {
@@ -66,6 +69,7 @@ final class APIClient {
             "maxAge": preferences.maxAge,
             "maxDistanceMiles": preferences.maxDistanceMiles,
             "interestedIn": preferences.interestedIn,
+            "confirmRanges": true,
         ])
     }
 

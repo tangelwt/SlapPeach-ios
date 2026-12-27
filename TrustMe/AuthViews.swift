@@ -188,7 +188,9 @@ struct SignUpView: View {
             EditorHeading("Account", icon: "person.fill")
             TextField("First name", text: $displayName).textContentType(.givenName).jellyField()
             Button {
-                dateSelection = birthdate ?? Date()
+                // Only the confirmation button copies the wheel position into birthdate.
+                let today = Date()
+                dateSelection = birthdate ?? calendar.date(byAdding: .year, value: -25, to: today) ?? today
                 choosingDate = true
             } label: {
                 HStack {

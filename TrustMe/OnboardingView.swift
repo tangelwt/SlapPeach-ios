@@ -81,7 +81,10 @@ struct ProfileEditor: View {
         _mainPromptID = State(initialValue: mainPrompt?.id)
         _lookingAnswer = State(initialValue: profile.prompts.first { $0.question == "I'm looking for" }?.answer ?? "")
         _winAnswer = State(initialValue: profile.prompts.first { $0.question == "The way to win me over" }?.answer ?? "")
-        _interests = State(initialValue: Set(profile.interests ?? []))
+        let selectedInterests = (profile.interests ?? []).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }.filter { !$0.isEmpty }
+        _interests = State(initialValue: Set(selectedInterests))
         _appearance = State(initialValue: profile.appearanceSelf ?? "")
         _showBasics = State(initialValue: embedded || (onboarding && profile.bio.isEmpty))
     }
@@ -106,7 +109,7 @@ struct ProfileEditor: View {
             $0.id != mainPromptID && $0.question != "I'm looking for" &&
             $0.question != "The way to win me over" && filled($0.answer)
         }) { total += 5 }
-        if !interests.isEmpty { total += 10 }
+        total += [0, 4, 7, 10][min(interests.count, 3)]
         if filled(draft.datingGoal) { total += 5 }
         if me.preferencesConfigured == true { total += 5 }
         return Double(total)
@@ -138,7 +141,7 @@ struct ProfileEditor: View {
                 } else {
                     if completionPercent < 100 && session.me?.canParticipate == true {
                         DisclosureGroup("如何提高资料完成度？") {
-                            Text("第二张照片 +10% · 兴趣 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 保存年龄和距离偏好 +5%")
+                            Text("兴趣选 1 个得 4%，2 个共 7%，3 个及以上共 10%。\n第二张照片 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 在偏好设置中保存年龄和距离 +5%")
                                 .font(.caption).padding(.top, 5)
                         }.font(.subheadline.bold()).profileCard()
                     }
