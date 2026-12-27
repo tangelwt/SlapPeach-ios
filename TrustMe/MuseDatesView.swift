@@ -157,7 +157,7 @@ struct MuseDatesView: View {
             }
             VStack(spacing: 7) {
                 ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
-                    let mine = pair.offset.isMultiple(of: 2)
+                    let mine = pair.offset != 0
                     Text(LocalizedStringKey(pair.element))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.ink)
@@ -311,7 +311,7 @@ struct MuseDatesView: View {
             }
             ForEach(pastChats.prefix(showingAll ? pastChats.count : 2)) { chat in
                 HStack(spacing: 12) {
-                    MusePortrait(mine: chat.mint, diameter: 46)
+                    MusePortrait(mine: !chat.mint, diameter: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: chat.museName).font(.headline).foregroundStyle(.white)
                         Text(LocalizedStringKey(chat.summary))
@@ -347,7 +347,7 @@ private struct MusePortrait: View {
         Image("MusePair")
             .resizable()
             .frame(width: diameter * 2, height: diameter)
-            .frame(width: diameter, height: diameter, alignment: mine ? .leading : .trailing)
+            .frame(width: diameter, height: diameter, alignment: mine ? .trailing : .leading)
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
