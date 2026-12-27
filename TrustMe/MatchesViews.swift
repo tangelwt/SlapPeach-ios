@@ -233,6 +233,11 @@ private struct ChatUpload: Transferable {
         }
     }
 
+    @MainActor init(capture: UIImage) {
+        name = "Photo.jpg"
+        data = PhotoCamera.jpeg(from: capture)
+    }
+
     init(url: URL) throws {
         let maximum = 25 * 1024 * 1024
         let attributes = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
@@ -256,7 +261,8 @@ private struct AttachmentPicker: View {
     let send: (ChatUpload) async -> Void
     @Binding var errorMessage: String?
     @State private var showingMedia = false
-    @State private var video = false
+    @State private var showingCamera = false
+    @State private var capture: UIImage?
     @State private var showingFiles = false
     @State private var item: PhotosPickerItem?
     @State private var pending: ChatUpload?
@@ -264,8 +270,8 @@ private struct AttachmentPicker: View {
 
     var body: some View {
         Menu {
-            Button("Photo", systemImage: "photo") { pickMedia(video: false) }
-            Button("Video", systemImage: "video") { pickMedia(video: true) }
+            Button("Take a photo", systemImage: "camera") { Task { await takePhoto() } }
+            Button("Photos", systemImage: "photo.on.rectangle") { showingMedia = true }
             Button("File", systemImage: "doc") { showingFiles = true }
         } label: {
             Group {
@@ -279,11 +285,25 @@ private struct AttachmentPicker: View {
             .background { JellyGlassSurface(shape: Circle()) }
             .contentShape(Circle())
         }
+        .menuOrder(.fixed)
         .accessibilityLabel("Add attachment")
         .accessibilityIdentifier("chat.attachment")
         .disabled(loading)
+        .fullScreenCover(isPresented: $showingCamera, onDismiss: {
+            // Wait until the camera has closed before presenting the send alert.
+            if let capture {
+                pending = ChatUpload(capture: capture)
+                self.capture = nil
+            }
+        }) {
+            PhotoCamera { image in
+                capture = image
+                showingCamera = false
+            }
+            .ignoresSafeArea()
+        }
         .photosPicker(isPresented: $showingMedia, selection: $item,
-                      matching: video ? .videos : .images, preferredItemEncoding: .current)
+                      matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)
         .onChange(of: item) { _, value in
             guard let value else { return }
             Task {
@@ -309,9 +329,14 @@ private struct AttachmentPicker: View {
         }
     }
 
-    private func pickMedia(video: Bool) {
-        self.video = video
-        showingMedia = true
+    private func takePhoto() async {
+        errorMessage = nil
+        do {
+            try await PhotoCamera.requestAccess()
+            showingCamera = true
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func prepare(_ load: () async throws -> ChatUpload) async {

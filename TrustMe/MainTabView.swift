@@ -67,26 +67,27 @@ struct MainTabView: View {
 
 /// One continuous band. Only the upper edge dips behind the floating peach.
 private struct PeachDockShape: Shape {
-    static let peachSize: CGFloat = 64
+    static let ringSize: CGFloat = 66
+    static let peachSize: CGFloat = 56
     static let lift: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
         let x = rect.midX
         let y = rect.minY
         let radius = min(23, rect.height / 2)
-        let neck = Self.peachSize / 2
+        let shoulder = Self.ringSize / 2 + 18
+        let dip: CGFloat = 5
         var band = Path()
         band.move(to: CGPoint(x: rect.minX + radius, y: y))
-        band.addLine(to: CGPoint(x: x - neck - 19, y: y))
-        band.addCurve(to: CGPoint(x: x - neck + 2, y: y + 16),
-                      control1: CGPoint(x: x - neck - 5, y: y),
-                      control2: CGPoint(x: x - neck - 2, y: y + 6))
-        band.addCurve(to: CGPoint(x: x + neck - 2, y: y + 16),
-                      control1: CGPoint(x: x - neck + 10, y: y + 36),
-                      control2: CGPoint(x: x + neck - 10, y: y + 36))
-        band.addCurve(to: CGPoint(x: x + neck + 19, y: y),
-                      control1: CGPoint(x: x + neck + 2, y: y + 6),
-                      control2: CGPoint(x: x + neck + 5, y: y))
+        // Flat tangents at the shoulders and center keep the shallow dip
+        // continuous behind the ring. The bottom edge stays unbroken.
+        band.addLine(to: CGPoint(x: x - shoulder, y: y))
+        band.addCurve(to: CGPoint(x: x, y: y + dip),
+                      control1: CGPoint(x: x - shoulder + 20, y: y),
+                      control2: CGPoint(x: x - 22, y: y + dip))
+        band.addCurve(to: CGPoint(x: x + shoulder, y: y),
+                      control1: CGPoint(x: x + 22, y: y + dip),
+                      control2: CGPoint(x: x + shoulder - 20, y: y))
         band.addLine(to: CGPoint(x: rect.maxX - radius, y: y))
         band.addArc(center: CGPoint(x: rect.maxX - radius, y: y + radius), radius: radius,
                     startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
@@ -111,24 +112,54 @@ private struct DockGlass: View {
             if reduceTransparency {
                 shape.fill(Theme.glassBright)
             } else {
-                shape.fill(LinearGradient(
-                    colors: [.white.opacity(0.29), Theme.glassBright.opacity(0.10), .white.opacity(0.16)],
-                    startPoint: .top, endPoint: .bottom))
+                shape.fill(LinearGradient(stops: [
+                    .init(color: .white.opacity(0.58), location: 0),
+                    .init(color: Theme.glassBright.opacity(0.33), location: 0.22),
+                    .init(color: Theme.glass.opacity(0.27), location: 0.74),
+                    .init(color: Theme.glassBright.opacity(0.45), location: 1)
+                ], startPoint: .top, endPoint: .bottom))
                     .glassEffect(.clear, in: shape)
                     .clipShape(shape)
                     .environment(\.colorScheme, .light)
             }
-            shape.stroke(.white.opacity(0.36), lineWidth: 4)
-                .blur(radius: 2.2)
+            shape.stroke(LinearGradient(colors: [.white.opacity(0.76), .white.opacity(0.16),
+                                                 Theme.tealDeep.opacity(0.28), .white.opacity(0.65)],
+                                        startPoint: .top, endPoint: .bottom), lineWidth: 9)
+                .blur(radius: 2.4)
                 .clipShape(shape)
             shape.stroke(LinearGradient(
                 colors: [.white, .white.opacity(0.38), .white.opacity(0.86)],
                 startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
         }
         .frame(height: 56)
-        .shadow(color: Theme.lagoon.opacity(0.13), radius: 5, y: 3)
+        .shadow(color: Theme.lagoon.opacity(0.17), radius: 6, y: 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+private struct DockPeachButton: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(reduceTransparency ? Theme.glassBright : .white.opacity(0.16))
+                .overlay { GlassRim(shape: Circle(), width: 2.8) }
+            Circle()
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.9), .white.opacity(0.20),
+                                                       .white.opacity(0.70)],
+                                              startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                .padding(4.5)
+            Image("PeachButton")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: PeachDockShape.peachSize, height: PeachDockShape.peachSize)
+                .clipShape(Circle())
+                .shadow(color: Theme.peachDeep.opacity(0.30), radius: 3, y: 2)
+        }
+        .frame(width: PeachDockShape.ringSize, height: PeachDockShape.ringSize)
+        .shadow(color: Theme.lagoon.opacity(0.16), radius: 3, y: 2)
     }
 }
 
@@ -141,20 +172,12 @@ private struct PeachDock: View {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
             Button { selection = .discover } label: {
-                Image("PeachButton")
-                    .resizable()
-                    .frame(width: PeachDockShape.peachSize, height: PeachDockShape.peachSize)
-                    .clipShape(Circle().inset(by: 2))
-                    .background {
-                        Circle().fill(.white.opacity(0.38))
-                            .overlay { GlassRim(shape: Circle(), width: 2.5) }
-                    }
-                    .shadow(color: Theme.peachDeep.opacity(0.32), radius: 5, y: 3)
-                    .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.9 : 0), radius: 8)
-                    .scaleEffect(selection == .discover && !reduceMotion ? 1.06 : 1)
+                DockPeachButton()
+                    .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
+                    .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
                     .offset(y: -PeachDockShape.lift)
-                    .frame(width: 70, height: PeachDockShape.peachSize)
+                    .frame(width: 70, height: 64)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())

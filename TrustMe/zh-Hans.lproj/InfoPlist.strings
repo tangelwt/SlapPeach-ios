@@ -1,5 +1,5 @@
 "CFBundleDisplayName" = "Slap Peach";
-"NSPhotoLibraryUsageDescription" = "Slap Peach 需要访问你的照片，以便添加到交友资料中。";
-"NSCameraUsageDescription" = "Slap Peach 需要使用相机，以便拍摄资料照片。";
+"NSPhotoLibraryUsageDescription" = "选择照片添加到个人资料，或选择照片和视频发送给聊天对象。";
+"NSCameraUsageDescription" = "使用相机拍摄个人资料照片，或拍照发送给聊天对象。";
 "NSMicrophoneUsageDescription" = "Slap Peach 需要使用麦克风，以便录制简短的语音介绍。";
 "NSLocationWhenInUseUsageDescription" = "Slap Peach 需要使用你的位置，以便显示附近的人与你的距离。你的精确位置不会展示给其他人。";

@@ -39,9 +39,9 @@
 		<true/>
 	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Slap Peach uses your photos so you can add them to your dating profile.</string>
+	<string>Choose photos for your profile or select photos and videos to share in chats.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Slap Peach uses the camera so you can take a profile photo.</string>
+	<string>Take a photo for your profile or to share in a chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Slap Peach uses the microphone so you can record a short voice introduction.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

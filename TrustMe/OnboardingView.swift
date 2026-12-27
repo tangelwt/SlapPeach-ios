@@ -200,7 +200,7 @@ struct ProfileEditor: View {
             if let item { Task { await addPhoto(from: item) } }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            ProfileCamera { image in
+            PhotoCamera { image in
                 showCamera = false
                 if let image { Task { await addPhoto(cameraImage: image) } }
             }
@@ -632,15 +632,12 @@ struct ProfileEditor: View {
     }
 
     private func openCamera() async {
-        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            photoError = String(localized: "Camera unavailable. Choose an existing photo.")
-            return
+        do {
+            try await PhotoCamera.requestAccess()
+            showCamera = true
+        } catch {
+            photoError = error.localizedDescription
         }
-        guard await AVCaptureDevice.requestAccess(for: .video) else {
-            photoError = String(localized: "Allow camera access in Settings to take a photo.")
-            return
-        }
-        showCamera = true
     }
 
     private func addPhoto(from item: PhotosPickerItem? = nil, cameraImage: UIImage? = nil) async {
@@ -658,15 +655,7 @@ struct ProfileEditor: View {
             guard let image else {
                 throw APIClientError.message("Could not open this photo.")
             }
-            // Normalize orientation, strip capture metadata and fit the JSON upload limit.
-            let ratio = min(1, 2048 / max(1, max(image.size.width, image.size.height)))
-            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            format.opaque = true
-            let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.84) { _ in
-                image.draw(in: CGRect(origin: .zero, size: size))
-            }
+            let jpeg = PhotoCamera.jpeg(from: image)
             let photos = try await APIClient.shared.uploadPhoto(data: jpeg, mime: "image/jpeg")
             draft.photos = photos
             session.me?.photos = photos
@@ -750,35 +739,6 @@ struct ProfileEditor: View {
         } catch {
             status = error.localizedDescription
         }
-    }
-}
-
-private struct ProfileCamera: UIViewControllerRepresentable {
-    let completion: (UIImage?) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(completion) }
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let camera = UIImagePickerController()
-        camera.sourceType = .camera
-        camera.cameraCaptureMode = .photo
-        camera.delegate = context.coordinator
-        return camera
-    }
-
-    func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let completion: (UIImage?) -> Void
-
-        init(_ completion: @escaping (UIImage?) -> Void) { self.completion = completion }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            completion(info[.originalImage] as? UIImage)
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { completion(nil) }
     }
 }
 

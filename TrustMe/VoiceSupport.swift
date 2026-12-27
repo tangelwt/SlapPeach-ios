@@ -274,6 +274,7 @@ struct VoiceBar: View {
 /// but only a new tap on the unlocked profile can send a like.
 struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
+    let onLikeAttempt: () -> Void
     let onPass: () -> Void
     let onUnlock: () async -> Void
     @ViewBuilder var banner: Banner
@@ -298,6 +299,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
                 player.stop()
                 onPass()
             }, like: {
+                onLikeAttempt()
                 if player.didPlay {
                     unlock()
                 } else {

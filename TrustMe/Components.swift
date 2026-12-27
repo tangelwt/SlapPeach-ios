@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// Both stages of the voice introduction share a fixed portrait viewport.
@@ -357,5 +358,55 @@ struct NearbyAvatarBubble: View {
         }
         .frame(maxWidth: .infinity)
         .shadow(color: Theme.lagoon.opacity(0.30), radius: 1, y: 1)
+    }
+}
+
+struct PhotoCamera: UIViewControllerRepresentable {
+    let completion: (UIImage?) -> Void
+
+    static func requestAccess() async throws {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            throw APIClientError.message("Camera unavailable. Choose an existing photo.")
+        }
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            throw APIClientError.message("Allow camera access in Settings to take a photo.")
+        }
+    }
+
+    static func jpeg(from image: UIImage) -> Data {
+        // Normalize orientation, strip capture metadata and fit the JSON upload limit.
+        let ratio = min(1, 2048 / max(1, max(image.size.width, image.size.height)))
+        let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.84) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let camera = UIImagePickerController()
+        camera.sourceType = .camera
+        camera.cameraCaptureMode = .photo
+        camera.delegate = context.coordinator
+        return camera
+    }
+
+    func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let completion: (UIImage?) -> Void
+
+        init(_ completion: @escaping (UIImage?) -> Void) { self.completion = completion }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            completion(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { completion(nil) }
     }
 }

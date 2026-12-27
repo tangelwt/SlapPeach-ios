@@ -61,9 +61,20 @@ struct DiscoveryLoadError: View {
     }
 }
 
+private struct CharmAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
 private struct PeachCharm: View {
+    // The longest track ends at 600 ms. Leave a frame for the initial render.
+    static let duration: Duration = .milliseconds(640)
+    let trigger: Int
+    let play: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var taps = 0
 
     private struct Motion {
         var lift: CGFloat = 0
@@ -73,8 +84,8 @@ private struct PeachCharm: View {
     }
 
     var body: some View {
-        Button { taps &+= 1 } label: {
-            KeyframeAnimator(initialValue: Motion(), trigger: taps) { motion in
+        Button(action: play) {
+            KeyframeAnimator(initialValue: Motion(), trigger: trigger) { motion in
                 sticker(reduceMotion ? Motion(flash: motion.flash) : motion)
                     .sensoryFeedback(.impact(weight: .medium), trigger: motion.squash > 0.72) { _, hit in hit }
             } keyframes: { _ in
@@ -253,6 +264,7 @@ struct DiscoveryActions: View {
                 .background { ReactionGel(kiss: false) }
                 .contentShape(Rectangle())
             }
+            .accessibilityIdentifier("discover.pass")
             Spacer(minLength: 0)
             Button(action: like) {
                 VStack(spacing: 2) {
@@ -272,6 +284,7 @@ struct DiscoveryActions: View {
                 .frame(minWidth: 44)
                 .contentShape(Rectangle())
             }
+            .accessibilityIdentifier("discover.slap")
             Button(action: like) {
                 HStack(spacing: 8) {
                     ZStack {
@@ -298,6 +311,7 @@ struct DiscoveryActions: View {
                 }
                 .contentShape(Capsule())
             }
+            .accessibilityIdentifier("discover.kiss")
         }
         .buttonStyle(GelPressStyle())
     }
@@ -340,6 +354,9 @@ struct DiscoverView: View {
     let showTonight: () -> Void
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
+    @State private var charmTrigger = 0
+    @State private var showingSlap = false
+    @State private var sendingReaction = false
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var loading = true
@@ -349,9 +366,29 @@ struct DiscoverView: View {
         ZStack {
             ScrollView {
                 discoveryContent
+                    .disabled(sendingReaction)
                     .padding(.vertical, 10)
             }
             .scrollIndicators(.hidden)
+            .overlayPreferenceValue(CharmAnchor.self) { anchor in
+                if let anchor {
+                    GeometryReader { geometry in
+                        let origin = geometry[anchor]
+                        // Keep a single animator alive across the locked → unlocked transition.
+                        // If the photo has scrolled offscreen, show the tap just below the header.
+                        PeachCharm(trigger: charmTrigger, play: playCharm)
+                            .position(x: origin.midX, y: showingSlap ? max(50, origin.midY) : origin.midY)
+                            .allowsHitTesting(!sendingReaction)
+                    }
+                    .clipped()
+                }
+            }
+            .task(id: charmTrigger) {
+                guard charmTrigger > 0 else { return }
+                try? await Task.sleep(for: PeachCharm.duration)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.16)) { showingSlap = false }
+            }
 
             if let matched {
                 Color.black.opacity(0.28).ignoresSafeArea()
@@ -359,7 +396,7 @@ struct DiscoverView: View {
             }
         }
         .task { await load() }
-        .refreshable { await load() }
+        .refreshable { if !sendingReaction { await load() } }
         .onChange(of: profiles.first?.id) { player.stop() }
         .onDisappear { player.stop() }
     }
@@ -412,13 +449,17 @@ struct DiscoverView: View {
                 profiles.removeAll { $0.id == profile.id }
             }
             .padding(.top, 18)
-            PeachCharm().offset(x: 15, y: -6)
+            Color.clear
+                .frame(width: 78, height: 88)
+                .anchorPreference(key: CharmAnchor.self, value: .bounds) { $0 }
+                .offset(x: 15, y: -6)
+                .allowsHitTesting(false)
         }
     }
 
     private func lockedDiscoverCard(_ profile: Profile) -> some View {
-        VoiceFirstSquareCard(profile: profile, onPass: {
-            Task { await pass(profile) }
+        VoiceFirstSquareCard(profile: profile, onLikeAttempt: playCharm, onPass: {
+            react(.pass, to: profile)
         }, onUnlock: {
             await unlock(profile)
         }) {
@@ -446,17 +487,19 @@ struct DiscoverView: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 18)
                         .onChanged { value in
+                            guard !sendingReaction else { return }
                             let translation = value.translation
                             if abs(translation.width) > abs(translation.height) {
                                 drag = CGSize(width: translation.width, height: 0)
                             }
                         }
                         .onEnded { value in
+                            guard !sendingReaction else { return }
                             let translation = value.translation
                             if translation.width > 120, translation.width > abs(translation.height) {
-                                Task { await like(profile) }
+                                react(.like, to: profile, swipe: true)
                             } else if translation.width < -120, -translation.width > abs(translation.height) {
-                                Task { await pass(profile) }
+                                react(.pass, to: profile, swipe: true)
                             } else {
                                 withAnimation(.spring) { drag = .zero }
                             }
@@ -489,8 +532,8 @@ struct DiscoverView: View {
                     .padding(.horizontal, 22)
             }
 
-            DiscoveryActions(pass: { Task { await pass(profile) } },
-                             like: { Task { await like(profile) } })
+            DiscoveryActions(pass: { react(.pass, to: profile) },
+                             like: { react(.like, to: profile) })
                 .padding(.horizontal, 18)
                 .padding(.top, 2)
         }
@@ -545,35 +588,52 @@ struct DiscoverView: View {
         }
     }
 
-    private func like(_ profile: Profile) async {
-        Haptics.peachSlap()
-        do {
-            let result = try await APIClient.shared.like(userId: profile.id, targetType: "photo")
-            withAnimation(.spring) {
-                drag = .zero
-                profiles.removeAll { $0.id == profile.id }
-            }
-            if result.matched {
-                Haptics.matchSucceeded()
-                matched = result.match?.profile ?? profile
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-            drag = .zero
-        }
+    private func playCharm() {
+        showingSlap = true
+        charmTrigger &+= 1
     }
 
-    private func pass(_ profile: Profile) async {
-        do {
-            try await APIClient.shared.pass(userId: profile.id)
-            Haptics.swipeAway()
-            withAnimation(.spring) {
+    private enum Reaction { case pass, like }
+
+    private func react(_ reaction: Reaction, to profile: Profile, swipe: Bool = false) {
+        guard !sendingReaction, profiles.first?.id == profile.id else { return }
+        guard reaction == .pass || !profile.isLocked else { return }
+        sendingReaction = true
+        errorMessage = nil
+        player.stop()
+        if !swipe { playCharm() }
+        if swipe && reaction == .like { Haptics.peachSlap() }
+
+        // Start the request on tap, but keep the current card until the hand
+        // and peach have settled. A slow response doesn't incur another delay.
+        let clock = ContinuousClock()
+        let finish = clock.now.advanced(by: swipe ? .zero : PeachCharm.duration)
+        Task {
+            defer { sendingReaction = false }
+            do {
+                var newMatch: Profile?
+                switch reaction {
+                case .like:
+                    let result = try await APIClient.shared.like(userId: profile.id, targetType: "photo")
+                    if result.matched { newMatch = result.match?.profile ?? profile }
+                case .pass:
+                    try await APIClient.shared.pass(userId: profile.id)
+                    if swipe { Haptics.swipeAway() }
+                }
+                try await clock.sleep(until: finish)
+                guard profiles.first?.id == profile.id else { return }
+                withAnimation(.spring) {
+                    drag = .zero
+                    profiles.removeAll { $0.id == profile.id }
+                }
+                if let newMatch {
+                    Haptics.matchSucceeded()
+                    matched = newMatch
+                }
+            } catch {
+                errorMessage = error.localizedDescription
                 drag = .zero
-                profiles.removeAll { $0.id == profile.id }
             }
-        } catch {
-            errorMessage = error.localizedDescription
-            drag = .zero
         }
     }
 }
