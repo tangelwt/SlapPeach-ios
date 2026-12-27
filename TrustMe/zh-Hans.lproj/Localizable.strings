@@ -235,7 +235,7 @@
 "Add a few fun details so people can get to know the real you." = "分享一点日常，让大家认识真实的你。";
 "%lld percent profile complete" = "资料完成度 %lld%%";
 "Add photos" = "添加照片";
-"%lld of 6 added" = "已添加 %lld / 6";
+"%lld of %lld added" = "已添加 %lld/%lld";
 "View photo %lld" = "查看第 %lld 张照片";
 "Add photo" = "添加照片";
 "Tip: Photos with you smiling get more slaps." = "试试放一张笑起来的照片。";
@@ -370,3 +370,32 @@
 "Who is in tonight" = "今晚附近的人";
 "These peaches are nearby tonight. Hear their voices, then start slapping." = "这些桃子今晚就在附近，先听声音，再开始拍。";
 "All day" = "全天开放";
+
+/* Photo and voice controls */
+"OK" = "好";
+"Choose from photos" = "从相册选择";
+"Take a photo" = "拍照";
+"Camera unavailable. Choose an existing photo." = "当前设备无法拍照，请从相册选择。";
+"Allow camera access in Settings to take a photo." = "请在系统设置中允许访问相机后拍照。";
+"You can add up to five photos." = "最多可以添加五张照片。";
+"Delete voice intro?" = "删除语音介绍？";
+"Delete voice intro" = "删除语音介绍";
+"Delete" = "删除";
+"This takes effect when you save. Your profile will be hidden until you add a new intro." = "保存后生效。重新录制语音前，其他人将看不到你的资料。";
+"Voice intro will be deleted on save. Undo" = "保存后删除语音 · 撤销";
+"The server could not delete this voice intro." = "服务器未能删除语音，请稍后重试。";
+"Listen to the intro, then tap again to like." = "听完语音后，再点一次就能送出喜欢。";
+"Tap the peach" = "拍一下桃子";
+"Plays an animation without sending a like." = "只播放动画，不会发送喜欢。";
+
+/* Chat media */
+"Photo" = "图片";
+"Video" = "视频";
+"File" = "文件";
+"Add attachment" = "添加附件";
+"Send attachment?" = "发送这个附件？";
+"Could not open the attachment." = "无法打开这个附件。";
+"Choose a non-empty file." = "文件为空，请重新选择。";
+"Attachments must be 25 MB or smaller." = "单个附件不能超过 25 MB。";
+"Attachment not found" = "附件不存在或已无法访问。";
+"Invalid filename" = "文件名无效或太长，请重命名再试。";

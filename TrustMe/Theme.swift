@@ -73,6 +73,19 @@ struct ScreenBackground: View {
                 Image(page.artwork)
                     .resizable()
                     .scaledToFill()
+                    .overlay {
+                        if page == .discover {
+                            // Color samples from the design, feathered before the glass rim.
+                            LinearGradient(stops: [
+                                .init(color: Color(hex: 0x009597), location: 0.028),
+                                .init(color: Color(hex: 0x00A6A5), location: 0.09),
+                                .init(color: Color(hex: 0x01A7A8), location: 0.15),
+                                .init(color: .clear, location: 0.28)
+                            ], startPoint: .top, endPoint: .bottom)
+                            .mask(LinearGradient(colors: [.white, .white, .clear],
+                                                 startPoint: .leading, endPoint: UnitPoint(x: 0.60, y: 0.5)))
+                        }
+                    }
                     .scaleEffect(x: page == .premium || page == .neutral ? -1 : 1, y: 1)
             }
             .clipped()
@@ -429,6 +442,39 @@ extension View {
     }
 }
 
+/// Let text selection and controls handle their own taps. A tap on any
+/// other part of the scroll view dismisses the keyboard without eating taps.
+struct DismissKeyboardOnBackgroundTap: UIGestureRecognizerRepresentable {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let current = view {
+                if current is UITextField || current is UITextView || current is UIControl { return false }
+                view = current.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            true
+        }
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        let tap = UITapGestureRecognizer()
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        return tap
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
+        recognizer.view?.window?.endEditing(true)
+    }
+}
+
 struct RemotePhoto: View {
     let url: String
     var softenTopTrailing = false
@@ -445,9 +491,9 @@ struct RemotePhoto: View {
                         photo.overlay(alignment: .topTrailing) {
                             photo.frame(width: 110, height: 110, alignment: .topTrailing)
                                 .clipped()
-                                .blur(radius: 3.5, opaque: true)
+                                .blur(radius: 5, opaque: true)
                                 .mask(RadialGradient(colors: [.white, .clear], center: .topTrailing,
-                                                     startRadius: 34, endRadius: 106))
+                                                     startRadius: 42, endRadius: 108))
                         }
                     }
                 } else {

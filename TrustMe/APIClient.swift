@@ -133,6 +133,25 @@ final class APIClient {
         try await post("/matches/\(matchId)/messages", body: ["body": body])
     }
 
+    func sendAttachment(matchId: String, filename: String, data: Data) async throws -> ChatMessage {
+        var request = try makeRequest(path: "/matches/\(matchId)/attachments", method: "POST")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        request.setValue(String(data.count), forHTTPHeaderField: "Content-Length")
+        request.setValue(filename.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+                         forHTTPHeaderField: "X-File-Name")
+        let (result, response) = try await URLSession.shared.upload(for: request, from: data)
+        try validate(result, response)
+        return try decoder.decode(ChatMessage.self, from: result)
+    }
+
+    func attachment(matchId: String, messageId: String) async throws -> Data {
+        var request = try makeRequest(path: "/matches/\(matchId)/attachments/\(messageId)", method: "GET")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try validate(data, response)
+        return data
+    }
+
     func unmatch(matchId: String) async throws {
         let _: OkResponse = try await post("/matches/\(matchId)/unmatch", body: [:] as [String: String])
     }
@@ -191,7 +210,7 @@ final class APIClient {
         try await send(path: path, method: "PATCH", body: body)
     }
 
-    private func send<T: Decodable>(path: String, method: String, body: Any?) async throws -> T {
+    private func makeRequest(path: String, method: String) throws -> URLRequest {
         guard let url = URL(string: path, relativeTo: APIConfig.baseURL) else {
             throw APIClientError.invalidResponse
         }
@@ -201,10 +220,10 @@ final class APIClient {
         if let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
-        if let body {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        return request
+    }
+
+    private func validate(_ data: Data, _ response: URLResponse) throws {
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
         if !(200...299).contains(http.statusCode) {
             if let apiError = try? decoder.decode(APIErrorBody.self, from: data) {
@@ -212,6 +231,15 @@ final class APIClient {
             }
             throw APIClientError.message(String(localized: "Request failed (\(http.statusCode))."))
         }
+    }
+
+    private func send<T: Decodable>(path: String, method: String, body: Any?) async throws -> T {
+        var request = try makeRequest(path: path, method: method)
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try validate(data, response)
         if T.self == EmptyResponse.self {
             return EmptyResponse() as! T
         }

@@ -63,34 +63,95 @@ struct DiscoveryLoadError: View {
 
 private struct PeachCharm: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var taps = 0
+
+    private struct Motion {
+        var lift: CGFloat = 0
+        var squash: CGFloat = 0
+        var tilt: Double = 0
+        var flash: CGFloat = 0
+    }
 
     var body: some View {
+        Button { taps &+= 1 } label: {
+            KeyframeAnimator(initialValue: Motion(), trigger: taps) { motion in
+                sticker(reduceMotion ? Motion(flash: motion.flash) : motion)
+                    .sensoryFeedback(.impact(weight: .medium), trigger: motion.squash > 0.72) { _, hit in hit }
+            } keyframes: { _ in
+                KeyframeTrack(\.lift) {
+                    CubicKeyframe(1, duration: 0.12)
+                    LinearKeyframe(-0.35, duration: 0.07)
+                    CubicKeyframe(0.26, duration: 0.10)
+                    CubicKeyframe(0, duration: 0.19)
+                }
+                KeyframeTrack(\.squash) {
+                    LinearKeyframe(0, duration: 0.17)
+                    LinearKeyframe(1, duration: 0.045)
+                    CubicKeyframe(-0.50, duration: 0.09)
+                    CubicKeyframe(0.22, duration: 0.09)
+                    CubicKeyframe(0, duration: 0.17)
+                }
+                KeyframeTrack(\.tilt) {
+                    LinearKeyframe(0, duration: 0.17)
+                    CubicKeyframe(10, duration: 0.07)
+                    CubicKeyframe(-8, duration: 0.08)
+                    CubicKeyframe(5, duration: 0.08)
+                    CubicKeyframe(-2, duration: 0.07)
+                    CubicKeyframe(0, duration: 0.13)
+                }
+                KeyframeTrack(\.flash) {
+                    LinearKeyframe(0, duration: 0.17)
+                    LinearKeyframe(1, duration: 0.05)
+                    CubicKeyframe(0, duration: 0.24)
+                }
+            }
+            .frame(width: 78, height: 88)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tap the peach")
+        .accessibilityHint("Plays an animation without sending a like.")
+        .accessibilityIdentifier("discover.peachCharm")
+    }
+
+    private func sticker(_ motion: Motion) -> some View {
         ZStack {
-            PeachMark(size: 54).rotationEffect(.degrees(13))
-            Image(systemName: "hand.raised.fill")
-                .font(.system(size: 29, weight: .medium))
-                .foregroundStyle(.white)
-                .shadow(color: Theme.peachDeep.opacity(0.32), radius: 2, y: 2)
-                .rotationEffect(.degrees(36))
-                .offset(x: -7, y: 13)
+            Image("CharmPeach")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 64, height: 70)
+                .scaleEffect(x: 1 + 0.14 * motion.squash, y: 1 - 0.17 * motion.squash)
+                .rotationEffect(.degrees(motion.tilt), anchor: .top)
+                .offset(x: 6 + motion.squash * 3, y: -8 - motion.squash * 3)
+                .shadow(color: Theme.lagoon.opacity(0.22), radius: 4, y: 4)
+            Image("CharmHand")
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 39, height: 38)
+                .shadow(color: Theme.peachDeep.opacity(0.30), radius: 2 + 3 * motion.lift, y: 2)
+                .scaleEffect(1 + motion.lift * 0.15)
+                .rotationEffect(.degrees(Double(-16 * motion.lift)), anchor: .bottomLeading)
+                .offset(x: 1 - 11 * motion.lift, y: 10 + 9 * motion.lift)
+            accents
+                .scaleEffect(reduceMotion ? 1 : 1 + 0.12 * motion.flash)
+                .brightness(0.28 * motion.flash)
+        }
+    }
+
+    private var accents: some View {
+        ZStack {
             ForEach(0..<3, id: \.self) { index in
                 Capsule().fill(.white)
-                    .frame(width: 2, height: index == 1 ? 14 : 8)
-                    .rotationEffect(.degrees(Double(62 - index * 17)))
-                    .offset(x: -34 + CGFloat(index * 7), y: 22 + CGFloat(index * 5))
+                    .frame(width: 2.1, height: index == 1 ? 19 : 13)
+                    .rotationEffect(.degrees(Double(59 - index * 17)))
+                    .offset(x: -31 + CGFloat(index * 6), y: 21 + CGFloat(index * 7))
             }
-            Image(systemName: "sparkle").font(.footnote).foregroundStyle(.white).offset(x: -26, y: -18)
-            Circle().fill(Theme.peachSoft).frame(width: 4, height: 4).offset(x: 20, y: 29)
+            Image(systemName: "sparkle").font(.caption).foregroundStyle(.white).offset(x: -21, y: -31)
+            Image(systemName: "sparkle").font(.footnote).foregroundStyle(Theme.tealLight).offset(x: -30, y: 5)
+            Circle().fill(Theme.peachSoft).frame(width: 5, height: 5).offset(x: 22, y: 32)
+            Circle().fill(.white).frame(width: 4, height: 4).offset(x: 14, y: 39)
+            Circle().fill(Theme.tealLight).frame(width: 4, height: 4).offset(x: -10, y: 41)
         }
-        .frame(width: 60, height: 64)
-        .shadow(color: Theme.peachDeep.opacity(0.16), radius: 5, y: 3)
-        .phaseAnimator(reduceMotion ? [false] : [false, true]) { content, raised in
-            content
-                .rotationEffect(.degrees(raised ? 5 : -4), anchor: .top)
-                .offset(y: raised ? -2 : 1)
-        } animation: { _ in .easeInOut(duration: 1.65) }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
@@ -176,7 +237,7 @@ private struct TonightNearbyBanner: View {
     }
 }
 
-private struct DiscoveryActions: View {
+struct DiscoveryActions: View {
     let pass: () -> Void
     let like: () -> Void
 
@@ -185,7 +246,7 @@ private struct DiscoveryActions: View {
             Button(action: pass) {
                 VStack(spacing: 2) {
                     Image(systemName: "xmark").font(.title2.bold())
-                    Text("Pass").font(.caption.bold())
+                    Text(verbatim: "Pass").font(.caption.bold())
                 }
                 .foregroundStyle(Theme.tealDeep)
                 .frame(width: 78, height: 58)
@@ -222,7 +283,7 @@ private struct DiscoveryActions: View {
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.peachGradient)
                     }
-                    Text("Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(verbatim: "Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
                 .shadow(color: Theme.peachDeep.opacity(0.36), radius: 2, y: 2)
@@ -252,11 +313,11 @@ private struct ReactionGel: View {
         ZStack {
             if kiss {
                 shape.fill(LinearGradient(
-                    colors: [Color(hex: 0xFFBC72), Color(hex: 0xFF795C), Color(hex: 0xFF537B)],
+                    colors: [Color(hex: 0xFFC276), Color(hex: 0xFF894D), Color(hex: 0xFF6443)],
                     startPoint: .topLeading, endPoint: .bottomTrailing))
             } else {
                 shape.fill(LinearGradient(
-                    colors: [.white, Color(hex: 0xE5F0F0), Color(hex: 0xC5E5E2)],
+                    colors: [.white, Color(hex: 0xF8FCFB), Color(hex: 0xDBF1EE)],
                     startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             shape.fill(EllipticalGradient(colors: [.white.opacity(0.60), .clear],
@@ -299,6 +360,7 @@ struct DiscoverView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+        .onChange(of: profiles.first?.id) { player.stop() }
         .onDisappear { player.stop() }
     }
 
@@ -350,13 +412,15 @@ struct DiscoverView: View {
                 profiles.removeAll { $0.id == profile.id }
             }
             .padding(.top, 18)
-            PeachCharm().offset(x: 15, y: -8)
+            PeachCharm().offset(x: 15, y: -6)
         }
     }
 
     private func lockedDiscoverCard(_ profile: Profile) -> some View {
-        VoiceFirstSquareCard(profile: profile, onContinue: {
-            Task { await unlock(profile) }
+        VoiceFirstSquareCard(profile: profile, onPass: {
+            Task { await pass(profile) }
+        }, onUnlock: {
+            await unlock(profile)
         }) {
             nearbyBanner
         }

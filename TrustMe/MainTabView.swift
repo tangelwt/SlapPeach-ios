@@ -53,6 +53,7 @@ struct MainTabView: View {
                     .background {
                         // Fade out the scrolling text without a solid footer.
                         Rectangle().fill(.ultraThinMaterial)
+                            .opacity(0.32)
                             .environment(\.colorScheme, .light)
                             .mask(LinearGradient(colors: [.clear, .white], startPoint: .top,
                                                  endPoint: UnitPoint(x: 0.5, y: 0.45)))
@@ -64,42 +65,40 @@ struct MainTabView: View {
     }
 }
 
-/// Both sides follow the same circle as the peach. Small tangent arcs
-/// soften the junctions between the straight edges and the concave cutout.
+/// One continuous band. Only the upper edge dips behind the floating peach.
 private struct PeachDockShape: Shape {
     static let peachSize: CGFloat = 64
     static let lift: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
-        guard rect.width > 0, rect.height > 0 else { return Path() }
-        let center = CGPoint(x: rect.midX, y: rect.midY - Self.lift)
-        let radius = Self.peachSize / 2 + 5
-        let outer = min(23, rect.height / 2)
-        let fillet = min(9, rect.height / 5)
-        let distance = radius + fillet
-        let top = asin(min(1, (center.y - rect.minY - fillet) / distance))
-        let bottom = asin(min(1, (rect.maxY - fillet - center.y) / distance))
-        let topJoin = CGPoint(x: center.x - distance * cos(top), y: rect.minY + fillet)
-        let bottomJoin = CGPoint(x: center.x - distance * cos(bottom), y: rect.maxY - fillet)
-
-        var left = Path()
-        left.move(to: CGPoint(x: rect.minX + outer, y: rect.minY))
-        left.addLine(to: CGPoint(x: topJoin.x, y: rect.minY))
-        left.addArc(center: topJoin, radius: fillet, startAngle: .degrees(-90),
-                    endAngle: .radians(Double(top)), clockwise: false)
-        left.addArc(center: center, radius: radius, startAngle: .radians(.pi + Double(top)),
-                    endAngle: .radians(.pi - Double(bottom)), clockwise: true)
-        left.addArc(center: bottomJoin, radius: fillet, startAngle: .radians(-Double(bottom)),
-                    endAngle: .degrees(90), clockwise: false)
-        left.addLine(to: CGPoint(x: rect.minX + outer, y: rect.maxY))
-        left.addArc(center: CGPoint(x: rect.minX + outer, y: rect.maxY - outer), radius: outer,
+        let x = rect.midX
+        let y = rect.minY
+        let radius = min(23, rect.height / 2)
+        let neck = Self.peachSize / 2
+        var band = Path()
+        band.move(to: CGPoint(x: rect.minX + radius, y: y))
+        band.addLine(to: CGPoint(x: x - neck - 19, y: y))
+        band.addCurve(to: CGPoint(x: x - neck + 2, y: y + 16),
+                      control1: CGPoint(x: x - neck - 5, y: y),
+                      control2: CGPoint(x: x - neck - 2, y: y + 6))
+        band.addCurve(to: CGPoint(x: x + neck - 2, y: y + 16),
+                      control1: CGPoint(x: x - neck + 10, y: y + 36),
+                      control2: CGPoint(x: x + neck - 10, y: y + 36))
+        band.addCurve(to: CGPoint(x: x + neck + 19, y: y),
+                      control1: CGPoint(x: x + neck + 2, y: y + 6),
+                      control2: CGPoint(x: x + neck + 5, y: y))
+        band.addLine(to: CGPoint(x: rect.maxX - radius, y: y))
+        band.addArc(center: CGPoint(x: rect.maxX - radius, y: y + radius), radius: radius,
+                    startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        band.addArc(center: CGPoint(x: rect.maxX - radius, y: rect.maxY - radius), radius: radius,
+                    startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        band.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+        band.addArc(center: CGPoint(x: rect.minX + radius, y: rect.maxY - radius), radius: radius,
                     startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-        left.addArc(center: CGPoint(x: rect.minX + outer, y: rect.minY + outer), radius: outer,
+        band.addArc(center: CGPoint(x: rect.minX + radius, y: y + radius), radius: radius,
                     startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
-        left.closeSubpath()
-        var dock = left
-        dock.addPath(left, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * rect.midX, ty: 0))
-        return dock
+        band.closeSubpath()
+        return band
     }
 }
 
@@ -113,14 +112,14 @@ private struct DockGlass: View {
                 shape.fill(Theme.glassBright)
             } else {
                 shape.fill(LinearGradient(
-                    colors: [.white.opacity(0.76), Theme.glassBright.opacity(0.58), .white.opacity(0.46)],
+                    colors: [.white.opacity(0.29), Theme.glassBright.opacity(0.10), .white.opacity(0.16)],
                     startPoint: .top, endPoint: .bottom))
                     .glassEffect(.clear, in: shape)
                     .clipShape(shape)
                     .environment(\.colorScheme, .light)
             }
-            shape.stroke(.white.opacity(0.54), lineWidth: 6)
-                .blur(radius: 2.8)
+            shape.stroke(.white.opacity(0.36), lineWidth: 4)
+                .blur(radius: 2.2)
                 .clipShape(shape)
             shape.stroke(LinearGradient(
                 colors: [.white, .white.opacity(0.38), .white.opacity(0.86)],

@@ -270,12 +270,16 @@ struct VoiceBar: View {
     }
 }
 
+/// Pass is immediately available. An early reaction can start playback,
+/// but only a new tap on the unlocked profile can send a like.
 struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
-    var continueTitle: LocalizedStringKey = "Continue"
-    let onContinue: () -> Void
+    let onPass: () -> Void
+    let onUnlock: () async -> Void
     @ViewBuilder var banner: Banner
     @StateObject private var player = VoicePlayer()
+    @State private var showHint = false
+    @State private var unlocking = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -284,16 +288,38 @@ struct VoiceFirstSquareCard<Banner: View>: View {
             VoiceBar(player: player, profile: profile)
                 .padding(.top, -VoiceBar.overlap)
             banner.padding(.top, 8)
-            Button(continueTitle) {
-                player.stop()
-                onContinue()
+            if showHint && !player.didPlay {
+                Text("Listen to the intro, then tap again to like.")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.top, 8)
             }
-            .buttonStyle(.jellyPrimary)
-            .disabled(!player.didPlay)
-            .controlSize(.large)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 12)
+            DiscoveryActions(pass: {
+                player.stop()
+                onPass()
+            }, like: {
+                if player.didPlay {
+                    unlock()
+                } else {
+                    showHint = true
+                    if !player.isPlaying { player.toggle(urlString: profile.voiceUrl) }
+                }
+            })
+            .padding(.top, 16)
+            .disabled(unlocking)
+        }
+        .onChange(of: player.didPlay) { _, finished in
+            if finished { unlock() }
         }
         .onDisappear { player.stop() }
+    }
+
+    private func unlock() {
+        guard player.didPlay, !unlocking else { return }
+        unlocking = true
+        Task {
+            await onUnlock()
+            unlocking = false
+        }
     }
 }

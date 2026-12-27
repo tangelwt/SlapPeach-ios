@@ -99,6 +99,7 @@ struct LikesResponse: Codable {
 
 struct ChatMessage: Codable, Identifiable, Hashable {
     let id: String
+    var attachmentBytes: Int?
     let body: String
     let createdAt: String
     let fromMe: Bool

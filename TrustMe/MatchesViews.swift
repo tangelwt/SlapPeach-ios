@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import QuickLook
+import UniformTypeIdentifiers
 
 struct MatchesListView: View {
     /// Set while a chat is pushed so MainTabView hides the dock and
@@ -217,6 +220,109 @@ struct MatchesListView: View {
     }
 }
 
+private struct ChatUpload: Transferable {
+    let name: String
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { file in
+            try ChatUpload(url: file.file)
+        }
+        FileRepresentation(importedContentType: .movie) { file in
+            try ChatUpload(url: file.file)
+        }
+    }
+
+    init(url: URL) throws {
+        let maximum = 25 * 1024 * 1024
+        let attributes = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard attributes.isRegularFile == true, let size = attributes.fileSize, size > 0 else {
+            throw APIClientError.message("Choose a non-empty file.")
+        }
+        guard size <= maximum else { throw APIClientError.message("Attachments must be 25 MB or smaller.") }
+        name = url.lastPathComponent
+        data = try Data(contentsOf: url)
+        guard data.count <= maximum else { throw APIClientError.message("Attachments must be 25 MB or smaller.") }
+    }
+
+    static func document(_ url: URL) async throws -> Self {
+        let granted = url.startAccessingSecurityScopedResource()
+        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+        return try Self(url: url)
+    }
+}
+
+private struct AttachmentPicker: View {
+    let send: (ChatUpload) async -> Void
+    @Binding var errorMessage: String?
+    @State private var showingMedia = false
+    @State private var video = false
+    @State private var showingFiles = false
+    @State private var item: PhotosPickerItem?
+    @State private var pending: ChatUpload?
+    @State private var loading = false
+
+    var body: some View {
+        Menu {
+            Button("Photo", systemImage: "photo") { pickMedia(video: false) }
+            Button("Video", systemImage: "video") { pickMedia(video: true) }
+            Button("File", systemImage: "doc") { showingFiles = true }
+        } label: {
+            Group {
+                if loading {
+                    ProgressView().tint(Theme.ink)
+                } else {
+                    Image(systemName: "plus").font(.title3.bold()).foregroundStyle(Theme.ink)
+                }
+            }
+            .frame(width: 42, height: 42)
+            .background { JellyGlassSurface(shape: Circle()) }
+            .contentShape(Circle())
+        }
+        .accessibilityLabel("Add attachment")
+        .accessibilityIdentifier("chat.attachment")
+        .disabled(loading)
+        .photosPicker(isPresented: $showingMedia, selection: $item,
+                      matching: video ? .videos : .images, preferredItemEncoding: .current)
+        .onChange(of: item) { _, value in
+            guard let value else { return }
+            Task {
+                defer { item = nil }
+                await prepare {
+                    guard let file = try await value.loadTransferable(type: ChatUpload.self) else {
+                        throw APIClientError.message("Could not open the attachment.")
+                    }
+                    return file
+                }
+            }
+        }
+        .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.data]) { result in
+            Task { await prepare { try await ChatUpload.document(result.get()) } }
+        }
+        .alert("Send attachment?", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), presenting: pending) { file in
+            Button("Send") { Task { await send(file) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { file in
+            Text(verbatim: file.name + " · " + ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
+        }
+    }
+
+    private func pickMedia(video: Bool) {
+        self.video = video
+        showingMedia = true
+    }
+
+    private func prepare(_ load: () async throws -> ChatUpload) async {
+        loading = true
+        errorMessage = nil
+        defer { loading = false }
+        do { pending = try await load() }
+        catch { errorMessage = error.localizedDescription }
+    }
+}
+
 struct ChatView: View {
     let match: MatchSummary
     @Binding var dockHidden: Bool
@@ -232,6 +338,8 @@ struct ChatView: View {
     @State private var errorMessage: String?
     @State private var sending = false
     @FocusState private var inputFocused: Bool
+    @State private var previewURL: URL?
+    @State private var openingID: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -241,7 +349,7 @@ struct ChatView: View {
                         ForEach(messages) { message in
                             HStack {
                                 if message.fromMe { Spacer() }
-                                Text(message.body)
+                                messageContent(message)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 10)
                                     .foregroundStyle(message.fromMe ? Color.white : Theme.ink)
@@ -260,6 +368,8 @@ struct ChatView: View {
                     .padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .contentShape(Rectangle())
+                .onTapGesture { inputFocused = false }
                 .onChange(of: messages.count) { _, _ in
                     if let last = messages.last {
                         proxy.scrollTo(last.id, anchor: .bottom)
@@ -273,7 +383,9 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                AttachmentPicker(send: sendAttachment, errorMessage: $errorMessage)
+                    .disabled(sending)
                 TextField("Message", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
@@ -307,6 +419,17 @@ struct ChatView: View {
             .background(Theme.glassBright.opacity(0.15))
         }
         .background(ScreenBackground(page: .matches))
+        .gesture(DismissKeyboardOnBackgroundTap())
+        .quickLookPreview($previewURL)
+        .onChange(of: previewURL) { oldURL, newURL in
+            if let oldURL, oldURL != newURL {
+                let folder = oldURL.deletingLastPathComponent()
+                if UUID(uuidString: folder.lastPathComponent) != nil &&
+                    folder.deletingLastPathComponent().standardizedFileURL == FileManager.default.temporaryDirectory.standardizedFileURL {
+                    try? FileManager.default.removeItem(at: folder)
+                }
+            }
+        }
         .navigationTitle(match.profile.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -322,10 +445,80 @@ struct ChatView: View {
         .task { await load() }
     }
 
+    @ViewBuilder
+    private func messageContent(_ message: ChatMessage) -> some View {
+        if let bytes = message.attachmentBytes {
+            Button {
+                Task { await openAttachment(message) }
+            } label: {
+                HStack(spacing: 8) {
+                    if openingID == message.id {
+                        ProgressView()
+                    } else {
+                        Image(systemName: attachmentIcon(message.body)).font(.title2)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: message.body).lineLimit(2).truncationMode(.middle)
+                        Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
+                            .font(.caption)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .disabled(openingID != nil)
+        } else {
+            Text(message.body)
+        }
+    }
+
+    private func attachmentIcon(_ name: String) -> String {
+        let type = UTType(filenameExtension: (name as NSString).pathExtension)
+        if type?.conforms(to: .image) == true { return "photo" }
+        if type?.conforms(to: .movie) == true { return "film" }
+        return "doc.fill"
+    }
+
+    private func openAttachment(_ message: ChatMessage) async {
+        guard openingID == nil else { return }
+        openingID = message.id
+        errorMessage = nil
+        defer { openingID = nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            let name = (message.body as NSString).lastPathComponent
+            guard !name.isEmpty, name != ".", name != "..", name != "/" else {
+                throw APIClientError.invalidResponse
+            }
+            let data = try await APIClient.shared.attachment(matchId: match.id, messageId: message.id)
+            guard data.count == message.attachmentBytes else { throw APIClientError.invalidResponse }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let file = folder.appendingPathComponent(name)
+            try data.write(to: file, options: [.atomic, .completeFileProtection])
+            previewURL = file
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func sendAttachment(_ upload: ChatUpload) async {
+        guard !sending else { return }
+        sending = true
+        errorMessage = nil
+        defer { sending = false }
+        do {
+            let message = try await APIClient.shared.sendAttachment(matchId: match.id, filename: upload.name, data: upload.data)
+            messages.append(message)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func load() async {
         do {
             let chat = try await APIClient.shared.chat(matchId: match.id)
-            messages = chat.messages
+            let loadedIDs = Set(chat.messages.map(\.id))
+            messages = chat.messages + messages.filter { !loadedIDs.contains($0.id) }
         } catch {
             errorMessage = error.localizedDescription
         }

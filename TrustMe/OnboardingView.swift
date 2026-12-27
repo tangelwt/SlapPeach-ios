@@ -41,6 +41,13 @@ struct ProfileEditor: View {
     @State private var appearance: String
     @State private var showBasics: Bool
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showPhotoSources = false
+    @State private var showLibrary = false
+    @State private var showCamera = false
+    @State private var photoError: String?
+    @State private var removeVoice = false
+    @State private var confirmVoiceRemoval = false
+    private let photoLimit = 5
     @State private var preview: Photo?
     @State private var status: String?
     @State private var busy = false
@@ -82,7 +89,7 @@ struct ProfileEditor: View {
     }
 
     private var voiceURL: String? {
-        recorder.fileURL?.absoluteString ?? draft.voiceUrl
+        recorder.fileURL?.absoluteString ?? (removeVoice ? nil : draft.voiceUrl)
     }
 
     /// Profile completion as a percentage (0-100). Only the first
@@ -185,18 +192,36 @@ struct ProfileEditor: View {
         }
         .background(ScreenBackground(page: embedded ? .profile : .editor))
         .scrollDismissesKeyboard(.interactively)
+        .gesture(DismissKeyboardOnBackgroundTap())
         .fontDesign(.rounded)
         .environment(\.colorScheme, .light)
+        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
         .onChange(of: pickerItem) { _, item in
-            if let item { Task { await addPhoto(item) } }
+            if let item { Task { await addPhoto(from: item) } }
         }
+        .fullScreenCover(isPresented: $showCamera) {
+            ProfileCamera { image in
+                showCamera = false
+                if let image { Task { await addPhoto(cameraImage: image) } }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Add a photo", isPresented: Binding(
+            get: { photoError != nil }, set: { if !$0 { photoError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(photoError ?? "") }
         .fullScreenCover(item: $preview) { photo in
             FullScreenPhotoViewer(photo: photo) { preview = nil }
         }
         .onDisappear {
             requestingMic = false
             player.stop()
-            recorder.discard()
+            if showCamera || preview != nil || showLibrary {
+                if recorder.isRecording { recorder.stop() }
+            } else {
+                recorder.discard()
+            }
         }
     }
 
@@ -300,7 +325,7 @@ struct ProfileEditor: View {
             HStack {
                 EditorHeading("Add photos", icon: "camera.fill")
                 Spacer()
-                Text("\(draft.photos.count) of 6 added")
+                Text("\(draft.photos.count) of \(max(photoLimit, draft.photos.count)) added")
                     .font(.caption2.bold())
                     .foregroundStyle(Theme.peachDeep)
                     .padding(.horizontal, 8)
@@ -327,7 +352,7 @@ struct ProfileEditor: View {
                 Image(systemName: "lightbulb.fill").foregroundStyle(Theme.apricot)
                 Text("Tip: Photos with you smiling get more slaps.")
                 Spacer(minLength: 0)
-                if draft.photos.count >= 5 {
+                if draft.photos.count > photoLimit {
                     photoSlot(5).frame(width: 54, height: 46)
                 }
             }
@@ -335,6 +360,11 @@ struct ProfileEditor: View {
             .foregroundStyle(Theme.tealDeep)
         }
         .profileCard()
+        .confirmationDialog("Add a photo", isPresented: $showPhotoSources, titleVisibility: .visible) {
+            Button("Choose from photos") { showLibrary = true }
+            Button("Take a photo") { Task { await openCamera() } }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     @ViewBuilder
@@ -372,7 +402,7 @@ struct ProfileEditor: View {
             .buttonStyle(.plain)
             .accessibilityLabel("View photo \(index + 1)")
         } else {
-            PhotosPicker(selection: $pickerItem, matching: .images) {
+            Button { showPhotoSources = true } label: {
                 shape.fill(LinearGradient(colors: [Color(hex: 0xDFF1ED), Color(hex: 0xC3E6DF)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay { shape.strokeBorder(.white.opacity(0.90), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
@@ -478,14 +508,18 @@ struct ProfileEditor: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 recordButton
                 HStack(spacing: 4) {
-                    if recorder.fileURL != nil {
+                    if voiceURL != nil {
                         Button {
                             player.stop()
-                            recorder.discard()
+                            if recorder.fileURL != nil {
+                                recorder.discard()
+                            } else {
+                                confirmVoiceRemoval = true
+                            }
                         } label: {
-                            Image(systemName: "trash").frame(width: 28, height: 28)
+                            Image(systemName: "trash").frame(width: 32, height: 32)
                         }
-                        .accessibilityLabel("Discard recording")
+                        .accessibilityLabel(recorder.fileURL == nil ? "Delete voice intro" : "Discard recording")
                         .profileControl()
                     }
                     Button { player.toggle(urlString: voiceURL) } label: {
@@ -507,11 +541,23 @@ struct ProfileEditor: View {
             Text(LocalizedStringKey(recorder.isRecording ? "Tap to stop" : "Tap the mic to record or re-record"))
                 .font(.caption2.weight(.semibold))
                 .editorTag()
+            if removeVoice && recorder.fileURL == nil {
+                Button("Voice intro will be deleted on save. Undo") { removeVoice = false }
+                    .font(.caption.bold()).tint(Theme.ink)
+                    .padding(.top, 4)
+            }
         }
         .profileCard()
+        .alert("Delete voice intro?", isPresented: $confirmVoiceRemoval) {
+            Button("Delete", role: .destructive) { removeVoice = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This takes effect when you save. Your profile will be hidden until you add a new intro.")
+        }
     }
 
     private var voiceDuration: Int {
+        guard voiceURL != nil else { return 0 }
         let seconds = recorder.fileURL == nil ? draft.voiceSeconds ?? 0 : recorder.seconds
         return min(15, max(0, Int(seconds.rounded())))
     }
@@ -585,24 +631,47 @@ struct ProfileEditor: View {
         .profileCard()
     }
 
-    private func addPhoto(_ item: PhotosPickerItem) async {
-        guard !busy, draft.photos.count < 6 else { return }
+    private func openCamera() async {
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            photoError = String(localized: "Camera unavailable. Choose an existing photo.")
+            return
+        }
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            photoError = String(localized: "Allow camera access in Settings to take a photo.")
+            return
+        }
+        showCamera = true
+    }
+
+    private func addPhoto(from item: PhotosPickerItem? = nil, cameraImage: UIImage? = nil) async {
+        guard !busy, draft.photos.count < photoLimit else { return }
         busy = true
-        status = nil
         defer {
             busy = false
             pickerItem = nil
         }
         do {
-            guard let data = try await item.loadTransferable(type: Data.self),
-                  let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.86) else {
-                throw APIClientError.message(String(localized: "Could not open this photo."))
+            var image = cameraImage
+            if let item, let data = try await item.loadTransferable(type: Data.self) {
+                image = UIImage(data: data)
+            }
+            guard let image else {
+                throw APIClientError.message("Could not open this photo.")
+            }
+            // Normalize orientation, strip capture metadata and fit the JSON upload limit.
+            let ratio = min(1, 2048 / max(1, max(image.size.width, image.size.height)))
+            let size = CGSize(width: image.size.width * ratio, height: image.size.height * ratio)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.84) { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
             }
             let photos = try await APIClient.shared.uploadPhoto(data: jpeg, mime: "image/jpeg")
             draft.photos = photos
             session.me?.photos = photos
         } catch {
-            status = error.localizedDescription
+            photoError = error.localizedDescription
         }
     }
 
@@ -616,6 +685,7 @@ struct ProfileEditor: View {
             if let url = recorder.fileURL {
                 let data = try Data(contentsOf: url)
                 let uploaded = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
+                removeVoice = false
                 draft.voiceUrl = uploaded.voiceUrl
                 draft.voiceSeconds = uploaded.voiceSeconds
                 session.me?.voiceUrl = uploaded.voiceUrl
@@ -661,7 +731,12 @@ struct ProfileEditor: View {
                 "prompts": prompts,
                 "appearanceSelf": appearance,
                 "interests": interests.sorted(),
+                "removeVoice": removeVoice,
             ])
+            if removeVoice && updated.voiceUrl != nil {
+                throw APIClientError.message("The server could not delete this voice intro.")
+            }
+            removeVoice = false
             session.me = updated
             draft = updated
             if embedded {
@@ -678,7 +753,36 @@ struct ProfileEditor: View {
     }
 }
 
-/// Apple Photos-style full-screen viewer: black background, image
+private struct ProfileCamera: UIViewControllerRepresentable {
+    let completion: (UIImage?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(completion) }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let camera = UIImagePickerController()
+        camera.sourceType = .camera
+        camera.cameraCaptureMode = .photo
+        camera.delegate = context.coordinator
+        return camera
+    }
+
+    func updateUIViewController(_ camera: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let completion: (UIImage?) -> Void
+
+        init(_ completion: @escaping (UIImage?) -> Void) { self.completion = completion }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            completion(info[.originalImage] as? UIImage)
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { completion(nil) }
+    }
+}
+
+/// Apple Photos-style full-screen viewer: white background, image
 /// centered, pinch to zoom, double-tap to toggle zoom, swipe down
 /// (or the close button) to dismiss. Replaces the old partial sheet.
 struct FullScreenPhotoViewer: View {
@@ -693,7 +797,7 @@ struct FullScreenPhotoViewer: View {
 
     var body: some View {
         ZStack {
-            Color.black
+            Color.white
                 .opacity(1 - min(dragDown / 500, 0.6))
                 .ignoresSafeArea()
 
@@ -703,7 +807,7 @@ struct FullScreenPhotoViewer: View {
                     .scaledToFit()
             } placeholder: {
                 ProgressView()
-                    .tint(.white)
+                    .tint(Theme.tealDeep)
             }
             .scaleEffect(scale)
             .offset(x: offset.width, y: offset.height + dragDown)
@@ -717,9 +821,9 @@ struct FullScreenPhotoViewer: View {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.headline.bold())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.ink)
                             .frame(width: 44, height: 44)
-                            .jellyPill()
+                            .jellyPill(tone: .frosted)
                             .contentShape(Circle())
                     }
                     .accessibilityLabel("Close")
