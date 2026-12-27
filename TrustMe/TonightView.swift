@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import UserNotifications
 
 struct TonightView: View {
@@ -21,21 +20,15 @@ struct TonightView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Theme.teal
-                    .overlay { Image("TonightWater").resizable().scaledToFill() }
-                    .clipped()
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                ScreenBackground(page: .tonight)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 10) {
                         header
                         titleBlock
                         windowCard
-                        if let session {
+                        if session != nil {
                             avatarRow
-                            // Always show the people list below nearby avatars,
-                            // open or closed, so it can be seen while polishing UI.
+                            slapBar
                             closedPeople
                             if let errorMessage {
                                 Text(errorMessage).foregroundStyle(.white).font(.footnote)
@@ -131,7 +124,7 @@ struct TonightView: View {
         .frame(maxWidth: .infinity, minHeight: 166)
         .padding(.vertical, 13)
         .padding(.horizontal, 18)
-        .background { TonightCountdownGlass() }
+        .jellyGlass(cornerRadius: 36, tone: .sunset)
     }
 
     private func windowLabels(_ session: SessionResponse) -> some View {
@@ -273,6 +266,36 @@ struct TonightView: View {
         }
     }
 
+    private var slapBar: some View {
+        Button(action: onStartSlapping) {
+            HStack(spacing: 9) {
+                JellyOrb(icon: "bolt.fill", fill: true, size: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Slap if you vibe")
+                        .font(.subheadline.bold())
+                    Text("Mutual slaps match instantly tonight")
+                        .font(.caption.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .shadow(color: Theme.lagoon.opacity(0.4), radius: 1, y: 1)
+                Spacer(minLength: 0)
+                Label("Slap", systemImage: "hand.raised.fill")
+                    .font(.subheadline.bold())
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 7)
+                    .jellyGel(in: Capsule(), rim: 2)
+                    .layoutPriority(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .jellyGlass(cornerRadius: 18, tone: .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GelPressStyle())
+        .accessibilityIdentifier("tonight.slap")
+    }
+
     private func parseDate(_ value: String?) -> Date? {
         guard let value else { return nil }
         let formatter = ISO8601DateFormatter()
@@ -360,66 +383,6 @@ struct TonightView: View {
 
 }
 
-/// Keep the art outside the per-second timeline. The center lets the
-/// scrolling backdrop show through while the corners retain their highlights.
-private struct TonightCountdownGlass: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    private let shape = RoundedRectangle(cornerRadius: 36, style: .circular)
-
-    // The approved 1635 × 962 artwork includes a margin of wallpaper.
-    // Sample only the inside of the rim, once, at four source pixels per point.
-    // Nine-slice caps protect the top-left glint and the lower-right wave.
-    private static let reflections: Image? = {
-        let panel = CGRect(x: 56, y: 123, width: 1523, height: 708)
-        guard let pixels = UIImage(named: "TonightGlass")?.cgImage?.cropping(to: panel) else {
-            return nil
-        }
-        return Image(decorative: pixels, scale: 4)
-            .resizable(capInsets: EdgeInsets(top: 46, leading: 76, bottom: 67, trailing: 116))
-    }()
-
-    var body: some View {
-        ZStack {
-            if reduceTransparency {
-                shape.fill(Theme.tealDeep)
-                GlassRim(shape: shape, width: 2)
-            } else {
-                shape.fill(.white.opacity(0.03))
-                    .glassEffect(.clear, in: shape)
-                    .environment(\.colorScheme, .light)
-                if let reflections = Self.reflections {
-                    reflections
-                        .mask { reflectionMask }
-                        .clipShape(shape)
-                }
-            }
-        }
-        .shadow(color: Theme.lagoon.opacity(0.15), radius: 8, y: 5)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var reflectionMask: some View {
-        ZStack {
-            LinearGradient(stops: [
-                .init(color: .white, location: 0.05),
-                .init(color: .white.opacity(0.85), location: 0.15),
-                .init(color: .white.opacity(0.18), location: 0.39),
-                .init(color: .white.opacity(0.18), location: 0.83),
-                .init(color: .white, location: 1)
-            ], startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [
-                .init(color: .white, location: 0),
-                .init(color: .clear, location: 0.11),
-                .init(color: .clear, location: 0.85),
-                .init(color: .white, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [.white, .clear], center: UnitPoint(x: 0.93, y: 0.84),
-                           startRadius: 42, endRadius: 112)
-        }
-    }
-}
-
 /// One compact replay row: avatar, name, voice play, and See profile
 /// once the intro has been heard to the end.
 private struct TonightReplayRow: View {
@@ -429,7 +392,7 @@ private struct TonightReplayRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            avatar
+            GlassAvatar(profile: profile, diameter: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(profile.displayName), \(max(profile.age, 18))")
                     .font(.subheadline.weight(.bold))
@@ -482,22 +445,6 @@ private struct TonightReplayRow: View {
         .padding(.vertical, 9)
         .jellyGlass(cornerRadius: 18, tone: .clear)
         .onDisappear { player.stop() }
-    }
-
-    @ViewBuilder
-    private var avatar: some View {
-        if let photo = profile.avatarUrl {
-            RemotePhoto(url: photo)
-                .frame(width: 42, height: 42)
-                .clipShape(Circle())
-                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
-        } else {
-            Text(String(profile.displayName.prefix(1)))
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
-                .jellyGel(in: Circle(), rim: 2)
-        }
     }
 }
 

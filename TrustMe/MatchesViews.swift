@@ -86,22 +86,7 @@ struct MatchesListView: View {
                                     ForEach(adultMatches) { match in
                                         NavigationLink(value: match) {
                                             VStack(spacing: 6) {
-                                                ZStack(alignment: .bottomTrailing) {
-                                                    JellyGel(shape: Circle(), rim: 2.4)
-                                                        .frame(width: 64, height: 64)
-                                                    if let photo = match.profile.avatarUrl {
-                                                        RemotePhoto(url: photo)
-                                                            .frame(width: 57, height: 57)
-                                                            .clipShape(Circle())
-                                                            .padding(3.5)
-                                                    } else {
-                                                        Text(String(match.profile.displayName.prefix(1))).font(.title.bold()).foregroundStyle(.white).frame(width: 64, height: 64)
-                                                    }
-                                                    Circle()
-                                                        .fill(Theme.tealLight)
-                                                        .frame(width: 12, height: 12)
-                                                        .overlay { Circle().stroke(.white, lineWidth: 1.5) }
-                                                }
+                                                GlassAvatar(profile: match.profile, diameter: 64, showsDot: true)
                                                 Text("\(match.profile.displayName.split(separator: " ").first.map(String.init) ?? match.profile.displayName), \(match.profile.age)")
                                                     .font(.caption.weight(.bold))
                                                     .foregroundStyle(.white)
@@ -148,17 +133,7 @@ struct MatchesListView: View {
                                 ForEach(adultMatches) { match in
                                     NavigationLink(value: match) {
                                         HStack(spacing: 12) {
-                                            ZStack(alignment: .bottomTrailing) {
-                                                if let photo = match.profile.avatarUrl {
-                                                    RemotePhoto(url: photo)
-                                                        .frame(width: 46, height: 46)
-                                                        .clipShape(Circle())
-                                                }
-                                                Circle()
-                                                    .fill(Theme.tealLight)
-                                                    .frame(width: 11, height: 11)
-                                                    .overlay { Circle().stroke(.white, lineWidth: 1.4) }
-                                            }
+                                            GlassAvatar(profile: match.profile, diameter: 48, showsDot: true)
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text("\(match.profile.displayName), \(match.profile.age)")
                                                     .font(.headline.weight(.bold))
@@ -172,6 +147,7 @@ struct MatchesListView: View {
                                             Image(systemName: "heart.fill")
                                                 .foregroundStyle(Theme.peachSoft)
                                         }
+                                        .shadow(color: Theme.lagoon.opacity(0.33), radius: 1, y: 1)
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .jellyGlass(cornerRadius: 16, tone: .clear, rim: 1.9)
@@ -268,15 +244,14 @@ struct ChatView: View {
                                 Text(message.body)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 10)
+                                    .foregroundStyle(message.fromMe ? Color.white : Theme.ink)
                                     .background {
                                         if message.fromMe {
-                                            Capsule().fill(Theme.peachGradient)
+                                            JellyGel(shape: RoundedRectangle(cornerRadius: 18), rim: 2)
                                         } else {
-                                            Capsule().fill(.ultraThinMaterial)
-                                            Capsule().fill(Theme.jellyGlassFill)
+                                            JellyGlassSurface(shape: RoundedRectangle(cornerRadius: 18), rim: 2)
                                         }
                                     }
-                                    .foregroundStyle(.white)
                                 if !message.fromMe { Spacer() }
                             }
                             .id(message.id)
@@ -307,8 +282,9 @@ struct ChatView: View {
                     .onSubmit { Task { await send() } }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .jellyPill()
-                    .foregroundStyle(.white)
+                    .jellyGlass(cornerRadius: 19)
+                    .foregroundStyle(Theme.ink)
+                    .environment(\.colorScheme, .light)
                     .accessibilityIdentifier("chat.input")
                 Button {
                     Task { await send() }
@@ -316,8 +292,9 @@ struct ChatView: View {
                     Image(systemName: "arrow.up")
                         .font(.headline)
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(Theme.peachGradient))
+                        .frame(width: 42, height: 42)
+                        .jellyGel(in: Circle())
+                        .contentShape(Circle())
                 }
                 .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .opacity(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
@@ -327,7 +304,7 @@ struct ChatView: View {
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 8)
-            .background(.ultraThinMaterial)
+            .background(Theme.glassBright.opacity(0.15))
         }
         .background(ScreenBackground(page: .matches))
         .navigationTitle(match.profile.displayName)

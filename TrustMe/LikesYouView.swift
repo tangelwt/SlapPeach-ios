@@ -9,72 +9,74 @@ struct LikesYouView: View {
     var body: some View {
         ZStack {
             ScreenBackground(page: .matches)
-                if loading {
-                    ProgressView()
-                } else if likes.isEmpty {
-                    ContentUnavailableView(
-                        "No likes yet",
-                        systemImage: "heart",
-                        description: Text("When someone likes you, they show up here.")
-                    )
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 16) {
-                            ForEach(likes) { like in
+            if loading {
+                ProgressView()
+            } else if likes.isEmpty {
+                VStack(spacing: 12) {
+                    JellyOrb(icon: "heart.fill", fill: true, size: 54)
+                    Text("No likes yet").font(.title2.bold())
+                    Text("When someone likes you, they show up here.")
+                        .font(.subheadline).multilineTextAlignment(.center)
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(24)
+                .jellyGlass(cornerRadius: 28)
+                .padding(18)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 16) {
+                        ForEach(likes) { like in
+                            if like.profile.isLocked {
+                                VoiceIntroCard(profile: like.profile, continueTitle: "See profile") {
+                                    Task { await unlock(like) }
+                                }
+                            } else {
                                 VStack(alignment: .leading, spacing: 12) {
-                                    if like.profile.isLocked {
-                                        VoiceIntroCard(profile: like.profile, continueTitle: "See profile") {
-                                            Task { await unlock(like) }
-                                        }
-                                    } else {
-                                        HStack(spacing: 12) {
-                                            if let photo = like.profile.avatarUrl {
-                                                RemotePhoto(url: photo)
-                                                    .frame(width: 72, height: 92)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    HStack(spacing: 12) {
+                                        GlassAvatar(profile: like.profile, diameter: 68)
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text("\(like.profile.displayName), \(like.profile.age)")
+                                                .font(.headline)
+                                            Text(like.profile.city)
+                                                .foregroundStyle(.secondary)
+                                            if let comment = like.comment, !comment.isEmpty {
+                                                Text("“\(comment)”")
+                                                    .font(.footnote)
                                             }
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("\(like.profile.displayName), \(like.profile.age)")
-                                                    .font(.headline)
-                                                Text(like.profile.city)
-                                                    .foregroundStyle(.secondary)
-                                                if let comment = like.comment, !comment.isEmpty {
-                                                    Text("“\(comment)”")
-                                                        .font(.footnote)
-                                                }
-                                            }
-                                            Spacer()
                                         }
-                                        HStack {
-                                            Button("Pass") { Task { await pass(like) } }
-                                                .buttonStyle(.jelly)
-                                            Button("Like back") { Task { await likeBack(like) } }
-                                                .buttonStyle(.jellyPrimary)
-                                        }
+                                        Spacer()
+                                    }
+                                    HStack {
+                                        Button("Pass") { Task { await pass(like) } }
+                                            .buttonStyle(.jelly)
+                                        Button("Like back") { Task { await likeBack(like) } }
+                                            .buttonStyle(.jellyPrimary)
                                     }
                                 }
                                 .padding(16)
+                                .foregroundStyle(Theme.ink)
                                 .jellyGlass(cornerRadius: 24)
                             }
                         }
-                        .padding(18)
-                        .padding(.bottom, 110)
                     }
+                    .padding(18)
+                    .padding(.bottom, 110)
                 }
+            }
 
-                if let matched {
-                    Color.black.opacity(0.28).ignoresSafeArea()
-                    MatchBanner(profile: matched) { self.matched = nil }
-                }
+            if let matched {
+                Color.black.opacity(0.28).ignoresSafeArea()
+                MatchBanner(profile: matched) { self.matched = nil }
             }
-            .navigationTitle("Likes")
-            .task { await load() }
-            .refreshable { await load() }
-            .safeAreaInset(edge: .bottom) {
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).padding(.bottom, 8)
-                }
+        }
+        .navigationTitle("Likes")
+        .task { await load() }
+        .refreshable { await load() }
+        .safeAreaInset(edge: .bottom) {
+            if let errorMessage {
+                Text(errorMessage).foregroundStyle(.red).padding(.bottom, 8)
             }
+        }
     }
 
     private func load() async {

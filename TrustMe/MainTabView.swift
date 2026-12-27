@@ -42,73 +42,65 @@ struct MainTabView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if dockVisible {
-            PeachDock(selection: $selection)
-                .padding(.horizontal, 14)
-                .padding(.top, 4)
-                .padding(.bottom, 2)
-                .background {
-                    Rectangle().fill(.ultraThinMaterial)
-                        .environment(\.colorScheme, .light)
-                        .mask(LinearGradient(colors: [.clear, .white], startPoint: .top,
-                                             endPoint: UnitPoint(x: 0.5, y: 0.35)))
-                        .ignoresSafeArea(edges: .bottom)
-                        .allowsHitTesting(false)
-                }
+                PeachDock(selection: $selection)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 2)
+                    .background {
+                        // Fade out the scrolling text without a solid footer.
+                        Rectangle().fill(.ultraThinMaterial)
+                            .environment(\.colorScheme, .light)
+                            .mask(LinearGradient(colors: [.clear, .white], startPoint: .top,
+                                                 endPoint: UnitPoint(x: 0.5, y: 0.45)))
+                            .ignoresSafeArea(edges: .bottom)
+                            .allowsHitTesting(false)
+                    }
             }
         }
     }
 }
 
 private struct PeachDock: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: MainTab
 
     var body: some View {
-        // Five adjacent targets keep the center peach out of both neighboring tabs.
         HStack(spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
             Button { selection = .discover } label: {
-                GelMedallion(diameter: 52) { PeachMark(size: 26, dock: true) }
+                Image("PeachButton")
+                    .resizable()
+                    .frame(width: 64, height: 64)
+                    .clipShape(Circle().inset(by: 2))
                     .background {
-                        if selection == .discover {
-                            RadialGradient(colors: [Theme.peach.opacity(0.82), Theme.apricot.opacity(0.44), .clear],
-                                           center: .center, startRadius: 1, endRadius: 34)
-                                .allowsHitTesting(false)
-                        }
+                        Circle().fill(.white.opacity(0.38))
+                            .overlay { GlassRim(shape: Circle(), width: 2.5) }
                     }
+                    .shadow(color: Theme.peachDeep.opacity(0.32), radius: 5, y: 3)
+                    .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.9 : 0), radius: 8)
+                    .scaleEffect(selection == .discover && !reduceMotion ? 1.06 : 1)
+                    .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
                     .offset(y: -3)
-                    .frame(width: 58, height: 49)
+                    .frame(width: 70, height: 64)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())
             .accessibilityLabel("Slap")
             .accessibilityHint("Opens Discover")
+            .accessibilityAddTraits(selection == .discover ? .isSelected : [])
             .accessibilityIdentifier("dock.peach")
-            tabButton(.matches, title: "Match", icon: "heart.fill")
-            tabButton(.profile, title: "Profile", icon: "person")
+            tabButton(.matches, title: "Match", icon: "heart")
+            tabButton(.profile, title: "Profile", icon: "person.fill")
         }
         .padding(.horizontal, 5)
         .background {
-            dockGlass
-                .frame(height: 49)
+            RoundedRectangle(cornerRadius: 21)
+                .fill(Theme.tealDeep.opacity(0.34))
+                .frame(height: 56)
+                .jellyGlass(cornerRadius: 21, tone: .clear, rim: 2.5)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-        }
-    }
-
-    private var dockGlass: some View {
-        let shape = RoundedRectangle(cornerRadius: 21)
-        return ZStack {
-            if reduceTransparency {
-                shape.fill(Theme.tealDeep)
-            } else {
-                shape.fill(LinearGradient(colors: [Theme.glassBright.opacity(0.23), Theme.teal.opacity(0.26)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .glassEffect(.clear, in: shape)
-                    .environment(\.colorScheme, .light)
-            }
-            GlassRim(shape: shape, width: 2.1)
         }
     }
 
@@ -126,7 +118,7 @@ private struct PeachDock: View {
                         .frame(height: 19)
                 }
                 Text(title)
-                    .font(.caption2.weight(isSelected ? .heavy : .semibold))
+                    .font(.system(.caption2, design: .rounded, weight: isSelected ? .heavy : .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 2) {
@@ -138,8 +130,8 @@ private struct PeachDock: View {
                 .opacity(isSelected ? 1 : 0)
             }
             .foregroundStyle(.white)
-            .shadow(color: Theme.lagoon.opacity(0.36), radius: 1, y: 1)
-            .frame(maxWidth: .infinity, minHeight: 49)
+            .shadow(color: Theme.lagoon.opacity(0.62), radius: 1, y: 1)
+            .frame(maxWidth: .infinity, minHeight: 55)
             .background {
                 if isSelected {
                     RadialGradient(colors: [Theme.peach.opacity(0.82), Theme.apricot.opacity(0.44), .clear],

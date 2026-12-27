@@ -220,18 +220,19 @@ struct VoiceBar: View {
         } label: {
             HStack(spacing: 12) {
                 JellyOrb(icon: player.isPlaying ? "pause.fill" : "play.fill", fill: true, size: 40)
-                VoiceWaveform(isPlaying: player.isPlaying)
+                VoiceWaveform(isPlaying: player.isPlaying, barCount: 28)
                 Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .monospacedDigit()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .jellyGlass(cornerRadius: 20)
+        .buttonStyle(GelPressStyle())
+        .jellyGlass(cornerRadius: 19, rim: 2.5)
         .disabled(profile.voiceUrl == nil)
         .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
     }
@@ -253,6 +254,7 @@ struct VoiceFirstSquareCard: View {
         VStack(spacing: 12) {
             squarePhoto
             VoiceBar(player: player, profile: profile)
+                .padding(.top, -17)
             Button(continueTitle) {
                 player.stop()
                 onContinue()
@@ -276,7 +278,7 @@ struct VoiceFirstSquareCard: View {
                         .blur(radius: player.didPlay ? 0 : 9)
                         .scaleEffect(player.didPlay ? 1 : 1.05)
                     LinearGradient(
-                        colors: [.clear, Theme.tealDeep.opacity(0.45)],
+                        colors: [.clear, Theme.glassMilk.opacity(0.57), Theme.glassBright.opacity(0.96)],
                         startPoint: UnitPoint(x: 0.5, y: 0.55),
                         endPoint: .bottom
                     )
@@ -293,16 +295,15 @@ struct VoiceFirstSquareCard: View {
                         Text(profile.city)
                             .font(.subheadline.weight(.medium))
                     }
-                    .foregroundStyle(.white)
-                    .shadow(color: Theme.tealDeep.opacity(0.45), radius: 2, y: 1)
-                    .padding(16)
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 20)
                 }
             }
             .clipped()
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(0.55), lineWidth: 1.4)
+                GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 3.2)
             }
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 5) {
@@ -315,7 +316,9 @@ struct VoiceFirstSquareCard: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .jellyPill(tone: .frosted)
-                .padding(12)
+                .padding(.top, 15)
+                .padding(.leading, 12)
+                .padding(.trailing, 108)
             }
             .animation(.easeInOut(duration: 0.45), value: player.didPlay)
     }

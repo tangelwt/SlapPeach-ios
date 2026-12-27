@@ -13,7 +13,8 @@ struct DiscoverHubView: View {
                     Button {
                         showPrompts.toggle()
                     } label: {
-                        Text(LocalizedStringKey(showPrompts ? "Swipe" : "Prompts"))
+                        Label(LocalizedStringKey(showPrompts ? "Swipe" : "Prompts"),
+                              systemImage: showPrompts ? "rectangle.stack" : "quote.bubble.fill")
                             .font(.subheadline.bold())
                             .foregroundStyle(Theme.ink)
                             .padding(.horizontal, 12)
@@ -80,6 +81,7 @@ private struct PeachCharm: View {
             Circle().fill(Theme.peachSoft).frame(width: 4, height: 4).offset(x: 20, y: 29)
         }
         .frame(width: 60, height: 64)
+        .shadow(color: Theme.peachDeep.opacity(0.16), radius: 5, y: 3)
         .phaseAnimator(reduceMotion ? [false] : [false, true]) { content, raised in
             content
                 .rotationEffect(.degrees(raised ? 5 : -4), anchor: .top)
@@ -216,6 +218,7 @@ struct DiscoverView: View {
 
             VoiceBar(player: player, profile: profile)
                 .padding(.horizontal, 18)
+                .padding(.top, -15)
 
             HStack(spacing: 10) {
                 JellyOrb(icon: "moon.stars.fill", fill: true, size: 42)
@@ -258,6 +261,7 @@ struct DiscoverView: View {
                     .foregroundStyle(Theme.ink)
                     .frame(width: 86, height: 64)
                     .jellyGlass(cornerRadius: 22)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(GelPressStyle())
 
@@ -286,6 +290,15 @@ struct DiscoverView: View {
                     .frame(height: 60)
                     .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
                     .jellyGel(in: Capsule(), rim: 2.5)
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: "sparkle")
+                            .font(.title3.bold())
+                            .foregroundStyle(.white)
+                            .offset(x: -8, y: -5)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(GelPressStyle())
             }

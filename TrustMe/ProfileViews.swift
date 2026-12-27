@@ -155,8 +155,8 @@ extension View {
         font(.caption2.bold())
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(Theme.glass.opacity(0.76), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.72), lineWidth: 1) }
+            .background(Theme.glass.opacity(0.68), in: Capsule())
+            .overlay { GlassRim(shape: Capsule(), width: 1.7) }
     }
 }
 
@@ -472,14 +472,15 @@ struct SafetyCards: View {
                 .font(.title2)
                 .foregroundStyle(.white)
                 .frame(width: 48, height: 48)
-                .background(Circle().fill(Theme.peachGradient))
+                .jellyGel(in: Circle(), rim: 2.2)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(detail).font(.subheadline).foregroundStyle(Theme.ink.opacity(0.78))
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Theme.ink)
         .jellyGlass(cornerRadius: 22)
     }
 }

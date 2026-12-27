@@ -154,11 +154,11 @@ struct ProfileEditor: View {
             .disabled(busy)
             .padding(.horizontal, 17)
             .padding(.top, 5)
-            // Clear the floating dock (49pt + safe area) so Save can
+            // Clear the floating dock so Save can
             // always be scrolled fully above it and tapped.
             .padding(.bottom, embedded ? 110 : 24)
         }
-        .background(ScreenBackground(page: .editor))
+        .background(ScreenBackground(page: embedded ? .profile : .editor))
         .scrollDismissesKeyboard(.interactively)
         .fontDesign(.rounded)
         .environment(\.colorScheme, .light)
@@ -204,7 +204,8 @@ struct ProfileEditor: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
         }
         .editorCard()
     }
@@ -236,7 +237,8 @@ struct ProfileEditor: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
         }
         .editorCard()
     }
@@ -346,7 +348,8 @@ struct ProfileEditor: View {
             .accessibilityLabel("View photo \(index + 1)")
         } else {
             PhotosPicker(selection: $pickerItem, matching: .images) {
-                shape.fill(Theme.glass.opacity(0.45))
+                shape.fill(LinearGradient(colors: [Theme.glassBright.opacity(0.7), Theme.glass.opacity(0.32)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay { shape.strokeBorder(.white.opacity(0.90), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
                     .overlay {
                         VStack(spacing: 4) {
@@ -412,7 +415,8 @@ struct ProfileEditor: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
+            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
             .padding(.top, -6)
         }
         .editorCard()
@@ -516,12 +520,11 @@ struct ProfileEditor: View {
     private var basicsCard: some View {
         DisclosureGroup(isExpanded: $showBasics) {
             VStack(spacing: 8) {
-                TextField("Name", text: $draft.displayName)
-                TextField("Job", text: $draft.job)
-                TextField("City", text: $draft.city)
-                TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6)
+                TextField("Name", text: $draft.displayName).jellyField()
+                TextField("Job", text: $draft.job).jellyField()
+                TextField("City", text: $draft.city).jellyField()
+                TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6).jellyField()
             }
-            .textFieldStyle(ProfileFieldStyle())
             HStack {
                 Text("How you describe your appearance").font(.subheadline)
                 Spacer()
@@ -638,13 +641,6 @@ struct ProfileEditor: View {
     }
 }
 
-private struct ProfileFieldStyle: TextFieldStyle {
-    func _body(configuration: TextField<Self._Label>) -> some View {
-        configuration.padding(10)
-            .background(Theme.glassMilk, in: RoundedRectangle(cornerRadius: 12))
-    }
-}
-
 /// Apple Photos-style full-screen viewer: black background, image
 /// centered, pinch to zoom, double-tap to toggle zoom, swipe down
 /// (or the close button) to dismiss. Replaces the old partial sheet.
@@ -685,8 +681,9 @@ struct FullScreenPhotoViewer: View {
                         Image(systemName: "xmark")
                             .font(.headline.bold())
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(.white.opacity(0.18), in: Circle())
+                            .frame(width: 44, height: 44)
+                            .jellyPill()
+                            .contentShape(Circle())
                     }
                     .accessibilityLabel("Close")
                 }

@@ -39,7 +39,9 @@ struct PaidMatchView: View {
             .padding(18)
             .padding(.bottom, 110)
         }
-        .background(ScreenBackground())
+        .foregroundStyle(Theme.ink)
+        .background(ScreenBackground(page: .premium))
+        .environment(\.colorScheme, .light)
         .navigationTitle("Paid matches")
         .task { await load() }
         .refreshable { await load() }
@@ -47,13 +49,18 @@ struct PaidMatchView: View {
 
     private var walletCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Diamonds")
-                .font(.headline)
-            Text("\(wallet?.diamonds ?? session.me?.diamonds ?? 0)")
-                .font(.largeTitle.bold())
+            HStack(spacing: 14) {
+                JellyOrb(icon: "diamond.fill", fill: true, size: 50)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Diamonds").font(.subheadline.bold())
+                    Text("\(wallet?.diamonds ?? session.me?.diamonds ?? 0)")
+                        .font(.largeTitle.bold())
+                        .monospacedDigit()
+                }
+            }
             Text("Paid matches use diamonds. Demo packs add diamonds in this local app. No real payment is taken.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
             if let packs = wallet?.packs {
                 ForEach(packs) { pack in
                     Button(buying ? "Adding…" : "Buy \(pack.label)") {
@@ -73,14 +80,16 @@ struct PaidMatchView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title).font(.title3.bold())
-                Spacer()
+                Spacer(minLength: 0)
                 Text("\(cost) diamonds")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.peachDeep)
+                    .editorTag()
+                Image(systemName: "chevron.right").font(.caption.bold())
             }
             Text(detail)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,7 +145,9 @@ struct AvatarMatchView: View {
             .padding(18)
             .padding(.bottom, 110)
         }
-        .background(ScreenBackground())
+        .foregroundStyle(Theme.ink)
+        .background(ScreenBackground(page: .premium))
+        .environment(\.colorScheme, .light)
         .navigationTitle("AI avatar match")
         .task { await loadQuote() }
         .alert("Charge diamonds?", isPresented: $confirm) {
@@ -151,13 +162,12 @@ struct AvatarMatchView: View {
 
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Cost before charging")
-                .font(.headline)
+            EditorHeading("Cost before charging", icon: "diamond.fill")
             Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
             Text("This compares adult profile photos for palette and lighting. It does not infer body type, marital status, or other sensitive traits.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,7 +179,7 @@ struct AvatarMatchView: View {
             Label("Locked", systemImage: "lock.fill")
                 .font(.headline)
             Text("Your diamond balance is too low for AI avatar match. Buy diamonds on Paid matches, then come back.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -233,7 +243,9 @@ struct PreferenceMatchView: View {
             .padding(18)
             .padding(.bottom, 110)
         }
-        .background(ScreenBackground())
+        .foregroundStyle(Theme.ink)
+        .background(ScreenBackground(page: .premium))
+        .environment(\.colorScheme, .light)
         .navigationTitle("Preference match")
         .task { await load() }
         .alert("Charge diamonds?", isPresented: $confirm) {
@@ -248,13 +260,12 @@ struct PreferenceMatchView: View {
 
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("爱好对对碰")
-                .font(.headline)
+            EditorHeading("爱好对对碰", icon: "heart.fill")
             Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
             Text("Recommendations use only fields adults filled in themselves. Photos are not used to guess body type, marital status, or other sensitive traits. Ages stay 18 or older.")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -300,7 +311,7 @@ struct PreferenceMatchView: View {
             Label("Locked", systemImage: "lock.fill")
                 .font(.headline)
             Text("Your diamond balance is too low for preference match. Buy diamonds on Paid matches, then come back.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.ink.opacity(0.77))
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -341,7 +352,7 @@ private func resultList(_ result: PaidMatchResponse) -> some View {
     VStack(alignment: .leading, spacing: 12) {
         Text(LocalizedStringKey(result.note))
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.ink.opacity(0.77))
         Text("\(result.suggestions.count) adults · charged \(result.cost) diamonds · \(result.diamonds) left")
             .font(.subheadline.weight(.semibold))
         ForEach(result.suggestions) { suggestion in
@@ -367,15 +378,11 @@ struct PaidSuggestionCard: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    if let photo = profile.avatarUrl {
-                        RemotePhoto(url: photo)
-                            .frame(width: 72, height: 92)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
+                    GlassAvatar(profile: profile, diameter: 70)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(profile.displayName), \(profile.age)")
                             .font(.headline)
-                        Text(profile.city).foregroundStyle(.secondary)
+                        Text(profile.city).foregroundStyle(Theme.ink.opacity(0.77))
                         if let appearance = profile.appearanceSelf, !appearance.isEmpty {
                             Text("Describes themselves as \(appearance)")
                                 .font(.footnote)
@@ -385,8 +392,7 @@ struct PaidSuggestionCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Why this match")
-                    .font(.subheadline.weight(.bold))
+                EditorHeading("Why this match", icon: "sparkles")
                 ForEach(suggestion.reasons, id: \.self) { reason in
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
@@ -396,7 +402,7 @@ struct PaidSuggestionCard: View {
                 }
                 Text("You only pay when you confirm. Cancel keeps your diamonds.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.ink.opacity(0.77))
             }
         }
         .padding(16)

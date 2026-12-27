@@ -7,6 +7,8 @@ import SwiftUI
 struct MuseDatesView: View {
     @State private var index = 0
     @State private var decided: String?
+    @State private var showingAll = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Candidate: Identifiable {
         let id = UUID()
@@ -70,16 +72,16 @@ struct MuseDatesView: View {
         let summary: String
         let when: LocalizedStringKey
         let score: Int
-        let colors: [Color]
+        let mint: Bool
     }
 
     private let pastChats: [PastChat] = [
         PastChat(museName: "Milo", summary: "Loved tacos, dogs & slow mornings",
-                 when: "2h", score: 87, colors: [Color(hex: 0xC77DFF), Color(hex: 0xFF8FA3)]),
+                 when: "2h", score: 87, mint: false),
         PastChat(museName: "Juni", summary: "Into hiking, playlists & bad puns",
-                 when: "Yesterday", score: 72, colors: [Color(hex: 0x7BE495), Theme.tealMid]),
+                 when: "Yesterday", score: 72, mint: true),
         PastChat(museName: "Kai", summary: "Bookshops, matcha, astronomy nerd",
-                 when: "Mon", score: 64, colors: [Color(hex: 0x6EC6FF), Color(hex: 0x9D7BFF)]),
+                 when: "Mon", score: 64, mint: false),
     ]
 
     private var candidate: Candidate { candidates[index % candidates.count] }
@@ -103,92 +105,100 @@ struct MuseDatesView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
-            .padding(.bottom, 110)
+            .padding(.bottom, 24)
         }
+        .fontDesign(.rounded)
         .scrollIndicators(.hidden)
-        .background(ScreenBackground(page: .discover))
+        .background(ScreenBackground(page: .muse))
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
+        HStack(spacing: 12) {
+            PeachMark(size: 41)
+                .rotationEffect(.degrees(-14))
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkles").font(.caption.bold()).offset(x: 7)
+                }
+            VStack(alignment: .leading, spacing: 1) {
                 Text("M ass Dates")
-                    .font(.largeTitle.weight(.heavy))
-                    .foregroundStyle(.white)
-                PeachMark(size: 30)
-                Spacer()
-                Image(systemName: "bell.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .jellyGlass(cornerRadius: 22)
-                MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 44)
+                    .font(.system(size: 32, weight: .heavy, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Text("let your AI slap first")
+                    .font(.subheadline.weight(.semibold))
             }
-            Text("let your AI slap first")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.glassBright.opacity(0.9))
+            Spacer(minLength: 0)
+            HStack(spacing: 5) {
+                Circle().fill(Color(hex: 0x65FFAC)).frame(width: 7, height: 7)
+                Text("chatting now").font(.caption.bold())
+            }
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .jellyPill()
         }
+        .foregroundStyle(.white)
+        .shadow(color: Theme.lagoon.opacity(0.25), radius: 2, y: 1)
     }
 
     private var chattingCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(Color.green).frame(width: 8, height: 8)
-                    Text("chatting now").font(.caption.bold())
+        VStack(spacing: 10) {
+            HStack(spacing: 5) {
+                participant("Your AI", name: "Nova", mine: true)
+                ZStack {
+                    Capsule().stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
+                        .frame(height: 1)
+                    JellyOrb(icon: "heart.fill", fill: true, size: 34)
                 }
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .jellyPill(tone: .frosted)
-                Spacer()
-                Text("2 min ago · AI-to-AI")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.glassBright.opacity(0.85))
+                .frame(maxWidth: 86)
+                .padding(.bottom, 25)
+                .accessibilityHidden(true)
+                participant("Their AI", name: candidate.museName, mine: false)
             }
-            HStack(alignment: .top, spacing: 10) {
-                VStack(spacing: 6) {
-                    MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 76)
-                    Text("Your AI").font(.subheadline.bold()).foregroundStyle(.white)
-                    Text(verbatim: "Nova").font(.caption).foregroundStyle(Theme.glassBright.opacity(0.85))
-                }
-                VStack(spacing: 8) {
-                    ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
-                        Text(LocalizedStringKey(pair.element))
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(pair.offset == 1 ? Theme.ink : .white)
-                            .padding(.horizontal, 12).padding(.vertical, 8)
-                            .background(
-                                pair.offset == 1 ? Theme.glassMilk.opacity(0.92) : Theme.teal.opacity(0.55),
-                                in: RoundedRectangle(cornerRadius: 16)
-                            )
-                            .frame(maxWidth: .infinity,
-                                   alignment: pair.offset == 1 ? .trailing : .leading)
-                    }
-                }
-                VStack(spacing: 6) {
-                    MuseOrb(colors: [Theme.peachSoft, Theme.cherry], diameter: 76)
-                    Text("Their AI").font(.subheadline.bold()).foregroundStyle(.white)
-                    Text(verbatim: candidate.museName).font(.caption)
-                        .foregroundStyle(Theme.glassBright.opacity(0.85))
+            VStack(spacing: 7) {
+                ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
+                    let mine = pair.offset.isMultiple(of: 2)
+                    Text(LocalizedStringKey(pair.element))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 13).padding(.vertical, 8)
+                        .background(mine ? Theme.glassBright.opacity(0.90) : Theme.glassMilk, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 16), width: 1.5) }
+                        .padding(mine ? .trailing : .leading, 22)
+                        .frame(maxWidth: .infinity, alignment: mine ? .leading : .trailing)
                 }
             }
-            Divider().overlay(.white.opacity(0.35))
-            HStack {
-                Image(systemName: "sparkles").foregroundStyle(Theme.peachSoft)
+            .id(candidate.id)
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(Theme.peachHighlight)
                 Text("Nova is chatting with \(candidate.museName) for you")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.8))
+                Spacer(minLength: 0)
+                Text("2 min ago · AI-to-AI").font(.caption2)
             }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 1)
         }
         .padding(16)
-        .jellyGlass(cornerRadius: 28)
+        .jellyGlass(cornerRadius: 30, tone: .clear, rim: 3)
+    }
+
+    private func participant(_ role: LocalizedStringKey, name: String, mine: Bool) -> some View {
+        VStack(spacing: 2) {
+            MusePortrait(mine: mine, diameter: 82)
+                .phaseAnimator(reduceMotion ? [false] : [false, true]) { portrait, up in
+                    portrait.offset(y: up == mine ? -2 : 1)
+                        .rotationEffect(.degrees(up == mine ? -3 : 3))
+                } animation: { _ in .easeInOut(duration: 1.8) }
+            Text(verbatim: name).font(.headline.bold())
+            Text(role).font(.caption.weight(.medium))
+        }
+        .frame(maxWidth: .infinity)
+        .foregroundStyle(.white)
+        .shadow(color: Theme.lagoon.opacity(0.32), radius: 2, y: 1)
     }
 
     private var reportCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 40)
+                MusePortrait(mine: true, diameter: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Report from your AI Nova")
                         .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
@@ -205,7 +215,7 @@ struct MuseDatesView: View {
                             Image(systemName: "checkmark")
                                 .font(.caption.weight(.heavy)).foregroundStyle(.white)
                                 .frame(width: 26, height: 26)
-                                .background(Theme.peach, in: Circle())
+                                .jellyGel(in: Circle(), rim: 1.4)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(LocalizedStringKey(pair.element.title))
                                     .font(.subheadline.bold()).foregroundStyle(Theme.ink)
@@ -218,10 +228,11 @@ struct MuseDatesView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: 6) {
                     ZStack {
-                        Circle().stroke(Theme.peachSoft.opacity(0.5), lineWidth: 9)
+                        Circle().fill(Theme.glassBright.opacity(0.58))
+                        Circle().stroke(Theme.teal.opacity(0.11), lineWidth: 9)
                         Circle()
                             .trim(from: 0, to: CGFloat(candidate.compatibility) / 100)
-                            .stroke(Theme.peach, style: StrokeStyle(lineWidth: 9, lineCap: .round))
+                            .stroke(AngularGradient(colors: [Theme.apricot, Theme.peach, Theme.cherry], center: .center), style: StrokeStyle(lineWidth: 9, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: 0) {
                             PeachMark(size: 26)
@@ -243,7 +254,7 @@ struct MuseDatesView: View {
         HStack(spacing: 12) {
             Button {
                 decided = "You said yes. Nova will set it up."
-                withAnimation { index += 1 }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
             } label: {
                 HStack(spacing: 10) {
                     PeachMark(size: 30)
@@ -255,16 +266,13 @@ struct MuseDatesView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 14)
-                .background(
-                    LinearGradient(colors: [Theme.cherry, Theme.peach, Theme.apricot],
-                                   startPoint: .leading, endPoint: .trailing),
-                    in: RoundedRectangle(cornerRadius: 24)
-                )
+                .jellyGel(in: RoundedRectangle(cornerRadius: 23))
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(GelPressStyle())
             Button {
                 decided = "Passed. Nova keeps slapping."
-                withAnimation { index += 1 }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "xmark")
@@ -279,9 +287,10 @@ struct MuseDatesView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 16).padding(.vertical, 14)
-                .jellyGlass(cornerRadius: 24)
+                .jellyGlass(cornerRadius: 24, tone: .clear)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(GelPressStyle())
         }
     }
 
@@ -290,12 +299,16 @@ struct MuseDatesView: View {
             HStack {
                 Text("Past M ass Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
                 Spacer()
-                Text("See all").font(.subheadline.bold()).foregroundStyle(Theme.peachSoft)
-                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.peachSoft)
+                Button(LocalizedStringKey(showingAll ? "Show less" : "See all")) { showingAll.toggle() }
+                    .font(.caption.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .jellyPill()
             }
-            ForEach(pastChats) { chat in
+            ForEach(pastChats.prefix(showingAll ? pastChats.count : 2)) { chat in
                 HStack(spacing: 12) {
-                    MuseOrb(colors: chat.colors, diameter: 48)
+                    MusePortrait(mine: chat.mint, diameter: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: chat.museName).font(.headline).foregroundStyle(.white)
                         Text(LocalizedStringKey(chat.summary))
@@ -310,49 +323,30 @@ struct MuseDatesView: View {
                             Text(verbatim: "\(chat.score)%").font(.caption.bold())
                             Image(systemName: "heart.fill").font(.caption2)
                         }
-                        .foregroundStyle(Theme.peachSoft)
+                        .foregroundStyle(Theme.ink)
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .jellyPill(tone: .clear)
+                        .jellyPill(tone: .frosted)
                     }
                 }
                 .padding(12)
-                .jellyGlass(cornerRadius: 22)
+                .jellyGlass(cornerRadius: 20, tone: .clear)
             }
         }
     }
 }
 
-/// Cute jelly orb standing in for an AI: glossy gradient ball with a
-/// simple smiling face, drawn in code so no image assets are needed.
-private struct MuseOrb: View {
-    let colors: [Color]
+/// Both assistants live on one transparent sheet with one tile per half.
+private struct MusePortrait: View {
+    let mine: Bool
     let diameter: CGFloat
 
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(colors: colors + [colors.last ?? Theme.teal],
-                                     center: UnitPoint(x: 0.35, y: 0.3),
-                                     startRadius: 2, endRadius: diameter * 0.75))
-            Circle()
-                .fill(.white.opacity(0.45))
-                .frame(width: diameter * 0.34, height: diameter * 0.2)
-                .offset(x: -diameter * 0.18, y: -diameter * 0.26)
-                .blur(radius: 3)
-            HStack(spacing: diameter * 0.2) {
-                Capsule().fill(Theme.ink)
-                    .frame(width: diameter * 0.07, height: diameter * 0.12)
-                Capsule().fill(Theme.ink)
-                    .frame(width: diameter * 0.07, height: diameter * 0.12)
-            }
-            .offset(y: -diameter * 0.05)
-            Capsule()
-                .fill(Theme.ink.opacity(0.85))
-                .frame(width: diameter * 0.2, height: diameter * 0.07)
-                .offset(y: diameter * 0.14)
-        }
-        .frame(width: diameter, height: diameter)
-        .shadow(color: (colors.last ?? Theme.teal).opacity(0.45), radius: 8, y: 4)
-        .accessibilityHidden(true)
+        Image("MusePair")
+            .resizable()
+            .frame(width: diameter * 2, height: diameter)
+            .frame(width: diameter, height: diameter, alignment: mine ? .leading : .trailing)
+            .clipped()
+            .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
+            .accessibilityHidden(true)
     }
 }

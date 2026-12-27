@@ -8,8 +8,11 @@ struct RootView: View {
             if !session.bootstrapped {
                 ZStack {
                     ScreenBackground()
-                    ProgressView("Loading Slap Peach")
-                        .tint(.white)
+                    VStack(spacing: 16) {
+                        Image("PeachButton").resizable().frame(width: 82, height: 82)
+                            .accessibilityHidden(true)
+                        ProgressView("Loading Slap Peach").tint(.white).foregroundStyle(.white)
+                    }
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
@@ -19,6 +22,7 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        .fontDesign(.rounded)
         .task { await session.bootstrap() }
     }
 }

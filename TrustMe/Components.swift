@@ -30,29 +30,46 @@ struct ProfileHeroCard: View {
                 .clipped()
 
                 LinearGradient(
-                    colors: [.clear, Theme.glassMilk.opacity(0.24), Theme.glassBright.opacity(0.93)],
-                    startPoint: UnitPoint(x: 0.5, y: 0.61),
+                    colors: [.clear, Theme.glassMilk.opacity(0.66), Theme.glassBright.opacity(0.94)],
+                    startPoint: UnitPoint(x: 0.5, y: 0.46),
                     endPoint: .bottom
                 )
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(profile.displayName), \(max(profile.age, 18))")
-                            .font(.title.bold())
+                        Text(profile.displayName)
+                            .font(.system(.title, design: .rounded, weight: .heavy))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(verbatim: String(max(profile.age, 18)))
+                            .font(.title2.weight(.medium))
                             .foregroundStyle(Theme.ink)
                         Image(systemName: "heart.fill")
                             .font(.subheadline)
                             .foregroundStyle(Theme.peach)
                         Spacer()
-                        if let miles = profile.distanceMiles {
-                            Text("\(miles) mi")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(Theme.teal)
+                    }
+                    if !profile.city.isEmpty || !profile.job.isEmpty {
+                        Label([profile.city, profile.job].filter { !$0.isEmpty }.joined(separator: " · "),
+                              systemImage: "mappin.circle.fill")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                    }
+                    if let interests = profile.interests, !interests.isEmpty {
+                        HStack(spacing: 5) {
+                            ForEach(Array(interests.prefix(3).enumerated()), id: \.offset) { _, interest in
+                                Text(LocalizedStringKey(interest.capitalized))
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(Theme.ink)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .jellyPill(tone: .frosted)
+                            }
                         }
                     }
-                    Text([profile.job, profile.city].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.ink.opacity(0.8))
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
@@ -64,13 +81,14 @@ struct ProfileHeroCard: View {
         .clipShape(frameShape)
         .overlay(alignment: .topLeading) {
             if let miles = profile.distanceMiles {
-                Text("\(miles) mi away")
+                Label("\(miles) mi away", systemImage: "mappin.circle.fill")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .jellyPill(tone: .frosted)
-                    .padding(14)
+                    .padding(.horizontal, 14)
+                    .padding(.top, profile.photos.count > 1 ? 24 : 14)
             }
         }
         .overlay { GlassRim(shape: frameShape, width: 2.8) }
@@ -83,16 +101,20 @@ struct ProfileHeroCard: View {
                             .frame(height: 4)
                     }
                 }
-                .padding(14)
+                .padding(.top, 12)
+                .padding(.leading, 22)
+                .padding(.trailing, 75)
             }
         }
         .overlay {
-            HStack(spacing: 0) {
-                Color.clear.contentShape(Rectangle()).onTapGesture {
-                    photoIndex = max(0, photoIndex - 1)
-                }
-                Color.clear.contentShape(Rectangle()).onTapGesture {
-                    photoIndex = min(profile.photos.count - 1, photoIndex + 1)
+            if profile.photos.count > 1 {
+                HStack(spacing: 0) {
+                    Color.clear.contentShape(Rectangle()).onTapGesture {
+                        photoIndex = max(0, photoIndex - 1)
+                    }
+                    Color.clear.contentShape(Rectangle()).onTapGesture {
+                        photoIndex = min(profile.photos.count - 1, photoIndex + 1)
+                    }
                 }
             }
         }
@@ -167,14 +189,18 @@ struct SafetyMenu: View {
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
-                Form {
-                    Picker("Reason", selection: $reason) {
-                        ForEach(reasons, id: \.self) { Text(LocalizedStringKey($0)) }
+                JellyForm(page: .discover) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Picker("Reason", selection: $reason) {
+                            ForEach(reasons, id: \.self) { Text(LocalizedStringKey($0)) }
+                        }
+                        TextField("Details", text: $details, axis: .vertical)
+                            .jellyField()
+                        if let errorMessage {
+                            Text(errorMessage).foregroundStyle(.red)
+                        }
                     }
-                    TextField("Details", text: $details, axis: .vertical)
-                    if let errorMessage {
-                        Text(errorMessage).foregroundStyle(.red)
-                    }
+                    .editorCard()
                 }
                 .navigationTitle("Report")
                 .toolbar {
@@ -213,11 +239,7 @@ struct MatchBanner: View {
                 .foregroundStyle(Theme.ink)
             Text("You and \(profile.displayName) liked each other.")
                 .foregroundStyle(Theme.ink.opacity(0.7))
-            if let photo = profile.avatarUrl {
-                RemotePhoto(url: photo)
-                    .frame(width: 140, height: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            }
+            GlassAvatar(profile: profile, diameter: 124)
             Button("Keep browsing") { onClose() }
                 .buttonStyle(.jellyPrimary)
         }
@@ -227,47 +249,65 @@ struct MatchBanner: View {
     }
 }
 
+/// Use the same glass ring at every avatar size. The photo fills the
+/// opening, with its edge just under the inner highlight of the ring.
+struct GlassAvatar: View {
+    let profile: Profile
+    let diameter: CGFloat
+    var showsDot = false
+    var blurred = false
+
+    var body: some View {
+        ZStack {
+            Group {
+                if let url = profile.avatarUrl {
+                    RemotePhoto(url: url)
+                        .scaleEffect(blurred ? 1.18 : 1)
+                        .blur(radius: blurred ? 6 : 0)
+                } else {
+                    Theme.peachGradient
+                        .overlay {
+                            Text(String(profile.displayName.prefix(1)))
+                                .font(.system(size: diameter * 0.37, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                }
+            }
+            .frame(width: diameter * 0.9, height: diameter * 0.9)
+            .clipShape(Circle())
+            Image("PeachRing")
+                .resizable()
+                .frame(width: diameter * 1.08, height: diameter * 1.08)
+                .offset(x: diameter * 0.006)
+                .allowsHitTesting(false)
+        }
+        .frame(width: diameter, height: diameter)
+        .shadow(color: Theme.tealDeep.opacity(0.17), radius: 3, y: 2)
+        .overlay(alignment: .bottomTrailing) {
+            if showsDot {
+                Circle().fill(Color(hex: 0x41DF95))
+                    .frame(width: diameter * 0.21, height: diameter * 0.21)
+                    .overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }
+                    .padding(diameter * 0.025)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct NearbyAvatarBubble: View {
     let profile: Profile
 
     var body: some View {
         VStack(spacing: 6) {
-            ZStack(alignment: .bottomTrailing) {
-                Circle()
-                    .fill(AngularGradient(
-                        colors: [Theme.glassBright, Theme.tealLight, Theme.apricot, Theme.cherry, Theme.glassBright],
-                        center: .center
-                    ))
-                    .frame(width: 60, height: 60)
-                    .overlay { GlassRim(shape: Circle(), width: 2.5) }
-                    .shadow(color: Theme.tealDeep.opacity(0.14), radius: 3, y: 2)
-                if let photo = profile.avatarUrl {
-                    RemotePhoto(url: photo)
-                        .frame(width: 53, height: 53)
-                        .clipShape(Circle())
-                        .overlay { Circle().strokeBorder(.white.opacity(0.88), lineWidth: 1) }
-                        .padding(3.5)
-                } else {
-                    Text(String(profile.displayName.prefix(1)))
-                        .font(.title2.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .frame(width: 53, height: 53)
-                        .jellyGel(in: Circle(), rim: 2.5)
-                        .padding(3.5)
-                }
-                Circle()
-                    .fill(Theme.tealLight)
-                    .frame(width: 12, height: 12)
-                    .overlay { Circle().stroke(Color.white, lineWidth: 1.5) }
-                    .offset(x: 1, y: 1)
-            }
+            GlassAvatar(profile: profile, diameter: 62, showsDot: true)
             Text("\(profile.displayName.split(separator: " ").first.map(String.init) ?? profile.displayName), \(max(profile.age, 18))")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Group {
                 if let miles = profile.distanceMiles {
-                    Text("\(miles) mi")
+                    Label("\(miles) mi", systemImage: "location.fill")
                 } else {
                     Text(profile.city.split(separator: ",").first.map(String.init) ?? profile.city)
                 }
@@ -277,5 +317,6 @@ struct NearbyAvatarBubble: View {
             .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
+        .shadow(color: Theme.lagoon.opacity(0.30), radius: 1, y: 1)
     }
 }
