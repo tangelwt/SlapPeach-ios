@@ -377,22 +377,16 @@ private struct ConnectAIView: View {
     private struct AIProvider: Identifiable {
         let name: String
         let company: String
-        let symbol: String
-        let colors: [Color]
+        let image: String
         var id: String { name }
     }
 
     private let providers = [
-        AIProvider(name: "Muse", company: "Meta", symbol: "sparkles",
-                   colors: [Theme.tealMid, Theme.lagoon]),
-        AIProvider(name: "Dot", company: "OpenAI", symbol: "circle.circle.fill",
-                   colors: [Theme.tealDeep, Theme.ink]),
-        AIProvider(name: "Duet", company: "Anthropic", symbol: "person.2.fill",
-                   colors: [Theme.peach, Theme.peachDeep]),
-        AIProvider(name: "Gemini", company: "Google", symbol: "sparkle",
-                   colors: [Theme.apricot, Theme.cherry]),
-        AIProvider(name: "Bot", company: "Grok", symbol: "cpu.fill",
-                   colors: [Theme.ink, Theme.peachDeep]),
+        AIProvider(name: "Muse", company: "Meta", image: "ProviderMuse"),
+        AIProvider(name: "Dot", company: "OpenAI", image: "ProviderDot"),
+        AIProvider(name: "Duet", company: "Anthropic", image: "ProviderDuet"),
+        AIProvider(name: "Gemini", company: "Google", image: "ProviderGemini"),
+        AIProvider(name: "Bot", company: "Grok", image: "ProviderBot"),
     ]
 
     private var selectedProvider: AIProvider {
@@ -511,40 +505,16 @@ private struct ConnectAIView: View {
         }
     }
 
-    /// Code-drawn jelly badge per provider; no brand logo artwork.
+    /// Official provider artwork downloaded from each company's website.
     private func providerBadge(_ item: AIProvider) -> some View {
-        ZStack {
-            Circle()
-                .fill(LinearGradient(colors: item.colors,
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            Ellipse()
-                .fill(Color.white.opacity(0.35))
-                .frame(width: 20, height: 10)
-                .offset(x: -6, y: -11)
-                .blur(radius: 2)
-            if item.name == "Bot" {
-                VStack(spacing: 1) {
-                    Circle().fill(Color.white).frame(width: 4, height: 4)
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white)
-                        .frame(width: 22, height: 16)
-                        .overlay(
-                            HStack(spacing: 5) {
-                                Circle().fill(Theme.ink).frame(width: 4, height: 4)
-                                Circle().fill(Theme.ink).frame(width: 4, height: 4)
-                            }
-                        )
-                }
-            } else {
-                Image(systemName: item.symbol)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-        }
-        .frame(width: 40, height: 40)
-        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2))
-        .shadow(color: Theme.lagoon.opacity(0.18), radius: 3, y: 2)
-        .accessibilityHidden(true)
+        Image(item.image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2))
+            .shadow(color: Theme.lagoon.opacity(0.18), radius: 3, y: 2)
+            .accessibilityHidden(true)
     }
 
     private func stepCard<Content: View>(number: Int, title: LocalizedStringKey,
