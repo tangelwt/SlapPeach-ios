@@ -131,7 +131,7 @@ private struct DockGlass: View {
                 colors: [.white, .white.opacity(0.38), .white.opacity(0.86)],
                 startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
         }
-        .frame(height: 56)
+        .frame(height: 49)
         .shadow(color: Theme.lagoon.opacity(0.17), radius: 6, y: 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -168,7 +168,9 @@ private struct PeachDock: View {
     @Binding var selection: MainTab
 
     var body: some View {
-        HStack(spacing: 0) {
+        // Five equal columns; every icon+label group is centered
+        // vertically in the standard 49pt bar, peach included.
+        HStack(alignment: .center, spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame")
             tabButton(.muse, title: "M ass", icon: "sparkles")
             Button { selection = .discover } label: {
@@ -176,8 +178,7 @@ private struct PeachDock: View {
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
-                    .offset(y: -PeachDockShape.lift)
-                    .frame(width: 70, height: 64)
+                    .frame(maxWidth: .infinity, minHeight: 49, maxHeight: 49)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())
@@ -189,6 +190,7 @@ private struct PeachDock: View {
             tabButton(.profile, title: "Profile", icon: "person")
         }
         .padding(.horizontal, 5)
+        .frame(height: 49)
         .background { DockGlass() }
     }
 
@@ -209,10 +211,11 @@ private struct PeachDock: View {
                     .font(.system(.caption2, design: .rounded, weight: isSelected ? .heavy : .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .frame(height: 13)
             }
             .foregroundStyle(isSelected ? Theme.peachDeep : Color.black)
             .shadow(color: .white.opacity(0.52), radius: 1, y: 1)
-            .frame(maxWidth: .infinity, minHeight: 55)
+            .frame(maxWidth: .infinity, minHeight: 49, maxHeight: 49, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
