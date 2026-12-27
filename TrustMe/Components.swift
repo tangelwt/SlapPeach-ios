@@ -30,7 +30,6 @@ struct ProfileHeroCard: View {
             .overlay(alignment: .topLeading) { badge }
             .overlay { gallery }
             .shadow(color: Theme.lagoon.opacity(0.08), radius: 4, y: 2)
-            .padding(.trailing, 10)
     }
 
     @ViewBuilder
