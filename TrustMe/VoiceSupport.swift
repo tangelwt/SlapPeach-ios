@@ -436,7 +436,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, introFinished: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.78 : 1)
+            ProfileHeroCard(profile: profile, introFinished: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
                 .animation(.easeInOut(duration: 0.45), value: player.didPlay)
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
