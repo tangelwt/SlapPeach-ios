@@ -118,6 +118,8 @@ private struct PeachDock: View {
             VStack(spacing: 2) {
                 if tab == .matches {
                     DoubleHeartIcon(isSelected: isSelected)
+                } else if tab == .muse {
+                    RobotIcon(isSelected: isSelected)
                 } else {
                     Image(systemName: icon)
                         .font(.system(size: 17, weight: .semibold))
@@ -170,6 +172,75 @@ private struct DoubleHeartIcon: View {
                 .foregroundStyle(.white)
                 .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 0.5)
                 .offset(x: 7.5, y: 4.5)
+        }
+        .frame(width: 26, height: 19)
+        .accessibilityHidden(true)
+    }
+}
+
+/// M ass tab icon: simplified code-drawn version of the approved
+/// jelly robot — round head, two glowing eyes, antenna topped with
+/// a tiny peach. Sized to the dock's 19pt icon row; selection is
+/// shown by brighter eyes/fill plus the dock glow and dots.
+private struct RobotIcon: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            // Antenna stem
+            Capsule()
+                .fill(.white.opacity(isSelected ? 0.95 : 0.8))
+                .frame(width: 2, height: 4.5)
+                .offset(y: -5.2)
+            // Tiny peach on the antenna: two lobes and a leaf
+            ZStack {
+                Circle().fill(Theme.apricot)
+                    .frame(width: 4.6, height: 4.6)
+                    .offset(x: -1.1)
+                Circle().fill(Theme.peach)
+                    .frame(width: 4.6, height: 4.6)
+                    .offset(x: 1.1)
+                Ellipse().fill(Color.green.opacity(0.9))
+                    .frame(width: 3.4, height: 1.8)
+                    .rotationEffect(.degrees(-24))
+                    .offset(x: 1.6, y: -2.6)
+            }
+            .opacity(isSelected ? 1 : 0.85)
+            .offset(y: -8)
+            // Ears
+            Capsule()
+                .fill(Theme.peach.opacity(isSelected ? 0.95 : 0.7))
+                .frame(width: 3, height: 6)
+                .offset(x: -10.5, y: 3.2)
+            Capsule()
+                .fill(Theme.peach.opacity(isSelected ? 0.95 : 0.7))
+                .frame(width: 3, height: 6)
+                .offset(x: 10.5, y: 3.2)
+            // Round head
+            RoundedRectangle(cornerRadius: 6)
+                .fill(.white.opacity(isSelected ? 0.24 : 0.1))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(.white.opacity(isSelected ? 1 : 0.85), lineWidth: 1.8)
+                }
+                .frame(width: 19, height: 12.5)
+                .offset(y: 3.2)
+            // Glowing eyes
+            Circle().fill(Theme.apricot)
+                .frame(width: 3.4, height: 3.4)
+                .shadow(color: Theme.peach.opacity(isSelected ? 0.9 : 0.4), radius: isSelected ? 2 : 1)
+                .offset(x: -4.2, y: 2.4)
+            Circle().fill(Theme.apricot)
+                .frame(width: 3.4, height: 3.4)
+                .shadow(color: Theme.peach.opacity(isSelected ? 0.9 : 0.4), radius: isSelected ? 2 : 1)
+                .offset(x: 4.2, y: 2.4)
+            // Smile
+            Path { path in
+                path.addArc(center: CGPoint(x: 13, y: 14.6), radius: 2.6,
+                            startAngle: .degrees(25), endAngle: .degrees(155), clockwise: false)
+            }
+            .stroke(Theme.peach, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            .frame(width: 26, height: 19)
         }
         .frame(width: 26, height: 19)
         .accessibilityHidden(true)
