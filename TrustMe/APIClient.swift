@@ -195,6 +195,10 @@ final class APIClient {
         let _: OkResponse = try await post("/users/\(userId)/block", body: [:] as [String: String])
     }
 
+    func billingConfig() async throws -> BillingConfig {
+        try await get("/billing/config")
+    }
+
     func wallet() async throws -> WalletResponse {
         try await get("/wallet")
     }
