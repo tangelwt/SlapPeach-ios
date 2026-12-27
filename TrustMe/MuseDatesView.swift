@@ -287,7 +287,7 @@ struct MuseDatesView: View {
                         .frame(width: 30, height: 30)
                         .background(.white.opacity(0.25), in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Pass").font(.headline.weight(.heavy))
+                        Text("Slap away").font(.headline.weight(.heavy))
                         Text("Keep slapping").font(.caption.weight(.semibold)).opacity(0.9)
                     }
                     Spacer()

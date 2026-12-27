@@ -257,35 +257,16 @@ struct DiscoveryActions: View {
         HStack(spacing: 12) {
             Button(action: pass) {
                 VStack(spacing: 2) {
-                    Image(systemName: "xmark").font(.title2.bold())
-                    Text("Pass").font(.caption.bold())
+                    Image(systemName: "hand.raised.fill").font(.title2.bold())
+                    Text("Slap away").font(.caption.bold())
                 }
                 .foregroundStyle(Theme.tealDeep)
-                .frame(width: 78, height: 58)
+                .frame(width: 92, height: 58)
                 .background { ReactionGel(kiss: false) }
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("discover.pass")
             Spacer(minLength: 0)
-            Button(action: like) {
-                VStack(spacing: 2) {
-                    Image(systemName: "bolt.fill")
-                        .font(.title2.bold())
-                        .foregroundStyle(LinearGradient(colors: [Theme.tealLight, Theme.teal],
-                                                        startPoint: .top, endPoint: .bottom))
-                        .frame(width: 42, height: 42)
-                        .background { JellyGlassSurface(shape: Circle(), rim: 2.4) }
-                        .overlay(alignment: .topTrailing) {
-                            Circle().fill(Theme.peachGradient)
-                                .frame(width: 11, height: 11)
-                                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
-                        }
-                    Text("Slap").font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
-                }
-                .frame(minWidth: 44)
-                .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("discover.slap")
             Button(action: like) {
                 HStack(spacing: 8) {
                     ZStack {
@@ -508,7 +489,7 @@ struct DiscoverView: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if drag.width < -40 {
-                        stamp("PASS", color: .white)
+                        stamp("SLAP AWAY", color: .white)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -580,7 +561,7 @@ struct DiscoverView: View {
 
     private func unlock(_ profile: Profile) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[index] = unlocked
             }
@@ -603,7 +584,8 @@ struct DiscoverView: View {
         errorMessage = nil
         player.stop()
         if !swipe { playCharm() }
-        if swipe && reaction == .like { Haptics.peachSlap() }
+        if reaction == .like { Haptics.peachSlap() }
+        if reaction == .pass { Haptics.swipeAway() }
 
         // Start the request on tap, but keep the current card until the hand
         // and peach have settled. A slow response doesn't incur another delay.
@@ -619,7 +601,6 @@ struct DiscoverView: View {
                     if result.matched { newMatch = result.match?.profile ?? profile }
                 case .pass:
                     try await APIClient.shared.pass(userId: profile.id)
-                    if swipe { Haptics.swipeAway() }
                 }
                 try await clock.sleep(until: finish)
                 guard profiles.first?.id == profile.id else { return }

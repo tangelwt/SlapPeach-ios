@@ -15,7 +15,7 @@ struct PaidMatchView: View {
                 } label: {
                     featureCard(
                         title: "爱好对对碰",
-                        detail: "爱好对对碰. Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance.",
+                        detail: "Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance.",
                         cost: wallet?.costs.preferenceMatch ?? 8
                     )
                 }
@@ -112,7 +112,7 @@ struct PreferenceMatchView: View {
     @State private var gender = "woman"
     @State private var minAge = 30.0
     @State private var maxAge = 40.0
-    @State private var appearanceSelf = "slightly curvy"
+    @State private var appearanceSelf = ""
     @State private var selectedInterests: Set<String> = []
     @State private var result: PaidMatchResponse?
     @State private var confirm = false
@@ -184,7 +184,7 @@ struct PreferenceMatchView: View {
                 .sensoryFeedback(.selection, trigger: Int(maxAge))
             Picker("They describe themselves as", selection: $appearanceSelf) {
                 Text("Any self-description").tag("")
-                ForEach(wallet?.appearanceOptions ?? ["slightly curvy"], id: \.self) { option in
+                ForEach(wallet?.appearanceOptions ?? appearanceCatalog, id: \.self) { option in
                     Text(LocalizedStringKey(option.capitalized)).tag(option)
                 }
             }
@@ -308,7 +308,7 @@ struct PaidSuggestionCard: View {
     }
 
     private func unlock() async {
-        if let unlocked = try? await APIClient.shared.unlock(userId: profile.id) {
+        if let unlocked = try? await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl) {
             profile = unlocked
         }
     }

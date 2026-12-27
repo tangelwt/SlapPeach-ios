@@ -20,7 +20,7 @@ xcodegen generate
 
 Sign up and sign in, 18+ age gate, voice intros, profile photos and prompts, swipe discovery, prompt likes with comments, likes you, match, chat, preferences, unmatch, block, report, the nightly local hour, and diamond-paid preference match （爱好对对碰）.
 
-Haptics: passing or swiping someone away plays a short tap. A successful match plays a longer pulse. The iOS Simulator does not play these vibrations; a physical iPhone does.
+Haptics: slapping someone away plays a short tap. A successful match plays the peach jelly pattern. The iOS Simulator does not play these vibrations; a physical iPhone does. The app UI is Simplified Chinese.
 
 ## TestFlight
 

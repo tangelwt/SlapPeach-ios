@@ -86,8 +86,39 @@ final class APIClient {
         try await get("/session")
     }
 
-    func unlock(userId: String) async throws -> Profile {
-        try await post("/users/\(userId)/unlock", body: [:] as [String: String])
+    /// Fetch the intro file first so the backend can record the listen,
+    /// then unlock. Call this only after playback has finished.
+    func unlock(userId: String, voiceUrl: String?) async throws -> Profile {
+        try await requestVoiceIntro(voiceUrl)
+        return try await post("/users/\(userId)/unlock", body: [:] as [String: String])
+    }
+
+    /// Loads `voiceUrl` exactly as returned, including any `?access=` query.
+    func requestVoiceIntro(_ urlString: String?) async throws {
+        guard let urlString, let url = URL(string: urlString) else {
+            throw APIClientError.message(String(localized: "Listen to their intro before unlocking"))
+        }
+        var request = authorizedMediaRequest(url: url)
+        request.httpMethod = "GET"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try validate(data, response)
+    }
+
+    /// Photo and voice files are fetched with the signed-in session so
+    /// the app keeps working if the backend requires auth for media.
+    func authorizedMediaRequest(url: URL) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.cachePolicy = .returnCacheDataElseLoad
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        return request
+    }
+
+    func mediaHeaders() -> [String: String] {
+        guard let token else { return [:] }
+        return ["Authorization": "Bearer \(token)"]
     }
 
     func sessionLike(userId: String) async throws -> LikeResponse {

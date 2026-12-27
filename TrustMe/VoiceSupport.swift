@@ -27,7 +27,10 @@ final class VoicePlayer: ObservableObject {
         }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let item = AVPlayerItem(url: url)
+        let asset = AVURLAsset(url: url, options: [
+            "AVURLAssetHTTPHeaderFieldsKey": APIClient.shared.mediaHeaders(),
+        ])
+        let item = AVPlayerItem(asset: asset)
         player = AVPlayer(playerItem: item)
         currentURL = urlString
         didPlay = false
@@ -270,8 +273,8 @@ struct VoiceBar: View {
     }
 }
 
-/// Pass is immediately available. An early reaction can start playback,
-/// but only a new tap on the unlocked profile can send a like.
+/// Slap away is immediately available. An early kiss can start playback,
+/// but only a finished listen unlocks the profile.
 struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
     let onLikeAttempt: () -> Void

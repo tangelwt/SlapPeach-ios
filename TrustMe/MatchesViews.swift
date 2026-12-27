@@ -15,7 +15,6 @@ struct MatchesListView: View {
     @State private var errorMessage: String?
     @State private var loading = true
     @State private var showLikes = false
-    @State private var showBoost = false
     @State private var filter = "All"
 
     private var adultMatches: [MatchSummary] {
@@ -43,20 +42,6 @@ struct MatchesListView: View {
                                     .foregroundStyle(.white.opacity(0.86))
                             }
                             Spacer()
-                            Button {
-                                showBoost = true
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Text("Slap Boost")
-                                    Image(systemName: "bolt.fill")
-                                }
-                                .font(.subheadline.weight(.heavy))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .jellyGel(in: Capsule(), rim: 2.5)
-                            }
-                            .buttonStyle(.plain)
                         }
 
                         VStack(alignment: .leading, spacing: 10) {
@@ -176,9 +161,6 @@ struct MatchesListView: View {
             }
             .navigationDestination(isPresented: $showLikes) {
                 LikesYouView()
-            }
-            .navigationDestination(isPresented: $showBoost) {
-                PaidMatchView()
             }
             .task { await load() }
             .refreshable { await load() }
