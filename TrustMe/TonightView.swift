@@ -29,8 +29,9 @@ struct TonightView: View {
                         windowCard
                         if session != nil {
                             avatarRow
-                            slapBar
-                            closedPeople
+                            if session?.open != true {
+                                closedPeople
+                            }
                             if let errorMessage {
                                 Text(errorMessage).foregroundStyle(.white).font(.footnote)
                             }
@@ -283,36 +284,6 @@ struct TonightView: View {
         }
     }
 
-    private var slapBar: some View {
-        Button(action: onStartSlapping) {
-            HStack(spacing: 9) {
-                JellyOrb(icon: "bolt.fill", fill: true, size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Slap if you vibe")
-                        .font(.subheadline.bold())
-                    Text("Mutual slaps match instantly tonight")
-                        .font(.caption.weight(.medium))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .shadow(color: Theme.lagoon.opacity(0.4), radius: 1, y: 1)
-                Spacer(minLength: 0)
-                Label("Slap", systemImage: "hand.raised.fill")
-                    .font(.subheadline.bold())
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 7)
-                    .jellyGel(in: Capsule(), rim: 2)
-                    .layoutPriority(1)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .jellyGlass(cornerRadius: 18, tone: .clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(GelPressStyle())
-        .accessibilityIdentifier("tonight.slap")
-    }
-
     private func parseDate(_ value: String?) -> Date? {
         guard let value else { return nil }
         let formatter = ISO8601DateFormatter()
@@ -324,10 +295,10 @@ struct TonightView: View {
 
     private var closedPeople: some View {
         LazyVStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(session?.phase == "open" ? "Who is in tonight" : session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
+            Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
                 .font(.headline)
                 .foregroundStyle(.white)
-            Text(LocalizedStringKey(session?.phase == "open" ? "These peaches are nearby tonight. Hear their voices, then start slapping." : session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
+            Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in
@@ -377,7 +348,7 @@ struct TonightView: View {
 
     private func unlock(_ profile: Profile) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
             if let current = session, let idx = current.people.firstIndex(where: { $0.id == profile.id }) {
                 var people = current.people
                 people[idx] = unlocked

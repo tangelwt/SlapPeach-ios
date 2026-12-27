@@ -67,6 +67,8 @@
 "You're all caught up" = "已经刷完了";
 "Check Prompts or Likes, or widen your preferences." = "去看看话题或喜欢我，或者放宽你的偏好。";
 "Pass" = "跳过";
+"Slap away" = "拍走";
+"SLAP AWAY" = "拍走";
 "Like" = "喜欢";
 "LIKE" = "喜欢";
 "PASS" = "跳过";
@@ -175,7 +177,7 @@
 "Report and block, fast" = "举报拉黑，快速处理";
 "Tap the menu on any profile to block or report. Reports are reviewed, and blocked people can never see you again." = "点任意资料的菜单即可拉黑或举报。举报会被审核，拉黑后对方再也看不到你。";
 "Women set the pace" = "女生掌握节奏";
-"Photos unlock only after your voice is heard, matches need both sides to slap, and you can pause or hide your profile any time." = "听完声音才解锁照片，双方都拍才匹配，你随时可以暂停或隐藏资料。";
+"Photos unlock only after your voice is heard, matches need both sides to kiss, and you can pause or hide your profile any time." = "听完声音才解锁照片，双方都亲亲才匹配，你随时可以暂停或隐藏资料。";
 "Your data stays yours" = "你的数据归你";
 "Paid matching only uses fields you filled in yourself. We never infer body type, marital status, or other sensitive traits from photos." = "付费匹配只用你自填的字段，绝不从照片推断体型、婚姻状况等敏感特征。";
 "Remind me" = "提醒我";
@@ -281,7 +283,7 @@
 "You and %@ liked each other." = "你和 %@ 互相喜欢。";
 "Request failed (%lld)." = "请求失败（%lld）。";
 "Looks at adult profile photos and suggests people to pair with. Cost is shown before any diamonds are charged." = "查看成年人资料照片，推荐适合配对的人。扣除钻石前会先显示费用。";
-"爱好对对碰. Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance." = "爱好对对碰。根据成年人自填的年龄、兴趣和外貌自我描述来推荐。";
+"Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance." = "根据成年人自填的年龄、兴趣和外貌自我描述来推荐。";
 "%lld people in this round · %@" = "这一轮有 %lld 人 · %@";
 "Nearby people share one hour every day: %@." = "附近的人每天共享一小时：%@。";
 "%llds" = "%lld 秒";
@@ -310,6 +312,11 @@
 "Ages %lld – %lld · within %lld miles" = "%lld–%lld 岁 · %lld 英里内";
 "Tap to set who you are looking for." = "点按设置你想找的人。";
 "Real answers. Real chemistry." = "真实回答，真实心动。";
+"Hear the voice first. Then read the answer." = "先听声音，再看回答。";
+"Listen to the intro before this answer opens." = "听完语音介绍后，才会打开这条回答。";
+"Listen to the intro before liking this answer." = "听完语音介绍后，才能喜欢这条回答。";
+"Listen to their intro before unlocking" = "请先听完对方的语音介绍再解锁。";
+"Voice first" = "先听声音";
 "Perfect Sunday" = "完美周日";
 "Looking for" = "我想找";
 "Win me over" = "打动我";

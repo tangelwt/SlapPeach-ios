@@ -340,7 +340,7 @@ struct NearbyAvatarBubble: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            GlassAvatar(profile: profile, diameter: 62, showsDot: true)
+            GlassAvatar(profile: profile, diameter: 62, showsDot: true, blurred: profile.isLocked)
             Text("\(profile.displayName.split(separator: " ").first.map(String.init) ?? profile.displayName), \(max(profile.age, 18))")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)

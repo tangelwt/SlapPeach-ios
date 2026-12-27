@@ -47,9 +47,9 @@ struct LikesYouView: View {
                                         Spacer()
                                     }
                                     HStack {
-                                        Button("Pass") { Task { await pass(like) } }
+                                        Button("Slap away") { Task { await pass(like) } }
                                             .buttonStyle(.jelly)
-                                        Button("Like back") { Task { await likeBack(like) } }
+                                        Button("Kiss") { Task { await likeBack(like) } }
                                             .buttonStyle(.jellyPrimary)
                                     }
                                 }
@@ -92,7 +92,7 @@ struct LikesYouView: View {
 
     private func unlock(_ like: IncomingLike) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: like.profile.id)
+            let unlocked = try await APIClient.shared.unlock(userId: like.profile.id, voiceUrl: like.profile.voiceUrl)
             if let idx = likes.firstIndex(where: { $0.id == like.id }) {
                 likes[idx] = IncomingLike(profile: unlocked, comment: like.comment, targetType: like.targetType)
             }

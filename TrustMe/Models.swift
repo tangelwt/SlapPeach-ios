@@ -12,8 +12,8 @@ struct Prompt: Codable, Identifiable, Hashable {
     let answer: String
     let position: Int
     /// Real counts from prompt likes on the backend; nil on old payloads.
-    var likeCount: Int?
-    var commentCount: Int?
+    var likeCount: Int? = nil
+    var commentCount: Int? = nil
 }
 
 struct Preferences: Codable, Hashable {
@@ -205,7 +205,6 @@ let appearanceCatalog = [
     "slim",
     "athletic",
     "average",
-    "slightly curvy",
     "curvy",
     "broad",
 ]

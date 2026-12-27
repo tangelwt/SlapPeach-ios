@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Prompts feed, design-mockup layout: title + subtitle, topic filter
-/// chips, then a stream of answer cards. Each card is a small blurred
-/// avatar (original photo under a light Gaussian veil), name/age/
-/// distance as text, the prompt question, the written answer, and
-/// like/comment actions with real counts from the backend. No voice bar.
+/// Prompts feed: topic chips, then answer cards. Voice comes first.
+/// A locked person keeps the photo veiled, hides the written answer,
+/// and cannot be liked from topics until the intro has finished and
+/// the profile is unlocked.
 struct PromptsDiscoverView: View {
     @State private var profiles: [Profile] = []
     @State private var selectedTopic: String?
@@ -37,9 +36,15 @@ struct PromptsDiscoverView: View {
 
     private var entries: [PromptEntry] {
         profiles.flatMap { profile in
-            profile.prompts
-                .filter { selectedTopic == nil || $0.question == selectedTopic }
-                .map { PromptEntry(profile: profile, prompt: $0) }
+            let matching = profile.prompts.filter { selectedTopic == nil || $0.question == selectedTopic }
+            if profile.isLocked {
+                guard selectedTopic == nil || !matching.isEmpty || profile.prompts.isEmpty else { return [PromptEntry]() }
+                return [PromptEntry(
+                    profile: profile,
+                    prompt: Prompt(id: "locked-\(profile.id)", question: "Voice first", answer: "", position: 0)
+                )]
+            }
+            return matching.map { PromptEntry(profile: profile, prompt: $0) }
         }
     }
 
@@ -65,6 +70,7 @@ struct PromptsDiscoverView: View {
                                 isLiking: likingIds.contains(entry.id),
                                 onLike: { Task { await like(entry, comment: nil) } },
                                 onReply: { pending = entry },
+                                onUnlock: { await unlock(entry.profile) },
                                 onBlocked: {
                                     profiles.removeAll { $0.id == entry.profile.id }
                                 }
@@ -121,7 +127,7 @@ struct PromptsDiscoverView: View {
                 .font(.system(size: 34, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
                 .shadow(color: Theme.lagoon.opacity(0.35), radius: 2, y: 1)
-            Text("Real answers. Real chemistry.")
+            Text("Hear the voice first. Then read the answer.")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white.opacity(0.92))
         }
@@ -165,8 +171,6 @@ struct PromptsDiscoverView: View {
     private func load() async {
         loading = true
         defer { loading = false }
-        // See DiscoverView.load(): coarse location first, silently
-        // degrading to the backend fallback distance on any failure.
         _ = await LocationManager.shared.reportLocationIfNeeded()
         do {
             profiles = try await APIClient.shared.discover(mode: "prompts")
@@ -176,7 +180,23 @@ struct PromptsDiscoverView: View {
         }
     }
 
+    private func unlock(_ profile: Profile) async {
+        do {
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
+            if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
+                profiles[index] = unlocked
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func like(_ entry: PromptEntry, comment: String?) async {
+        guard !entry.profile.isLocked else {
+            errorMessage = String(localized: "Listen to the intro before liking this answer.")
+            return
+        }
         guard !likingIds.contains(entry.id) else { return }
         likingIds.insert(entry.id)
         defer { likingIds.remove(entry.id) }
@@ -187,8 +207,6 @@ struct PromptsDiscoverView: View {
                 targetType: "prompt",
                 targetId: entry.prompt.id
             )
-            // A like swipes the person, so all of their answer cards leave
-            // the feed, same as liking from Discover.
             profiles.removeAll { $0.id == entry.profile.id }
             if result.matched {
                 Haptics.matchSucceeded()
@@ -200,19 +218,22 @@ struct PromptsDiscoverView: View {
     }
 }
 
-/// One answer card: blurred avatar, name/age/distance, question,
-/// answer, like/comment counts and actions. No voice bar.
+/// One answer card. Locked people show a voice gate instead of the
+/// written answer and like actions.
 private struct PromptAnswerCard: View {
     let entry: PromptsDiscoverView.PromptEntry
     let isLiking: Bool
     let onLike: () -> Void
     let onReply: () -> Void
+    let onUnlock: () async -> Void
     let onBlocked: () -> Void
+    @StateObject private var player = VoicePlayer()
+    @State private var unlocking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                GlassAvatar(profile: entry.profile, diameter: 52, blurred: true)
+                GlassAvatar(profile: entry.profile, diameter: 52, blurred: entry.profile.isLocked)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(entry.profile.displayName), \(max(entry.profile.age, 18))")
                         .font(.title3.weight(.heavy))
@@ -234,6 +255,36 @@ private struct PromptAnswerCard: View {
                 SafetyMenu(userId: entry.profile.id, onChanged: onBlocked)
             }
 
+            if entry.profile.isLocked {
+                lockedGate
+            } else {
+                unlockedAnswer
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 28)
+        .onChange(of: player.didPlay) { _, finished in
+            if finished { Task { await finishListen() } }
+        }
+        .onDisappear { player.stop() }
+    }
+
+    private var lockedGate: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Listen to the intro before this answer opens.")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+            VoiceBar(player: player, profile: entry.profile)
+            if unlocking {
+                ProgressView()
+                    .tint(Theme.peachDeep)
+            }
+        }
+    }
+
+    private var unlockedAnswer: some View {
+        VStack(alignment: .leading, spacing: 12) {
             Text(LocalizedStringKey(entry.prompt.question))
                 .font(.caption.weight(.heavy))
                 .tracking(0.6)
@@ -271,9 +322,13 @@ private struct PromptAnswerCard: View {
                 .opacity(isLiking ? 0.5 : 1)
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 28)
+    }
+
+    private func finishListen() async {
+        guard player.didPlay, !unlocking, entry.profile.isLocked else { return }
+        unlocking = true
+        await onUnlock()
+        unlocking = false
     }
 
     private func countPill(icon: String, count: Int, warm: Bool) -> some View {

@@ -542,8 +542,7 @@ final class PhotoDiskCache: @unchecked Sendable {
             store(image, for: key)
             return image
         }
-        var request = URLRequest(url: url)
-        request.cachePolicy = .returnCacheDataElseLoad
+        let request = APIClient.shared.authorizedMediaRequest(url: url)
         guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
               let image = UIImage(data: data) else {

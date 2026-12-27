@@ -23,6 +23,7 @@ struct RootView: View {
             }
         }
         .fontDesign(.rounded)
+        .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
     }
 }

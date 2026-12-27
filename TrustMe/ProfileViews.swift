@@ -512,7 +512,7 @@ struct SafetyCards: View {
                 safetyCard(
                     icon: "heart.fill",
                     title: "Women set the pace",
-                    detail: "Photos unlock only after your voice is heard, matches need both sides to slap, and you can pause or hide your profile any time."
+                    detail: "Photos unlock only after your voice is heard, matches need both sides to kiss, and you can pause or hide your profile any time."
                 )
                 safetyCard(
                     icon: "lock.fill",

@@ -155,7 +155,6 @@ struct ProfileEditor: View {
                 if embedded {
                     lookingForCard
                     winMeOverCard
-                    paidMatchesCard
                 }
                 if let status {
                     Text(status)
@@ -182,6 +181,9 @@ struct ProfileEditor: View {
                 .buttonStyle(.jellyPrimary)
                 .disabled(recorder.isRecording || requestingMic)
                 .padding(.top, 3)
+                if embedded {
+                    paidMatchesCard
+                }
             }
             .disabled(busy)
             .padding(.horizontal, 17)
@@ -298,7 +300,7 @@ struct ProfileEditor: View {
                 PaidMatchView()
                     .toolbar(.hidden, for: .tabBar)
             } label: {
-                meLinkRow(icon: "diamond.fill", title: "Paid matches",
+                meLinkRow(icon: "diamond.fill", title: "爱好对对碰",
                           detail: String(format: NSLocalizedString("%lld diamonds", comment: ""), session.me?.diamonds ?? draft.diamonds ?? 0))
             }
         }
@@ -600,6 +602,13 @@ struct ProfileEditor: View {
         .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Record intro")
     }
 
+    private var appearanceChoices: [String] {
+        if appearance.isEmpty || appearanceCatalog.contains(appearance) {
+            return appearanceCatalog
+        }
+        return appearanceCatalog + [appearance]
+    }
+
     private var basicsCard: some View {
         DisclosureGroup(isExpanded: $showBasics) {
             VStack(spacing: 8) {
@@ -612,7 +621,7 @@ struct ProfileEditor: View {
                 Text("How you describe your appearance").font(.subheadline)
                 Spacer()
                 Picker("How you describe your appearance", selection: $appearance) {
-                    ForEach(appearanceCatalog, id: \.self) { value in
+                    ForEach(appearanceChoices, id: \.self) { value in
                         Text(LocalizedStringKey(value.capitalized)).tag(value)
                     }
                 }
