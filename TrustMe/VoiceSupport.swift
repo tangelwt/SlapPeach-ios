@@ -1,4 +1,5 @@
 import AVFoundation
+import AudioToolbox
 import SwiftUI
 import UIKit
 
@@ -420,8 +421,34 @@ struct VoiceBar: View {
     }
 }
 
-/// Pass is immediately available. An early Slap can start playback,
-/// but only a finished listen unlocks the profile.
+/// Pass is immediately available and leaves the veil on. Finishing
+/// the intro does not reveal the photo; only tapping Slap after a
+/// finished listen lifts the veil.
+
+/// Short synthesized "oops" fall for Pass. Generated in code, no
+/// bundled or third-party audio asset.
+enum PassSound {
+    private static var player: AVAudioPlayer?
+    static func playOops() {
+        let sampleRate = 44100.0
+        let duration = 0.28
+        let frames = Int(sampleRate * duration)
+        var data = Data()
+        func appendLE<T: FixedWidthInteger>(_ value: T) { var v=value.littleEndian; withUnsafeBytes(of:&v){data.append(contentsOf:$0)} }
+        data.append("RIFF".data(using:.ascii)!); appendLE(UInt32(36+frames*2)); data.append("WAVEfmt ".data(using:.ascii)!)
+        appendLE(UInt32(16)); appendLE(UInt16(1)); appendLE(UInt16(1)); appendLE(UInt32(sampleRate)); appendLE(UInt32(sampleRate*2)); appendLE(UInt16(2)); appendLE(UInt16(16))
+        data.append("data".data(using:.ascii)!); appendLE(UInt32(frames*2))
+        for i in 0..<frames {
+            let p=Double(i)/Double(frames)
+            let freq=520.0-260.0*p
+            let env=sin(.pi*p)
+            let sample=Int16(max(-1,min(1,sin(2*.pi*freq*Double(i)/sampleRate)*env*0.35))*32767)
+            appendLE(sample)
+        }
+        player=try? AVAudioPlayer(data:data); player?.volume=0.7; player?.play()
+    }
+}
+
 struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
     let onLikeAttempt: () -> Void
@@ -436,7 +463,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, introFinished: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
+            ProfileHeroCard(profile: profile, introFinished: false, slapReady: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
                 .animation(.easeInOut(duration: 0.45), value: player.didPlay)
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
@@ -466,7 +493,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
             if fillsAvailableHeight { Spacer(minLength: 8) }
             banner.padding(.top, fillsAvailableHeight ? 0 : 8)
             if showHint && !player.didPlay {
-                Text("Listen to the intro, then tap again to like.")
+                Text("Listen to the intro, then Slap to reveal.")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .padding(.top, 8)
@@ -482,15 +509,15 @@ struct VoiceFirstSquareCard<Banner: View>: View {
             .disabled(unlocking)
         }
         .frame(maxHeight: fillsAvailableHeight ? .infinity : nil, alignment: .top)
-        .onChange(of: player.didPlay) { _, finished in
-            if finished { unlock() }
-        }
         .onDisappear { player.stop() }
     }
 
     func tryLike() {
-        onLikeAttempt()
         if player.didPlay {
+            // Slap is the reveal: hand-slaps-peach animation, haptic,
+            // then lift the veil. Pass never triggers any of these.
+            onLikeAttempt()
+            Haptics.peachSlap()
             unlock()
         } else {
             showHint = true
