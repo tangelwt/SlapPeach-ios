@@ -16,8 +16,10 @@ struct ProfileHeroCard: View {
 
     var body: some View {
         Color.clear
-            .frame(maxWidth: .infinity)
             .aspectRatio(aspectRatio, contentMode: .fit)
+            // Keep the fitted height, but give the photo and rim the full
+            // voice-bar width even when the stack has little height left.
+            .frame(minWidth: 0, maxWidth: .infinity)
             .overlay {
                 photo
                     .blur(radius: veiled ? 9 : 0)
@@ -32,10 +34,6 @@ struct ProfileHeroCard: View {
             .overlay(alignment: .topLeading) { badge }
             .overlay { gallery }
             .shadow(color: Theme.lagoon.opacity(0.08), radius: 4, y: 2)
-            // Photo border must span the same width as the voice bar
-            // below it (both inset 18pt); do not let the enclosing
-            // stack compress the aspect-fit card narrower to save height.
-            .frame(maxWidth: .infinity)
             .layoutPriority(1)
     }
 
