@@ -191,7 +191,7 @@ private struct RobotIcon: View {
             Capsule()
                 .fill(.white.opacity(isSelected ? 0.95 : 0.8))
                 .frame(width: 2, height: 4.5)
-                .offset(y: -5.2)
+                .offset(y: -4.6)
             // Tiny peach on the antenna: two lobes and a leaf
             ZStack {
                 Circle().fill(Theme.apricot)
@@ -203,10 +203,10 @@ private struct RobotIcon: View {
                 Ellipse().fill(Color.green.opacity(0.9))
                     .frame(width: 3.4, height: 1.8)
                     .rotationEffect(.degrees(-24))
-                    .offset(x: 1.6, y: -2.6)
+                    .offset(x: 1.6, y: -2.1)
             }
             .opacity(isSelected ? 1 : 0.85)
-            .offset(y: -8)
+            .offset(y: -7)
             // Ears
             Capsule()
                 .fill(Theme.peach.opacity(isSelected ? 0.95 : 0.7))
