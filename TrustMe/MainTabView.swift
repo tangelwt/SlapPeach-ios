@@ -131,7 +131,7 @@ private struct DockGlass: View {
                 colors: [.white, .white.opacity(0.38), .white.opacity(0.86)],
                 startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
         }
-        .frame(height: 49)
+        .frame(height: 56)
         .shadow(color: Theme.lagoon.opacity(0.17), radius: 6, y: 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -169,7 +169,7 @@ private struct PeachDock: View {
 
     var body: some View {
         // Five equal columns; every icon+label group is centered
-        // vertically in the standard 49pt bar, peach included.
+        // vertically in the original 64pt bar, peach included.
         HStack(alignment: .center, spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
@@ -178,7 +178,8 @@ private struct PeachDock: View {
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
-                    .frame(maxWidth: .infinity, minHeight: 49, maxHeight: 49)
+                    .offset(y: -PeachDockShape.lift)
+                    .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())
@@ -190,7 +191,7 @@ private struct PeachDock: View {
             tabButton(.profile, title: "Profile", icon: "person.fill")
         }
         .padding(.horizontal, 5)
-        .frame(height: 49)
+        .frame(height: 64)
         .background { DockGlass() }
     }
 
@@ -212,17 +213,10 @@ private struct PeachDock: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(height: 13)
-                HStack(spacing: 2) {
-                    ForEach(0..<3, id: \.self) { index in
-                        Circle().fill(index == 1 ? Theme.peachDeep : Theme.peach)
-                            .frame(width: index == 1 ? 5 : 3, height: index == 1 ? 5 : 3)
-                    }
-                }
-                .opacity(isSelected ? 1 : 0)
             }
             .foregroundStyle(isSelected ? Color(hex: 0xA2352C) : Theme.ink)
             .shadow(color: .white.opacity(0.52), radius: 1, y: 1)
-            .frame(maxWidth: .infinity, minHeight: 49, maxHeight: 49, alignment: .center)
+            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .center)
             .background {
                 if isSelected {
                     RadialGradient(colors: [Theme.peachSoft.opacity(0.64), Theme.peachHighlight.opacity(0.38), .clear],
@@ -240,7 +234,7 @@ private struct PeachDock: View {
 
 /// Match tab icon: a large outline heart with a small white solid
 /// heart tucked at its lower-right, like the reference dock.
-/// Selection is still shown by the dock glow and dots, as on the
+/// Selection is still shown by the dock glow, as on the
 /// other tabs.
 private struct DoubleHeartIcon: View {
     var body: some View {
@@ -262,7 +256,7 @@ private struct DoubleHeartIcon: View {
 /// M ass tab icon: simplified code-drawn version of the approved
 /// jelly robot — round head, two glowing eyes, antenna topped with
 /// a tiny peach. Sized to the dock's 19pt icon row; selection is
-/// shown by brighter eyes/fill plus the dock glow and dots.
+/// shown by brighter eyes/fill plus the dock glow.
 private struct RobotIcon: View {
     let isSelected: Bool
 
