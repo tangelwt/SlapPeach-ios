@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import CryptoKit
 
 enum Theme {
     /// DEBUG_NO_BLUR: temporary UI-debug switch. While true, every
@@ -485,13 +486,132 @@ struct DismissKeyboardOnBackgroundTap: UIGestureRecognizerRepresentable {
     }
 }
 
+/// Two-level photo cache: memory first, then files on disk under
+/// Caches/PhotoDiskCache, then the network. A photo URL is downloaded
+/// once and survives app restarts; it is only fetched again when the
+/// URL itself changes (a new photo gets a new URL from the server).
+final class PhotoDiskCache: @unchecked Sendable {
+    static let shared = PhotoDiskCache()
+
+    private let memory = NSCache<NSString, UIImage>()
+    private let lock = NSLock()
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private let session: URLSession
+    private let directory: URL
+
+    private init() {
+        memory.countLimit = 200
+        memory.totalCostLimit = 100 * 1024 * 1024
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        directory = caches.appendingPathComponent("PhotoDiskCache", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 50 * 1024 * 1024,
+                                   diskCapacity: 200 * 1024 * 1024,
+                                   directory: caches.appendingPathComponent("PhotoURLCache", isDirectory: true))
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        session = URLSession(configuration: config)
+    }
+
+    func memoryImage(for urlString: String) -> UIImage? {
+        memory.object(forKey: urlString as NSString)
+    }
+
+    func image(for urlString: String) async -> UIImage? {
+        if let cached = memoryImage(for: urlString) { return cached }
+        guard let url = URL(string: urlString) else { return nil }
+        lock.lock()
+        if let existing = inFlight[urlString] {
+            lock.unlock()
+            return await existing.value
+        }
+        let task = Task { await self.load(url: url, key: urlString) }
+        inFlight[urlString] = task
+        lock.unlock()
+        let result = await task.value
+        lock.lock()
+        inFlight[urlString] = nil
+        lock.unlock()
+        return result
+    }
+
+    private func load(url: URL, key: String) async -> UIImage? {
+        let file = diskURL(for: key)
+        if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
+            store(image, for: key)
+            return image
+        }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .returnCacheDataElseLoad
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+              let image = UIImage(data: data) else {
+            return nil
+        }
+        try? data.write(to: file, options: .atomic)
+        store(image, for: key)
+        pruneIfNeeded()
+        return image
+    }
+
+    private func store(_ image: UIImage, for key: String) {
+        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        memory.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
+    private func diskURL(for key: String) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8))
+        let name = digest.map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(name)
+    }
+
+    /// Keep the on-disk cache under ~300 MB, oldest files first out.
+    private func pruneIfNeeded() {
+        let directory = self.directory
+        Task.detached(priority: .background) {
+            let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: keys) else { return }
+            var entries: [(url: URL, size: Int, date: Date)] = []
+            var total = 0
+            for file in files {
+                let values = try? file.resourceValues(forKeys: Set(keys))
+                let size = values?.fileSize ?? 0
+                total += size
+                entries.append((file, size, values?.contentModificationDate ?? .distantPast))
+            }
+            let limit = 300 * 1024 * 1024
+            guard total > limit else { return }
+            for entry in entries.sorted(by: { $0.date < $1.date }) {
+                if total <= limit { break }
+                try? FileManager.default.removeItem(at: entry.url)
+                total -= entry.size
+            }
+        }
+    }
+}
+
 struct RemotePhoto: View {
     let url: String
     var softenTopTrailing = false
+    var fit = false
+    var hitTesting = false
+    @State private var uiImage: UIImage?
+    @State private var failed = false
+
+    init(url: String, softenTopTrailing: Bool = false, fit: Bool = false, hitTesting: Bool = false) {
+        self.url = url
+        self.softenTopTrailing = softenTopTrailing
+        self.fit = fit
+        self.hitTesting = hitTesting
+        _uiImage = State(initialValue: PhotoDiskCache.shared.memoryImage(for: url))
+    }
+
     var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
-            switch phase {
-            case .success(let image):
+        Group {
+            if let uiImage {
+                let image = Image(uiImage: uiImage)
                 if softenTopTrailing {
                     // Reuse the decoded image for the tiny out-of-focus area
                     // behind the charm. Keep the subject and overlays sharp.
@@ -506,19 +626,30 @@ struct RemotePhoto: View {
                                                      startRadius: 42, endRadius: 108))
                         }
                     }
+                } else if fit {
+                    image.resizable().scaledToFit()
                 } else {
                     image.resizable().scaledToFill()
                 }
-            case .failure:
+            } else if failed {
                 Theme.peachGradient
                     .overlay { Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.white.opacity(0.85)) }
-            default:
+            } else {
                 Theme.peachGradient.overlay { ProgressView().tint(.white) }
+            }
+        }
+        .task(id: url) {
+            if uiImage == nil {
+                let loaded = await PhotoDiskCache.shared.image(for: url)
+                if !Task.isCancelled {
+                    uiImage = loaded
+                    failed = loaded == nil
+                }
             }
         }
         // A scaled-to-fill image can extend beyond its clipped frame.
         // Its enclosing button or photo card owns the hit target.
-        .allowsHitTesting(false)
+        .allowsHitTesting(hitTesting)
     }
 }
 

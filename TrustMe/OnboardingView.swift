@@ -761,14 +761,7 @@ struct FullScreenPhotoViewer: View {
                 .opacity(1 - min(dragDown / 500, 0.6))
                 .ignoresSafeArea()
 
-            AsyncImage(url: URL(string: photo.url)) { image in
-                image
-                    .resizable()
-                    .scaledToFit()
-            } placeholder: {
-                ProgressView()
-                    .tint(Theme.tealDeep)
-            }
+            RemotePhoto(url: photo.url, fit: true, hitTesting: true)
             .scaleEffect(scale)
             .offset(x: offset.width, y: offset.height + dragDown)
             .gesture(magnify)
