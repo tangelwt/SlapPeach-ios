@@ -1,4 +1,5 @@
 import SwiftUI
+import CryptoKit
 
 struct PaidMatchView: View {
     @EnvironmentObject private var session: SessionStore
@@ -150,6 +151,16 @@ struct PaidMatchView: View {
 }
 
 struct PreferenceMatchView: View {
+    @EnvironmentObject private var session: SessionStore
+    // Keep the operation ID through a timeout or restart, even when the
+    // first request used up the balance. Do not persist profile fields.
+    private var pendingKey: String {
+        let fields = [session.me?.id ?? "", gender, String(Int(min(minAge, maxAge))),
+                      String(Int(max(minAge, maxAge))), appearanceSelf] + selectedInterests.sorted()
+        let digest = SHA256.hash(data: Data(fields.joined(separator: "|").utf8))
+        return "preference.pending." + Data(digest).base64EncodedString()
+    }
+
     @State private var wallet: WalletResponse?
     @State private var quote: PaidQuote?
     @State private var gender = "woman"
@@ -166,8 +177,12 @@ struct PreferenceMatchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 quoteCard
-                filters
-                if quote?.locked == true {
+                filters.disabled(running)
+                if UserDefaults.standard.string(forKey: pendingKey) != nil {
+                    Button("重试上次匹配，不重复扣钻") { Task { await run() } }
+                        .buttonStyle(.jellyPrimary)
+                        .disabled(running)
+                } else if quote?.locked == true {
                     lockedCard
                 } else {
                     Button("Review cost") { confirm = true }
@@ -202,6 +217,8 @@ struct PreferenceMatchView: View {
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             EditorHeading("爱好对对碰", icon: "heart.fill")
+            Text("只推荐双方都有定位、在你距离范围内的人。没有结果不扣钻。")
+                .font(.footnote)
             Text(PaidMatchCopy.display(quote?.message ?? "Loading diamond cost…"))
                 .foregroundStyle(Theme.ink.opacity(0.77))
             Text("Recommendations use only fields adults filled in themselves. Photos are not used to guess body type, marital status, or other sensitive traits. Ages stay 18 or older.")
@@ -271,22 +288,37 @@ struct PreferenceMatchView: View {
         }
     }
 
+    @MainActor
     private func run() async {
+        guard !running else { return }
         running = true
+        errorMessage = nil
+        result = nil
         defer { running = false }
+        let key = pendingKey
+        let requestID = UserDefaults.standard.string(forKey: key) ?? UUID().uuidString
+        UserDefaults.standard.set(requestID, forKey: key)
         do {
-            result = try await APIClient.shared.runPreferenceMatch(
+            let response = try await APIClient.shared.runPreferenceMatch(
+                requestId: requestID,
                 gender: gender,
                 minAge: Int(min(minAge, maxAge)),
                 maxAge: Int(max(minAge, maxAge)),
                 appearanceSelf: appearanceSelf,
-                interests: Array(selectedInterests)
+                interests: selectedInterests.sorted()
             )
-            quote = try await APIClient.shared.preferenceQuote()
+            UserDefaults.standard.removeObject(forKey: key)
+            result = response
+            session.me?.diamonds = response.diamonds
         } catch {
+            if case APIClientError.rejectedMatch(_) = error {
+                // A rejected confirmation (e.g. insufficient funds) must be
+                // confirmed anew. Transport errors keep the same ID.
+                UserDefaults.standard.removeObject(forKey: key)
+            }
             errorMessage = error.localizedDescription
-            quote = try? await APIClient.shared.preferenceQuote()
         }
+        if let freshQuote = try? await APIClient.shared.preferenceQuote() { quote = freshQuote }
     }
 }
 
@@ -299,6 +331,10 @@ private func resultList(_ result: PaidMatchResponse) -> some View {
         Text(String(format: String(localized: "%lld adults · charged %lld diamonds · %lld left"),
                     result.suggestions.count, result.cost, result.diamonds))
             .font(.subheadline.weight(.semibold))
+        if result.suggestions.isEmpty {
+            Text(result.cost == 0 ? "没有符合条件的人，本次未扣钻。可以调整条件或检查定位权限。" : "上次推荐的人已不可见，本次未重复扣钻。")
+                .font(.footnote)
+        }
         ForEach(result.suggestions) { suggestion in
             PaidSuggestionCard(suggestion: suggestion)
         }
@@ -309,6 +345,7 @@ struct PaidSuggestionCard: View {
     let suggestion: PaidSuggestion
     @State private var profile: Profile
     @StateObject private var player = VoicePlayer()
+    @State private var unlockError: String?
 
     init(suggestion: PaidSuggestion) {
         self.suggestion = suggestion
@@ -338,7 +375,11 @@ struct PaidSuggestionCard: View {
                         Text(PaidMatchCopy.display(reason)).font(.footnote)
                     }
                 }
-                Text("You only pay when you confirm. Cancel keeps your diamonds.")
+                if let unlockError {
+                    Text(unlockError).foregroundStyle(.red).font(.footnote)
+                    Button("重试解锁") { Task { await unlock() } }
+                }
+                Text("没有匹配结果不扣钻。")
                     .font(.caption)
                     .foregroundStyle(Theme.ink.opacity(0.77))
             }
@@ -353,8 +394,11 @@ struct PaidSuggestionCard: View {
 
     private func unlock() async {
         guard profile.isLocked else { return }
-        if let unlocked = try? await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl) {
-            profile = unlocked
+        do {
+            profile = try await APIClient.shared.unlock(userId: profile.id)
+            unlockError = nil
+        } catch {
+            unlockError = error.localizedDescription
         }
     }
 }

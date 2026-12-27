@@ -14,6 +14,17 @@ struct RootView: View {
                         ProgressView("Loading Slap Peach").tint(.white).foregroundStyle(.white)
                     }
                 }
+            } else if let error = session.restoreError {
+                ZStack {
+                    ScreenBackground()
+                    VStack(spacing: 14) {
+                        Text("暂时无法恢复登录").font(.headline)
+                        Text(error).font(.footnote)
+                        Button("重试") { Task { await session.bootstrap() } }
+                            .buttonStyle(.jellyPrimary)
+                    }
+                    .padding()
+                }
             } else if !session.isSignedIn {
                 WelcomeView()
             } else if session.needsOnboarding, let profile = session.me {

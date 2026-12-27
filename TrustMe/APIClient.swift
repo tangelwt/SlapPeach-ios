@@ -3,10 +3,14 @@ import Foundation
 enum APIClientError: LocalizedError {
     case message(String)
     case invalidResponse
+    case sessionExpired
+    case rejectedMatch(String)
 
     var errorDescription: String? {
         switch self {
         case .message(let text): return NSLocalizedString(text, comment: "")
+        case .rejectedMatch(let text): return text
+        case .sessionExpired: return "登录已失效，请重新登录。"
         case .invalidResponse: return String(localized: "The server returned an unexpected response.")
         }
     }
@@ -14,7 +18,13 @@ enum APIClientError: LocalizedError {
 
 final class APIClient {
     static let shared = APIClient()
-    var token: String?
+    private let tokenLock = NSLock()
+    private var credential: String?
+    var token: String? {
+        get { tokenLock.withLock { credential } }
+        set { tokenLock.withLock { credential = newValue } }
+    }
+    @MainActor var onSessionExpired: ((String) -> Void)?
 
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
@@ -36,7 +46,6 @@ final class APIClient {
 
     func signOut() async {
         _ = try? await post("/auth/signout", body: [:] as [String: String]) as EmptyResponse
-        token = nil
     }
 
     func me() async throws -> Profile {
@@ -86,39 +95,23 @@ final class APIClient {
         try await get("/session")
     }
 
-    /// Fetch the intro file first so the backend can record the listen,
-    /// then unlock. Call this only after playback has finished.
-    func unlock(userId: String, voiceUrl: String?) async throws -> Profile {
-        try await requestVoiceIntro(voiceUrl)
-        return try await post("/users/\(userId)/unlock", body: [:] as [String: String])
+    // Playback has already downloaded the intro using the current session.
+    func unlock(userId: String) async throws -> Profile {
+        try await post("/users/\(userId)/unlock", body: [:] as [String: String])
     }
 
-    /// Loads `voiceUrl` exactly as returned, including any `?access=` query.
-    func requestVoiceIntro(_ urlString: String?) async throws {
-        guard let urlString, let url = APIConfig.mediaURL(urlString) else {
-            throw APIClientError.message(String(localized: "Listen to their intro before unlocking"))
-        }
-        var request = authorizedMediaRequest(url: url)
-        request.httpMethod = "GET"
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(data, response)
-    }
-
-    /// Photo and voice files are fetched with the signed-in session so
-    /// the app keeps working if the backend requires auth for media.
     func authorizedMediaRequest(url: URL) -> URLRequest {
         var request = URLRequest(url: url)
-        request.cachePolicy = .returnCacheDataElseLoad
-        if let token {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let origin = APIConfig.baseURL
+        if url.host == origin.host, url.scheme == origin.scheme, url.port == origin.port, let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         return request
     }
 
-    func mediaHeaders() -> [String: String] {
-        guard let token else { return [:] }
-        return ["Authorization": "Bearer \(token)"]
+    func presence() async throws {
+        let _: OkResponse = try await post("/presence", body: [:] as [String: String])
     }
 
     func sessionLike(userId: String) async throws -> LikeResponse {
@@ -156,8 +149,13 @@ final class APIClient {
         return response.matches
     }
 
-    func chat(matchId: String) async throws -> ChatResponse {
-        try await get("/matches/\(matchId)/messages")
+    func chat(matchId: String, after: String?) async throws -> ChatResponse {
+        let query = after.map { "?after=\($0)" } ?? ""
+        return try await get("/matches/\(matchId)/messages\(query)")
+    }
+
+    func acknowledge(matchId: String, through id: String) async throws {
+        let _: OkResponse = try await post("/matches/\(matchId)/read", body: ["through": id])
     }
 
     func sendMessage(matchId: String, body: String) async throws -> ChatMessage {
@@ -175,7 +173,7 @@ final class APIClient {
                              forHTTPHeaderField: "X-Caption")
         }
         let (result, response) = try await URLSession.shared.upload(for: request, from: data)
-        try validate(result, response)
+        try await validate(result, response, request: request)
         return try decoder.decode(ChatMessage.self, from: result)
     }
 
@@ -183,7 +181,7 @@ final class APIClient {
         var request = try makeRequest(path: "/matches/\(matchId)/attachments/\(messageId)", method: "GET")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(data, response)
+        try await validate(data, response, request: request)
         return data
     }
 
@@ -211,9 +209,10 @@ final class APIClient {
         try await get("/paid/preference/quote")
     }
 
-    func runPreferenceMatch(gender: String, minAge: Int, maxAge: Int, appearanceSelf: String, interests: [String]) async throws -> PaidMatchResponse {
+    func runPreferenceMatch(requestId: String, gender: String, minAge: Int, maxAge: Int, appearanceSelf: String, interests: [String]) async throws -> PaidMatchResponse {
         try await post("/paid/preference/run", body: [
             "confirm": true,
+            "requestId": requestId,
             "gender": gender,
             "minAge": minAge,
             "maxAge": maxAge,
@@ -248,16 +247,29 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let token {
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        if path != "/auth/signin", path != "/auth/signup", let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         return request
     }
 
-    private func validate(_ data: Data, _ response: URLResponse) throws {
+    private func validate(_ data: Data, _ response: URLResponse, request: URLRequest) async throws {
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
         if !(200...299).contains(http.statusCode) {
             if let apiError = try? decoder.decode(APIErrorBody.self, from: data) {
+                // An expired authenticated request, never a proxy/network error
+                // or a failed login attempt. Discard stale responses after a switch.
+                if http.statusCode == 401, apiError.error == "Sign in required",
+                   let auth = request.value(forHTTPHeaderField: "Authorization"),
+                   auth.hasPrefix("Bearer ") {
+                    let expired = String(auth.dropFirst(7))
+                    await MainActor.run { self.onSessionExpired?(expired) }
+                    throw APIClientError.sessionExpired
+                }
+                if request.url?.path == "/paid/preference/run", [400, 402, 409].contains(http.statusCode) {
+                    throw APIClientError.rejectedMatch(apiError.error)
+                }
                 throw APIClientError.message(apiError.error)
             }
             throw APIClientError.message(String(localized: "Request failed (\(http.statusCode))."))
@@ -270,7 +282,7 @@ final class APIClient {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(data, response)
+        try await validate(data, response, request: request)
         if T.self == EmptyResponse.self {
             return EmptyResponse() as! T
         }
@@ -282,5 +294,13 @@ final class APIClient {
     }
 }
 
-private struct OkResponse: Codable { let ok: Bool? }
+private struct OkResponse: Decodable {
+    private enum CodingKeys: CodingKey { case ok }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        guard try values.decode(Bool.self, forKey: .ok) else {
+            throw APIClientError.invalidResponse
+        }
+    }
+}
 private struct EmptyResponse: Codable {}

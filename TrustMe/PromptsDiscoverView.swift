@@ -182,7 +182,7 @@ struct PromptsDiscoverView: View {
 
     private func unlock(_ profile: Profile) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[index] = unlocked
             }
@@ -243,6 +243,8 @@ private struct PromptAnswerCard: View {
                             .font(.caption2)
                         if let miles = entry.profile.distanceMiles {
                             Text("\(miles) mi away")
+                        } else {
+                            Text("距离未知")
                         }
                         if !entry.profile.city.isEmpty {
                             Text(entry.profile.city)

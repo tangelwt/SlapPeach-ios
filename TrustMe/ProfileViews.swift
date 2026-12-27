@@ -476,8 +476,7 @@ private struct PreferenceTrack: View {
     }
 }
 
-/// Safety center: verification, reporting and women-first protection,
-/// stated plainly instead of buried in settings.
+/// Explain the checks and actions currently supported.
 struct SafetyView: View {
     var body: some View {
         ScrollView {
@@ -496,28 +495,28 @@ struct SafetyCards: View {
             VStack(alignment: .leading, spacing: 16) {
                 safetyCard(
                     icon: "checkmark.shield.fill",
-                    title: "Adults only, verified",
-                    detail: "Slap Peach is 18+ only. Birthdate is checked at signup, and profiles that look underage are hidden and reviewed."
+                    title: "Adults only",
+                    detail: "You must be at least 18. We calculate age from the date of birth entered at signup. This does not verify identity."
                 )
                 safetyCard(
                     icon: "person.badge.shield.checkmark.fill",
-                    title: "Real people first",
-                    detail: "Every profile starts with a voice intro. Hearing a real voice before photos makes fake profiles much harder to hide behind."
+                    title: "Voice introductions",
+                    detail: "Listen to a voice intro to get to know someone. A voice recording cannot confirm who they are."
                 )
                 safetyCard(
                     icon: "flag.fill",
-                    title: "Report and block, fast",
-                    detail: "Tap the menu on any profile to block or report. Reports are reviewed, and blocked people can never see you again."
+                    title: "Report and block",
+                    detail: "Use the menu on Discover or in chat. A successful report records your reason and blocks this person, ending any current match."
                 )
                 safetyCard(
                     icon: "heart.fill",
-                    title: "Women set the pace",
-                    detail: "Photos unlock only after your voice is heard, matches need both sides to kiss, and you can pause or hide your profile any time."
+                    title: "Chat after matching",
+                    detail: "Chat opens after both people like each other. You can unmatch in chat to stop the conversation."
                 )
                 safetyCard(
                     icon: "lock.fill",
-                    title: "Your data stays yours",
-                    detail: "Paid matching only uses fields you filled in yourself. We never infer body type, marital status, or other sensitive traits from photos."
+                    title: "How recommendations work",
+                    detail: "Preference match considers distance, age, interests and profile completeness. Photos are not used to infer personal traits."
                 )
             }
     }

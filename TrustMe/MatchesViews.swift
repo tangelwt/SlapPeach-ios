@@ -11,6 +11,7 @@ struct MatchesListView: View {
         _dockHidden = dockHidden
     }
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var matches: [MatchSummary] = []
     @State private var errorMessage: String?
     @State private var loading = true
@@ -19,6 +20,14 @@ struct MatchesListView: View {
 
     private var adultMatches: [MatchSummary] {
         matches.filter { $0.profile.age >= 18 }
+    }
+
+    private var conversations: [MatchSummary] {
+        switch filter {
+        case "Unread": return adultMatches.filter { ($0.unreadCount ?? 0) > 0 }
+        case "Online": return adultMatches.filter { $0.online == true }
+        default: return adultMatches
+        }
     }
 
     var body: some View {
@@ -76,7 +85,7 @@ struct MatchesListView: View {
                                     ForEach(adultMatches) { match in
                                         NavigationLink(value: match) {
                                             VStack(spacing: 6) {
-                                                GlassAvatar(profile: match.profile, diameter: 64, showsDot: true)
+                                                GlassAvatar(profile: match.profile, diameter: 64, showsDot: match.online == true)
                                                 Text("\(match.profile.displayName.split(separator: " ").first.map(String.init) ?? match.profile.displayName), \(match.profile.age)")
                                                     .font(.caption.weight(.bold))
                                                     .foregroundStyle(.white)
@@ -112,18 +121,18 @@ struct MatchesListView: View {
                             }
                             if loading {
                                 ProgressView().tint(.white)
-                            } else if adultMatches.isEmpty {
-                                Text("No matches yet")
+                            } else if conversations.isEmpty {
+                                Text(LocalizedStringKey(filter == "Unread" ? "暂无未读消息" : filter == "Online" ? "暂无在线匹配" : "No matches yet"))
                                     .font(.subheadline)
                                     .foregroundStyle(.white)
                                     .padding(16)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .jellyGlass(cornerRadius: 16, tone: .clear, rim: 2)
                             } else {
-                                ForEach(adultMatches) { match in
+                                ForEach(conversations) { match in
                                     NavigationLink(value: match) {
                                         HStack(spacing: 12) {
-                                            GlassAvatar(profile: match.profile, diameter: 48, showsDot: true)
+                                            GlassAvatar(profile: match.profile, diameter: 48, showsDot: match.online == true)
                                             VStack(alignment: .leading, spacing: 4) {
                                                 Text("\(match.profile.displayName), \(match.profile.age)")
                                                     .font(.headline.weight(.bold))
@@ -134,8 +143,14 @@ struct MatchesListView: View {
                                                     .lineLimit(1)
                                             }
                                             Spacer()
-                                            Image(systemName: "heart.fill")
-                                                .foregroundStyle(Theme.peachSoft)
+                                            if let count = match.unreadCount, count > 0 {
+                                                Text(verbatim: String(count)).font(.caption.bold())
+                                                    .foregroundStyle(.white)
+                                                    .padding(7).background(Theme.peach, in: Capsule())
+                                            } else {
+                                                Image(systemName: "heart.fill")
+                                                    .foregroundStyle(Theme.peachSoft)
+                                            }
                                         }
                                         .shadow(color: Theme.lagoon.opacity(0.33), radius: 1, y: 1)
                                         .padding(.horizontal, 10)
@@ -162,7 +177,13 @@ struct MatchesListView: View {
             .navigationDestination(isPresented: $showLikes) {
                 LikesYouView()
             }
-            .task { await load() }
+            .task(id: scenePhase == .active && !dockHidden && !showLikes) {
+                guard scenePhase == .active, !dockHidden, !showLikes else { return }
+                while !Task.isCancelled {
+                    await load()
+                    try? await Task.sleep(for: .seconds(8))
+                }
+            }
             .refreshable { await load() }
             .safeAreaInset(edge: .bottom) {
                 if let errorMessage {
@@ -193,12 +214,14 @@ struct MatchesListView: View {
     }
 
     private func load() async {
-        loading = true
         defer { loading = false }
         do {
-            matches = try await APIClient.shared.matches()
+            let updated = try await APIClient.shared.matches()
+            guard !Task.isCancelled else { return }
+            matches = updated
             errorMessage = nil
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -335,7 +358,11 @@ struct ChatView: View {
         self.onChanged = onChanged
     }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var messages: [ChatMessage] = []
+    @State private var cursor: String?
+    @State private var syncError: String?
+    @State private var failedDraft: String?
     @State private var draft = ""
     @State private var errorMessage: String?
     @State private var sending = false
@@ -385,6 +412,16 @@ struct ChatView: View {
                 }
             }
 
+            if let syncError {
+                Text(syncError).foregroundStyle(.white).font(.footnote)
+            }
+            if let failedDraft {
+                Button("恢复未发送的文字") {
+                    draft = failedDraft + (draft.isEmpty ? "" : "\n" + draft)
+                    self.failedDraft = nil
+                }
+                .font(.footnote.bold())
+            }
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(.white).font(.footnote)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -457,7 +494,13 @@ struct ChatView: View {
         }
         .onAppear { dockHidden = true }
         .onDisappear { dockHidden = false }
-        .task { await load() }
+        .task(id: scenePhase == .active && previewURL == nil) {
+            guard scenePhase == .active, previewURL == nil else { return }
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
     }
 
     private func pendingBar(_ upload: ChatUpload) -> some View {
@@ -558,35 +601,63 @@ struct ChatView: View {
         }
     }
 
+    // Only advance the cursor on a server read, never on a send response.
+    // Otherwise a simultaneous incoming message could be skipped.
+    @MainActor
     private func load() async {
         do {
-            let chat = try await APIClient.shared.chat(matchId: match.id)
-            let loadedIDs = Set(chat.messages.map(\.id))
-            messages = chat.messages + messages.filter { !loadedIDs.contains($0.id) }
+            let chat = try await APIClient.shared.chat(matchId: match.id, after: cursor)
+            guard !Task.isCancelled, scenePhase == .active else { return }
+            if let through = chat.messages.last?.id {
+                let ids = Set(chat.messages.map(\.id))
+                // The response can contain messages already appended by send().
+                // Keep any local sends newer than this server page at the end.
+                let end = cursor.flatMap { id in messages.lastIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+                var merged = Array(messages.prefix(end))
+                merged.append(contentsOf: chat.messages)
+                merged.append(contentsOf: messages.dropFirst(end).filter { !ids.contains($0.id) })
+                messages = merged
+                if chat.messages.contains(where: { !$0.fromMe }) {
+                    try await APIClient.shared.acknowledge(matchId: match.id, through: through)
+                }
+                guard !Task.isCancelled else { return }
+                cursor = through
+            }
+            syncError = nil
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled else { return }
+            syncError = "消息同步失败，正在重试。"
         }
     }
 
+    @MainActor
     private func send() async {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard hasContent, !sending else { return }
+        let original = draft
+        let text = original.trimmingCharacters(in: .whitespacesAndNewlines)
+        let upload = pendingUpload
         sending = true
+        draft = ""
+        pendingUpload = nil
         errorMessage = nil
         defer { sending = false }
         do {
             let message: ChatMessage
-            if let upload = pendingUpload {
+            if let upload {
                 message = try await APIClient.shared.sendAttachment(
                     matchId: match.id, filename: upload.name, data: upload.data,
                     caption: text.isEmpty ? nil : text)
             } else {
                 message = try await APIClient.shared.sendMessage(matchId: match.id, body: text)
             }
-            messages.append(message)
-            draft = ""
-            pendingUpload = nil
+            if !messages.contains(where: { $0.id == message.id }) { messages.append(message) }
         } catch {
+            if draft.isEmpty {
+                draft = original
+            } else if !original.isEmpty {
+                failedDraft = [failedDraft, original].compactMap { $0 }.joined(separator: "\n")
+            }
+            pendingUpload = upload
             errorMessage = error.localizedDescription
         }
     }

@@ -12,8 +12,9 @@ struct MainTabView: View {
     // Fixed home tab: every launch opens Discover (the peach page) so
     // people can swipe and hear voices immediately; the last tab is
     // intentionally not restored.
+    @Environment(\.scenePhase) private var phase
     @State private var selection: MainTab = .discover
-    @State private var tonightPeople: [Profile] = []
+    @State private var tonightPeople: [Profile]?
     /// The dock must stay pinned to the physical bottom of the screen.
     /// A bottom safeAreaInset follows the keyboard safe area, so the
     /// dock used to ride up on top of the keyboard. Hide it while the
@@ -40,7 +41,21 @@ struct MainTabView: View {
         // Signed-in entry point: report the coarse location once after
         // login/onboarding. Discover loads await the same report, so
         // distances refresh as soon as it succeeds.
-        .task { _ = await LocationManager.shared.reportLocationIfNeeded() }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                try? await APIClient.shared.presence()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .task(id: selection) {
+            guard selection == .discover else { return }
+            _ = await LocationManager.shared.reportLocationIfNeeded()
+            guard !Task.isCancelled else { return }
+            if let tonight = try? await APIClient.shared.session(), !Task.isCancelled {
+                tonightPeople = tonight.people.filter { $0.age >= 18 }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.25)) { keyboardVisible = true }
         }

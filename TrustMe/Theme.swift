@@ -506,12 +506,19 @@ final class PhotoDiskCache: @unchecked Sendable {
             ?? FileManager.default.temporaryDirectory
         directory = caches.appendingPathComponent("PhotoDiskCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let config = URLSessionConfiguration.default
-        config.urlCache = URLCache(memoryCapacity: 50 * 1024 * 1024,
-                                   diskCapacity: 200 * 1024 * 1024,
-                                   directory: caches.appendingPathComponent("PhotoURLCache", isDirectory: true))
-        config.requestCachePolicy = .returnCacheDataElseLoad
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
         session = URLSession(configuration: config)
+    }
+
+    func clear() {
+        lock.withLock {
+            inFlight.values.forEach { $0.cancel() }
+            inFlight.removeAll()
+            memory.removeAllObjects()
+            try? FileManager.default.removeItem(at: directory)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     func memoryImage(for urlString: String) -> UIImage? {
@@ -521,37 +528,38 @@ final class PhotoDiskCache: @unchecked Sendable {
     func image(for urlString: String) async -> UIImage? {
         if let cached = memoryImage(for: urlString) { return cached }
         guard let url = APIConfig.mediaURL(urlString) else { return nil }
-        lock.lock()
-        if let existing = inFlight[urlString] {
-            lock.unlock()
-            return await existing.value
+        let task: Task<UIImage?, Never> = lock.withLock {
+            if let existing = inFlight[urlString] { return existing }
+            let newTask = Task { await self.load(url: url, key: urlString) }
+            inFlight[urlString] = newTask
+            return newTask
         }
-        let task = Task { await self.load(url: url, key: urlString) }
-        inFlight[urlString] = task
-        lock.unlock()
         let result = await task.value
-        lock.lock()
-        inFlight[urlString] = nil
-        lock.unlock()
+        lock.withLock {
+            if inFlight[urlString] == task { inFlight[urlString] = nil }
+        }
         return result
     }
 
     private func load(url: URL, key: String) async -> UIImage? {
         let file = diskURL(for: key)
         if let data = try? Data(contentsOf: file), let image = UIImage(data: data) {
-            store(image, for: key)
-            return image
+            lock.withLock { if !Task.isCancelled { store(image, for: key) } }
+            return Task.isCancelled ? nil : image
         }
         let request = APIClient.shared.authorizedMediaRequest(url: url)
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+        guard !Task.isCancelled, let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let image = UIImage(data: data) else {
             return nil
         }
-        try? data.write(to: file, options: .atomic)
-        store(image, for: key)
+        lock.withLock {
+            guard !Task.isCancelled else { return }
+            try? data.write(to: file, options: .atomic)
+            store(image, for: key)
+        }
         pruneIfNeeded()
-        return image
+        return Task.isCancelled ? nil : image
     }
 
     private func store(_ image: UIImage, for key: String) {

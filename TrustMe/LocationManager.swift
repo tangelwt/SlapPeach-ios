@@ -27,27 +27,39 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     }
 
+    func reset() {
+        inFlightReport?.cancel()
+        inFlightReport = nil
+        hasReportedLocation = false
+        hasAttemptedLocation = false
+        hasRequestedAuthorization = false
+        pendingCoordinate = nil
+        authorizationContinuation?.resume(returning: .denied)
+        authorizationContinuation = nil
+        finishLocationRequest(with: nil)
+    }
+
     /// Requests when-in-use authorization (at most once per app session)
     /// if needed, takes one location fix, and uploads it. Returns true
     /// only when a new location was uploaded successfully. Denial,
     /// restriction, location failure, and upload failure all degrade
-    /// silently to false; callers keep showing the backend fallback
-    /// distance or city. Concurrent callers share one in-flight report.
+    /// silently to false; missing distances stay unknown.
+    /// Concurrent callers share one in-flight report.
     func reportLocationIfNeeded() async -> Bool {
         if hasReportedLocation { return false }
         if let inFlightReport { return await inFlightReport.value }
         let task = Task { await self.performReport() }
         inFlightReport = task
         let reported = await task.value
-        inFlightReport = nil
+        if !task.isCancelled { inFlightReport = nil }
         return reported
     }
 
     private func performReport() async -> Bool {
         if pendingCoordinate == nil {
-            guard await ensureAuthorized(), !hasAttemptedLocation else { return false }
+            guard await ensureAuthorized(), !Task.isCancelled, !hasAttemptedLocation else { return false }
             hasAttemptedLocation = true
-            guard let location = await requestSingleLocation() else { return false }
+            guard let location = await requestSingleLocation(), !Task.isCancelled else { return false }
             pendingCoordinate = (
                 latitude: Self.rounded(location.coordinate.latitude),
                 longitude: Self.rounded(location.coordinate.longitude)
@@ -64,6 +76,7 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             // next Discover load; the user is never interrupted.
             return false
         }
+        guard !Task.isCancelled else { return false }
         hasReportedLocation = true
         self.pendingCoordinate = nil
         return true

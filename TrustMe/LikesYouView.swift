@@ -92,7 +92,7 @@ struct LikesYouView: View {
 
     private func unlock(_ like: IncomingLike) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: like.profile.id, voiceUrl: like.profile.voiceUrl)
+            let unlocked = try await APIClient.shared.unlock(userId: like.profile.id)
             if let idx = likes.firstIndex(where: { $0.id == like.id }) {
                 likes[idx] = IncomingLike(profile: unlocked, comment: like.comment, targetType: like.targetType)
             }

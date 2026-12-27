@@ -44,7 +44,7 @@ final class VoicePlayer: ObservableObject {
             refreshRemaining()
             return
         }
-        if player != nil, currentURL == urlString, !didPlay, localFile != nil {
+        if player != nil, currentURL == urlString, !didPlay {
             // Resume the same intro where it paused.
             player?.play()
             isPlaying = true
@@ -73,7 +73,17 @@ final class VoicePlayer: ObservableObject {
         elapsedBeforePause = 0
         segmentStarted = nil
         do {
-            let file = try await downloadIntro(urlString)
+            let file: URL
+            if let recording = URL(string: urlString), recording.isFileURL {
+                // VoiceRecorder owns this file until save/discard. The player
+                // only deletes files it downloaded itself.
+                guard FileManager.default.isReadableFile(atPath: recording.path) else {
+                    throw APIClientError.invalidResponse
+                }
+                file = recording
+            } else {
+                file = try await downloadIntro(urlString)
+            }
             guard !Task.isCancelled else { return }
             playLocalFile(file, sourceURL: urlString)
         } catch {
@@ -85,7 +95,7 @@ final class VoicePlayer: ObservableObject {
 
     /// Live media needs the signed-in session. AVPlayer's private
     /// header key is unreliable, so download with URLSession first
-    /// (Bearer plus any `?access=` query) and play the local file.
+    /// (Authorization header only) and play the local file.
     private func downloadIntro(_ urlString: String) async throws -> URL {
         guard let url = APIConfig.mediaURL(urlString) else {
             throw APIClientError.invalidResponse

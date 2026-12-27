@@ -67,8 +67,12 @@ struct ProfileHeroCard: View {
                     .font(.subheadline)
                     .foregroundStyle(Theme.peach)
                 Spacer(minLength: 0)
-                if profile.isLocked, let miles = profile.distanceMiles {
-                    Text("\(miles) mi").font(.subheadline.weight(.semibold))
+                if profile.isLocked {
+                    Group {
+                        if let miles = profile.distanceMiles { Text("\(miles) mi") }
+                        else { Text("距离未知") }
+                    }
+                    .font(.subheadline.weight(.semibold))
                 }
             }
             if !subtitle.isEmpty {
@@ -123,8 +127,11 @@ struct ProfileHeroCard: View {
             .padding(.top, 15)
             .padding(.leading, 12)
             .padding(.trailing, 108)
-        } else if let miles = profile.distanceMiles {
-            Label("\(miles) mi away", systemImage: "mappin.circle.fill")
+        } else {
+            Label {
+                if let miles = profile.distanceMiles { Text("\(miles) mi away") }
+                else { Text("距离未知") }
+            } icon: { Image(systemName: "mappin.circle.fill") }
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 10)
@@ -195,6 +202,30 @@ struct SafetyMenu: View {
     @State private var details = ""
     @State private var errorMessage: String?
 
+    private enum Action { case block, unmatch }
+    @State private var failedAction: Action?
+    @State private var processing = false
+
+    @MainActor
+    private func perform(_ action: Action) async {
+        guard !processing else { return }
+        processing = true
+        defer { processing = false }
+        do {
+            switch action {
+            case .unmatch:
+                guard let matchId else { return }
+                try await APIClient.shared.unmatch(matchId: matchId)
+            case .block:
+                try await APIClient.shared.block(userId: userId)
+            }
+            onChanged()
+        } catch {
+            errorMessage = error.localizedDescription
+            failedAction = action
+        }
+    }
+
     private let reasons = [
         "Inappropriate photos",
         "Harassment",
@@ -206,27 +237,26 @@ struct SafetyMenu: View {
 
     var body: some View {
         Menu {
-            if let matchId {
-                Button("Unmatch", role: .destructive) {
-                    Task {
-                        try? await APIClient.shared.unmatch(matchId: matchId)
-                        onChanged()
-                    }
-                }
+            if matchId != nil {
+                Button("Unmatch", role: .destructive) { Task { await perform(.unmatch) } }
             }
-            Button("Block", role: .destructive) {
-                Task {
-                    try? await APIClient.shared.block(userId: userId)
-                    onChanged()
-                }
-            }
-            Button("Report") { showReport = true }
+            Button("Block", role: .destructive) { Task { await perform(.block) } }
+            Button("Report") { errorMessage = nil; showReport = true }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.headline)
                 .foregroundStyle(Theme.ink)
                 .padding(10)
                 .jellyPill(tone: .frosted)
+        }
+        .disabled(processing)
+        .alert(failedAction == .block ? "拉黑未确认" : "解除匹配未确认",
+               isPresented: Binding(get: { failedAction != nil }, set: { if !$0 { failedAction = nil } }),
+               presenting: failedAction) { action in
+            Button("重试") { Task { await perform(action) } }
+            Button("取消", role: .cancel) {}
+        } message: { _ in
+            Text(errorMessage ?? "请检查网络后重试。")
         }
         .sheet(isPresented: $showReport) {
             NavigationStack {
@@ -350,7 +380,7 @@ struct NearbyAvatarBubble: View {
                 if let miles = profile.distanceMiles {
                     Label("\(miles) mi", systemImage: "location.fill")
                 } else {
-                    Text(profile.city.split(separator: ",").first.map(String.init) ?? profile.city)
+                    Text("距离未知")
                 }
             }
             .font(.caption2.weight(.semibold))

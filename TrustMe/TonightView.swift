@@ -6,6 +6,8 @@ struct TonightView: View {
     /// owns the clock; picking people happens one card at a time there.
     var onStartSlapping: () -> Void = {}
     var onNearbyLoaded: ([Profile]) -> Void = { _ in }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var presentedProfile: Profile?
     @State private var session: SessionResponse?
     @State private var errorMessage: String?
     @State private var loading = true
@@ -43,7 +45,12 @@ struct TonightView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task { await load() }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await load() }
+            }
+            .sheet(item: $presentedProfile) { person in
+                ReplayProfile(profile: person)
+            }
             .fullScreenCover(isPresented: $showPreferences, onDismiss: {
                 Task { await load() }
             }) {
@@ -302,7 +309,7 @@ struct TonightView: View {
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in
-                TonightReplayRow(profile: person) {
+                TonightReplayRow(profile: person, isReplay: session?.phase == "after") {
                     Task { await unlock(person) }
                 }
             }
@@ -347,8 +354,15 @@ struct TonightView: View {
     }
 
     private func unlock(_ profile: Profile) async {
+        guard session?.phase == "after" else { return }
+        if !profile.isLocked {
+            presentedProfile = profile
+            return
+        }
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
+            guard session?.phase == "after", !unlocked.isLocked else { return }
+            presentedProfile = unlocked
             if let current = session, let idx = current.people.firstIndex(where: { $0.id == profile.id }) {
                 var people = current.people
                 people[idx] = unlocked
@@ -364,6 +378,7 @@ struct TonightView: View {
                     people: people,
                     closedMessage: current.closedMessage
                 )
+                onNearbyLoaded(people)
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -376,6 +391,7 @@ struct TonightView: View {
 /// once the intro has been heard to the end.
 private struct TonightReplayRow: View {
     let profile: Profile
+    let isReplay: Bool
     var onUnlock: () -> Void = {}
     @StateObject private var player = VoicePlayer()
 
@@ -393,7 +409,9 @@ private struct TonightReplayRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
-            if profile.isLocked {
+            if !isReplay {
+                Label("开场后可听", systemImage: "clock").font(.caption.bold()).foregroundStyle(.white)
+            } else if profile.isLocked {
                 if player.didPlay {
                     Button("See profile") {
                         player.stop()
@@ -426,18 +444,61 @@ private struct TonightReplayRow: View {
                     .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
                 }
             } else {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(Theme.tealLight)
+                Button("See profile") { onUnlock() }
+                    .buttonStyle(.jelly)
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .jellyGlass(cornerRadius: 18, tone: .clear)
+        .onChange(of: isReplay) { _, replay in if !replay { player.stop() } }
         .onDisappear { player.stop() }
     }
 
     private func tonightVoiceSeconds(_ profile: Profile) -> Int {
         player.displayedSeconds(totalHint: max(1, Int((profile.voiceSeconds ?? 15).rounded())))
+    }
+}
+
+private struct ReplayProfile: View {
+    let profile: Profile
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var player = VoicePlayer()
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ProfileHeroCard(profile: profile, introFinished: true, aspectRatio: 0.86)
+                    if profile.voiceUrl != nil {
+                        VoiceBar(player: player, profile: profile)
+                    }
+                    if !profile.bio.isEmpty {
+                        Text(profile.bio).padding().frame(maxWidth: .infinity, alignment: .leading)
+                            .jellyGlass(cornerRadius: 20)
+                    }
+                    ForEach(profile.prompts) { prompt in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(prompt.question).font(.headline)
+                            Text(prompt.answer)
+                        }
+                        .padding().frame(maxWidth: .infinity, alignment: .leading)
+                        .jellyGlass(cornerRadius: 20)
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                .padding()
+            }
+            .background(ScreenBackground(page: .tonight))
+            .navigationTitle(profile.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+            .onDisappear { player.stop() }
+        }
     }
 }
 

@@ -524,7 +524,7 @@ struct ProfileEditor: View {
                         .accessibilityLabel(recorder.fileURL == nil ? "Delete voice intro" : "Discard recording")
                         .profileControl()
                     }
-                    Button { player.toggle(urlString: voiceURL, hintedSeconds: draft.voiceSeconds) } label: {
+                    Button { player.toggle(urlString: voiceURL, hintedSeconds: Double(voiceDuration)) } label: {
                         Label(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
@@ -543,6 +543,9 @@ struct ProfileEditor: View {
             Text(LocalizedStringKey(recorder.isRecording ? "Tap to stop" : "Tap the mic to record or re-record"))
                 .font(.caption2.weight(.semibold))
                 .editorTag()
+            if player.loadFailed {
+                Text("语音暂时无法播放，请重试。").font(.caption).foregroundStyle(.red)
+            }
             if removeVoice && recorder.fileURL == nil {
                 Button("Voice intro will be deleted on save. Undo") { removeVoice = false }
                     .font(.caption.bold()).tint(Theme.ink)

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DiscoverHubView: View {
-    @Binding var tonightPeople: [Profile]
+    @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
     @EnvironmentObject private var session: SessionStore
     @State private var showPrompts = false
@@ -169,7 +169,8 @@ private struct PeachCharm: View {
 
 /// A light, flat ribbon between the voice player and the reactions.
 private struct TonightNearbyBanner: View {
-    let people: [Profile]
+    let snapshot: [Profile]?
+    private var people: [Profile] { snapshot ?? [] }
     private let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
 
     var body: some View {
@@ -188,7 +189,9 @@ private struct TonightNearbyBanner: View {
             .minimumScaleFactor(0.82)
             .layoutPriority(1)
             Spacer(minLength: 0)
-            if !people.isEmpty {
+            if snapshot == nil {
+                Image(systemName: "chevron.right").font(.caption.bold())
+            } else if !people.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 7) {
                         count
@@ -197,7 +200,7 @@ private struct TonightNearbyBanner: View {
                     count
                 }
             } else {
-                Image(systemName: "chevron.right").font(.caption.bold())
+                count
             }
         }
         .foregroundStyle(.white)
@@ -334,7 +337,7 @@ private struct ReactionGel: View {
 }
 
 struct DiscoverView: View {
-    @Binding var tonightPeople: [Profile]
+    @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
@@ -428,7 +431,7 @@ struct DiscoverView: View {
     private func photoAccessories(for profile: Profile) -> some View {
         HStack(alignment: .top, spacing: 2) {
             SafetyMenu(userId: profile.id) {
-                tonightPeople.removeAll { $0.id == profile.id }
+                tonightPeople?.removeAll { $0.id == profile.id }
                 profiles.removeAll { $0.id == profile.id }
             }
             .padding(.top, 18)
@@ -455,7 +458,7 @@ struct DiscoverView: View {
 
     private var nearbyBanner: some View {
         Button(action: showTonight) {
-            TonightNearbyBanner(people: tonightPeople)
+            TonightNearbyBanner(snapshot: tonightPeople)
         }
         .buttonStyle(GelPressStyle())
     }
@@ -559,7 +562,7 @@ struct DiscoverView: View {
         defer { loading = false }
         // Report the coarse location first (once per session) so the
         // distances below already reflect it; any failure silently
-        // keeps the backend fallback distance.
+        // keeps distance unknown.
         _ = await LocationManager.shared.reportLocationIfNeeded()
         do {
             profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }
@@ -583,7 +586,7 @@ struct DiscoverView: View {
 
     private func unlock(_ profile: Profile) async {
         do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl)
+            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[index] = unlocked
             }

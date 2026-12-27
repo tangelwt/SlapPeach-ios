@@ -38,6 +38,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var email: String?
     var birthdate: String?
     var profileComplete: Bool?
+    var onboardingComplete: Bool?
     var preferences: Preferences?
     var locked: Bool?
     var voiceUrl: String?
@@ -75,6 +76,8 @@ struct MatchSummary: Codable, Identifiable, Hashable {
     let profile: Profile
     var createdAt: String?
     var lastMessage: LastMessage?
+    var online: Bool?
+    var unreadCount: Int?
 }
 
 struct LastMessage: Codable, Hashable {
