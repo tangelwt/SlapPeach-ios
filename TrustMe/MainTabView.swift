@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 enum MainTab: Int {
     case tonight = 0
@@ -12,6 +13,7 @@ struct MainTabView: View {
     // Fixed home tab: every launch opens Discover (the peach page) so
     // people can swipe and hear voices immediately; the last tab is
     // intentionally not restored.
+    @EnvironmentObject private var session: SessionStore
     @Environment(\.scenePhase) private var phase
     @State private var selection: MainTab = .discover
     @State private var tonightPeople: [Profile]?
@@ -29,10 +31,15 @@ struct MainTabView: View {
             switch selection {
             case .tonight:
                 TonightView(onStartSlapping: { selection = .discover },
-                            onNearbyLoaded: { tonightPeople = $0 })
+                            onNearbyLoaded: { tonightPeople = $0 },
+                            onRecord: { selection = .profile })
             case .muse: MuseDatesView()
             case .discover:
-                DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight })
+                if session.canParticipate {
+                    DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight })
+                } else {
+                    VoicePreview(showTonight: { selection = .tonight }, record: { selection = .profile })
+                }
             case .matches: MatchesListView(dockHidden: $chatActive)
             case .profile: ProfileHomeView()
             }
@@ -49,13 +56,14 @@ struct MainTabView: View {
             }
         }
         .task(id: selection) {
-            guard selection == .discover else { return }
+            guard selection == .discover, session.canParticipate else { return }
             _ = await LocationManager.shared.reportLocationIfNeeded()
             guard !Task.isCancelled else { return }
             if let tonight = try? await APIClient.shared.session(), !Task.isCancelled {
                 tonightPeople = tonight.people.filter { $0.age >= 18 }
             }
         }
+        .onChange(of: session.canParticipate) { _, _ in tonightPeople = nil }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             withAnimation(.easeOut(duration: 0.25)) { keyboardVisible = true }
         }
@@ -330,5 +338,79 @@ private struct RobotIcon: View {
         }
         .frame(width: 26, height: 19)
         .accessibilityHidden(true)
+    }
+}
+
+// No account, network request or reaction is associated with the demo.
+@MainActor
+private final class SampleIntro: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private let voice = AVSpeechSynthesizer()
+    @Published var playing = false
+    @Published var revealed = false
+
+    override init() {
+        super.init()
+        voice.delegate = self
+    }
+
+    func play() {
+        guard !playing else { return }
+        let intro = AVSpeechUtterance(string: "嗨，我是小桃。周末我喜欢逛旧书店，找一家没去过的咖啡馆。你最喜欢哪家？")
+        intro.voice = AVSpeechSynthesisVoice(language: "zh-CN")
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        playing = true
+        voice.speak(intro)
+    }
+
+    func stop() {
+        voice.stopSpeaking(at: .immediate)
+        playing = false
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            guard let self, self.playing else { return }
+            self.playing = false
+            withAnimation(.easeOut(duration: 0.45)) { self.revealed = true }
+        }
+    }
+}
+
+private struct VoicePreview: View {
+    let showTonight: () -> Void
+    let record: () -> Void
+    @StateObject private var sample = SampleIntro()
+
+    var body: some View {
+        JellyForm(page: .discover) {
+            SlapPeachWordmark(style: .discover)
+            VStack(spacing: 10) {
+                Text("体验模式 · 虚构示例").editorTag()
+                Image("PeachButton").resizable().scaledToFit()
+                    .frame(height: 150)
+                    .blur(radius: sample.revealed ? 0 : 10)
+                    .accessibilityHidden(true)
+                Text(sample.revealed ? "小桃 · 喜欢旧书店和咖啡" : "听完示例，揭开薄纱")
+                    .font(.headline)
+                Button {
+                    if sample.playing { sample.stop() } else { sample.play() }
+                } label: {
+                    HStack {
+                        Image(systemName: sample.playing ? "stop.fill" : "play.fill")
+                        VoiceWaveform(isPlaying: sample.playing, barCount: 22, warm: true)
+                        Text(sample.playing ? "停止" : "示例语音").fixedSize()
+                    }
+                    .frame(height: 30)
+                    .padding(.horizontal, 8)
+                }
+                .buttonStyle(.jelly)
+            }.profileCard()
+            Text("这里是系统朗读的示例。录制并保存你的语音前，你不会出现在别人的推荐中，也不能查看真实推荐、Slap 或匹配。")
+                .font(.subheadline).profileCard()
+            Button("去录语音，开启匹配", action: record).buttonStyle(.jellyPrimary)
+            Button("看看今晚的倒计时", action: showTonight).buttonStyle(.jelly)
+        }
+        .onDisappear { sample.stop() }
     }
 }

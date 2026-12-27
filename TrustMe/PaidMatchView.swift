@@ -155,17 +155,20 @@ struct PreferenceMatchView: View {
     // Keep the operation ID through a timeout or restart, even when the
     // first request used up the balance. Do not persist profile fields.
     private var pendingKey: String {
-        let fields = [session.me?.id ?? "", gender, String(Int(min(minAge, maxAge))),
-                      String(Int(max(minAge, maxAge))), appearanceSelf] + selectedInterests.sorted()
+        let fields = [session.me?.id ?? "", interestedIn.sorted().joined(separator: ","),
+                      String(Int(minAge)), String(Int(maxAge)), String(Int(distance)), appearanceSelf]
+                      + selectedInterests.sorted()
         let digest = SHA256.hash(data: Data(fields.joined(separator: "|").utf8))
         return "preference.pending." + Data(digest).base64EncodedString()
     }
 
     @State private var wallet: WalletResponse?
     @State private var quote: PaidQuote?
-    @State private var gender = "woman"
-    @State private var minAge = 30.0
-    @State private var maxAge = 40.0
+    @State private var interestedIn: Set<String> = []
+    @State private var minAge = 18.0
+    @State private var maxAge = 99.0
+    @State private var distance = 25.0
+    @State private var initialized = false
     @State private var appearanceSelf = ""
     @State private var selectedInterests: Set<String> = []
     @State private var result: PaidMatchResponse?
@@ -177,7 +180,7 @@ struct PreferenceMatchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 quoteCard
-                filters.disabled(running)
+                if initialized { filters.disabled(running) }
                 if UserDefaults.standard.string(forKey: pendingKey) != nil {
                     Button("重试上次匹配，不重复扣钻") { Task { await run() } }
                         .buttonStyle(.jellyPrimary)
@@ -187,7 +190,7 @@ struct PreferenceMatchView: View {
                 } else {
                     Button("Review cost") { confirm = true }
                         .buttonStyle(.jellyPrimary)
-                        .disabled(quote == nil || running || Int(minAge) < 18)
+                        .disabled(quote == nil || running || !initialized || interestedIn.isEmpty || !session.canParticipate)
                 }
                 if let result {
                     resultList(result)
@@ -217,7 +220,7 @@ struct PreferenceMatchView: View {
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             EditorHeading("爱好对对碰", icon: "heart.fill")
-            Text("只推荐双方都有定位、在你距离范围内的人。没有结果不扣钻。")
+            Text("已带入你的偏好。调整只对本次有效，不影响日常推荐。双方都有定位才推荐，没有结果不扣钻。")
                 .font(.footnote)
             Text(PaidMatchCopy.display(quote?.message ?? "Loading diamond cost…"))
                 .foregroundStyle(Theme.ink.opacity(0.77))
@@ -232,16 +235,17 @@ struct PreferenceMatchView: View {
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("Show me", selection: $gender) {
-                ForEach(GenderOption.allCases) { option in
-                    Text(LocalizedStringKey(option.label)).tag(option.rawValue)
-                }
-            }
+            MeetingChoices(selection: $interestedIn)
             Text("Ages \(Int(minAge)) – \(Int(maxAge))")
-            Slider(value: $minAge, in: 18...70, step: 1)
-                .sensoryFeedback(.selection, trigger: Int(minAge))
-            Slider(value: $maxAge, in: 18...70, step: 1)
-                .sensoryFeedback(.selection, trigger: Int(maxAge))
+            PreferenceTrack(bounds: 18...99, lower: $minAge, upper: $maxAge)
+            HStack {
+                Text("Distance")
+                Spacer()
+                Text("\(Int(distance)) miles").editorTag()
+            }
+            PreferenceTrack(bounds: 1...100, upper: $distance)
+            Button("恢复我的偏好") { inheritPreferences() }
+                .font(.footnote.bold())
             Picker("They describe themselves as", selection: $appearanceSelf) {
                 Text("Any self-description").tag("")
                 ForEach(wallet?.appearanceOptions ?? appearanceCatalog, id: \.self) { option in
@@ -278,7 +282,19 @@ struct PreferenceMatchView: View {
         .jellyGlass(cornerRadius: 24)
     }
 
+    private func inheritPreferences() {
+        guard let me = session.me, let prefs = me.preferences else { return }
+        interestedIn = Set(prefs.interestedIn)
+        minAge = Double(prefs.minAge)
+        maxAge = Double(prefs.maxAge)
+        distance = Double(prefs.maxDistanceMiles)
+        selectedInterests = Set(me.interests ?? [])
+        appearanceSelf = ""
+        initialized = true
+    }
+
     private func load() async {
+        if !initialized { inheritPreferences() }
         do {
             wallet = try await APIClient.shared.wallet()
             quote = try await APIClient.shared.preferenceQuote()
@@ -290,7 +306,7 @@ struct PreferenceMatchView: View {
 
     @MainActor
     private func run() async {
-        guard !running else { return }
+        guard !running, initialized, !interestedIn.isEmpty, session.canParticipate else { return }
         running = true
         errorMessage = nil
         result = nil
@@ -301,9 +317,10 @@ struct PreferenceMatchView: View {
         do {
             let response = try await APIClient.shared.runPreferenceMatch(
                 requestId: requestID,
-                gender: gender,
+                interestedIn: interestedIn.sorted(),
                 minAge: Int(min(minAge, maxAge)),
                 maxAge: Int(max(minAge, maxAge)),
+                maxDistanceMiles: Int(distance),
                 appearanceSelf: appearanceSelf,
                 interests: selectedInterests.sorted()
             )
@@ -336,18 +353,20 @@ private func resultList(_ result: PaidMatchResponse) -> some View {
                 .font(.footnote)
         }
         ForEach(result.suggestions) { suggestion in
-            PaidSuggestionCard(suggestion: suggestion)
+            PaidSuggestionCard(suggestion: suggestion, requestId: result.requestId)
         }
     }
 }
 
 struct PaidSuggestionCard: View {
     let suggestion: PaidSuggestion
+    let requestId: String?
     @State private var profile: Profile
     @StateObject private var player = VoicePlayer()
     @State private var unlockError: String?
 
-    init(suggestion: PaidSuggestion) {
+    init(suggestion: PaidSuggestion, requestId: String?) {
+        self.requestId = requestId
         self.suggestion = suggestion
         _profile = State(initialValue: suggestion.profile)
     }
@@ -395,7 +414,7 @@ struct PaidSuggestionCard: View {
     private func unlock() async {
         guard profile.isLocked else { return }
         do {
-            profile = try await APIClient.shared.unlock(userId: profile.id)
+            profile = try await APIClient.shared.unlock(userId: profile.id, requestId: requestId)
             unlockError = nil
         } catch {
             unlockError = error.localizedDescription

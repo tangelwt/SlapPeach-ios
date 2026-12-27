@@ -95,90 +95,159 @@ struct SignInView: View {
     }
 }
 
+struct MeetingChoices: View {
+    @Binding var selection: Set<String>
+    private let options = GenderOption.allCases
+    private var everyone: Set<String> { Set(options.map(\.rawValue)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                EditorHeading("Show me", icon: "heart.fill")
+                Spacer()
+                Button(selection == everyone ? "取消全选" : "所有人") {
+                    selection = selection == everyone ? [] : everyone
+                }
+                .font(.footnote.bold()).buttonStyle(.plain)
+            }
+            HStack(spacing: 7) {
+                ForEach(options) { option in
+                    SelectionPill(title: LocalizedStringKey(option.label), value: option.rawValue, selection: $selection)
+                }
+            }
+            Label("可多选，仅自己可见。双方的选择都符合才会推荐。", systemImage: "lock.fill")
+                .font(.caption).foregroundStyle(Theme.tealDeep)
+        }
+    }
+}
+
 struct SignUpView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
-    @State private var birthdate = Calendar.current.date(byAdding: .year, value: -25, to: Date()) ?? Date()
-    @State private var gender = GenderOption.woman.rawValue
-    @State private var interestedIn: Set<String> = ["man"]
+    @State private var birthdate: Date?
+    @State private var dateSelection = Date()
+    @State private var choosingDate = false
+    @State private var gender: String?
+    @State private var interestedIn: Set<String> = []
     @State private var confirmedAdult = false
+    @State private var choosingPreferences = false
+    private let calendar = Calendar(identifier: .gregorian)
 
-    private var age: Int {
-        Calendar.current.dateComponents([.year], from: birthdate, to: Date()).year ?? 0
+    private var adult: Bool {
+        guard let birthdate else { return false }
+        return (calendar.dateComponents([.year], from: birthdate, to: Date()).year ?? 0) >= 18
+    }
+
+    private var validAccount: Bool {
+        displayName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
+        email.contains("@") && password.count >= 8 && adult && confirmedAdult
     }
 
     var body: some View {
         JellyForm {
             SlapPeachWordmark(style: .profile)
-            VStack(alignment: .leading, spacing: 12) {
-                EditorHeading("Age check", icon: "birthday.cake.fill")
-                DatePicker("Birthdate", selection: $birthdate, in: ...Date(), displayedComponents: .date)
-                Toggle("I confirm I am 18 or older", isOn: $confirmedAdult)
-                if age < 18 {
-                    Text("Slap Peach is only for adults 18 and older.")
-                        .foregroundStyle(.red)
-                }
+            Text(choosingPreferences ? "2 / 3 · 想认识谁" : "1 / 3 · 基础信息")
+                .font(.title2.bold()).foregroundStyle(.white)
+            if choosingPreferences {
+                preferenceStep
+            } else {
+                accountStep
             }
-            .editorCard()
-            VStack(alignment: .leading, spacing: 12) {
-                EditorHeading("Account", icon: "person.fill")
-                TextField("First name", text: $displayName)
-                    .textContentType(.givenName)
-                    .jellyField()
-                TextField("Email", text: $email)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.emailAddress)
-                    .autocorrectionDisabled()
-                    .jellyField()
-                SecureField("Password (8+ characters)", text: $password)
-                    .textContentType(.newPassword)
-                    .jellyField()
-            }
-            .editorCard()
-            VStack(alignment: .leading, spacing: 12) {
-                EditorHeading("I am a", icon: "person.crop.circle")
-                Picker("Gender", selection: $gender) {
-                    ForEach(GenderOption.allCases) { option in
-                        Text(LocalizedStringKey(option.label)).tag(option.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-            .editorCard()
-            VStack(alignment: .leading, spacing: 12) {
-                EditorHeading("Interested in", icon: "heart.fill")
-                ForEach(GenderOption.allCases) { option in
-                    Toggle(LocalizedStringKey(option.label), isOn: Binding(
-                        get: { interestedIn.contains(option.rawValue) },
-                        set: { on in
-                            if on { interestedIn.insert(option.rawValue) }
-                            else { interestedIn.remove(option.rawValue) }
-                        }
-                    ))
-                }
-            }
-            .editorCard()
             if let errorMessage = session.errorMessage {
                 Text(errorMessage).font(.footnote.bold()).editorCard()
             }
-            Button(session.isBusy ? "Creating…" : "Create account") {
-                Task {
-                    await session.signUp(
-                        email: email,
-                        password: password,
-                        displayName: displayName,
-                        birthdate: birthdate,
-                        gender: gender,
-                        interestedIn: Array(interestedIn)
-                    )
-                }
-            }
-            .buttonStyle(.jellyPrimary)
-            .disabled(session.isBusy || age < 18 || !confirmedAdult || interestedIn.isEmpty)
         }
         .navigationTitle("Join Slap Peach")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $choosingDate) {
+            NavigationStack {
+                DatePicker("Birthdate", selection: $dateSelection, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.wheel).labelsHidden()
+                    .environment(\.calendar, calendar)
+                    .navigationTitle("选择出生日期")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("取消") { choosingDate = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("确认") {
+                                birthdate = dateSelection
+                                confirmedAdult = false
+                                choosingDate = false
+                            }
+                        }
+                    }
+            }
+            .presentationDetents([.height(330)])
+        }
+    }
+
+    @ViewBuilder private var accountStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EditorHeading("Account", icon: "person.fill")
+            TextField("First name", text: $displayName).textContentType(.givenName).jellyField()
+            Button {
+                dateSelection = birthdate ?? Date()
+                choosingDate = true
+            } label: {
+                HStack {
+                    Label("Birthdate", systemImage: "birthday.cake.fill")
+                    Spacer()
+                    if let birthdate { Text(birthdate, style: .date) }
+                    else { Text("请选择") }
+                    Image(systemName: "chevron.right")
+                }.jellyField()
+            }.buttonStyle(.plain)
+            if birthdate != nil && !adult {
+                Text("Slap Peach is only for adults 18 and older.").foregroundStyle(.red)
+            }
+            TextField("Email", text: $email)
+                .textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                .autocorrectionDisabled().jellyField()
+            SecureField("Password (8+ characters)", text: $password)
+                .textContentType(.newPassword).jellyField()
+            Toggle("I confirm I am 18 or older", isOn: $confirmedAdult).disabled(!adult)
+        }
+        .editorCard()
+        Button("下一步") {
+            session.errorMessage = nil
+            choosingPreferences = true
+        }.buttonStyle(.jellyPrimary).disabled(!validAccount)
+    }
+
+    @ViewBuilder private var preferenceStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            EditorHeading("I am a", icon: "person.crop.circle")
+            HStack(spacing: 7) {
+                ForEach(GenderOption.allCases) { option in
+                    Button {
+                        gender = option.rawValue
+                    } label: {
+                        Text(LocalizedStringKey(option.label))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(gender == option.rawValue ? .white : Theme.ink)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background {
+                                if gender == option.rawValue { JellyGel(shape: Capsule(), rim: 1.5) }
+                                else { Capsule().fill(Color.white.opacity(0.8)) }
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(gender == option.rawValue ? .isSelected : [])
+                }
+            }
+        }.editorCard()
+        MeetingChoices(selection: $interestedIn).editorCard()
+        Button(session.isBusy ? "Creating…" : "创建账号，添加照片和语音") {
+            guard let birthdate, let gender, validAccount, !interestedIn.isEmpty else { return }
+            Task {
+                await session.signUp(email: email, password: password, displayName: displayName,
+                                     birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted())
+            }
+        }
+        .buttonStyle(.jellyPrimary)
+        .disabled(session.isBusy || gender == nil || interestedIn.isEmpty)
+        Button("上一步") { choosingPreferences = false }.buttonStyle(.jelly).disabled(session.isBusy)
     }
 }

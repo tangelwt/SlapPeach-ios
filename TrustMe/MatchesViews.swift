@@ -4,6 +4,7 @@ import QuickLook
 import UniformTypeIdentifiers
 
 struct MatchesListView: View {
+    @EnvironmentObject private var session: SessionStore
     /// Set while a chat is pushed so MainTabView hides the dock and
     /// the chat input bar is not covered by it.
     @Binding var dockHidden: Bool
@@ -53,6 +54,10 @@ struct MatchesListView: View {
                             Spacer()
                         }
 
+                        if !session.canParticipate {
+                            Text("体验模式下保留已有聊天。请在「我的」录制语音并保存，开启新匹配。")
+                                .font(.footnote).profileCard()
+                        }
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 Text("New Matches")
@@ -60,6 +65,7 @@ struct MatchesListView: View {
                                     .foregroundStyle(.white)
                                 Spacer()
                                 Button("See all") { showLikes = true }
+                                    .disabled(!session.canParticipate)
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(.white.opacity(0.9))
                             }
@@ -82,6 +88,7 @@ struct MatchesListView: View {
                                         }
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(!session.canParticipate)
                                     ForEach(adultMatches) { match in
                                         NavigationLink(value: match) {
                                             VStack(spacing: 6) {

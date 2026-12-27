@@ -101,7 +101,7 @@ struct ProfileHeader: View {
             }
             .shadow(color: Theme.tealDeep.opacity(0.30), radius: 2, y: 1)
             if progressPercent != nil {
-                Text("Add a few fun details so people can get to know the real you.")
+                Text(LocalizedStringKey(onboarding ? "一张照片和一段语音，就能开始匹配。" : "Add a few fun details so people can get to know the real you."))
                     .font(.subheadline.weight(.medium))
                     .frame(height: Theme.pageSubtitleHeight)
                     .multilineTextAlignment(.center)
@@ -277,7 +277,7 @@ struct PreferencesView: View {
                         Spacer()
                         Text("\(Int(minAge)) – \(Int(maxAge))").editorTag()
                     }
-                    PreferenceTrack(bounds: 18...70, lower: $minAge, upper: $maxAge)
+                    PreferenceTrack(bounds: 18...99, lower: $minAge, upper: $maxAge)
                 }
                 .profileCard()
                 VStack(spacing: 8) {
@@ -289,15 +289,7 @@ struct PreferencesView: View {
                     PreferenceTrack(bounds: 1...100, upper: $distance)
                 }
                 .profileCard()
-                VStack(alignment: .leading, spacing: 13) {
-                    EditorHeading("Show me", icon: "heart.fill")
-                    HStack(spacing: 7) {
-                        ForEach(GenderOption.allCases) { option in
-                            SelectionPill(title: LocalizedStringKey(option.label), value: option.rawValue, selection: $interestedIn)
-                        }
-                    }
-                }
-                .profileCard()
+                MeetingChoices(selection: $interestedIn).profileCard()
                 if let errorMessage {
                     Text(errorMessage).font(.footnote.bold()).profileCard()
                 }
@@ -308,6 +300,7 @@ struct PreferencesView: View {
                         .frame(minWidth: 164)
                 }
                 .buttonStyle(.jellyPrimary)
+                .disabled(saving || interestedIn.isEmpty)
                 // Safety center expanded inline below preferences,
                 // no second-level menu to tap through.
                 VStack(alignment: .leading, spacing: 12) {
@@ -366,7 +359,7 @@ struct PreferencesView: View {
     }
 
     private func save() async {
-        guard !saving else { return }
+        guard !saving, !interestedIn.isEmpty else { return }
         saving = true
         defer { saving = false }
         let preferences = Preferences(
@@ -384,7 +377,7 @@ struct PreferencesView: View {
     }
 }
 
-private struct PreferenceTrack: View {
+struct PreferenceTrack: View {
     let bounds: ClosedRange<Double>
     var lower: Binding<Double>? = nil
     @Binding var upper: Double

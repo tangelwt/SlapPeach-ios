@@ -14,6 +14,7 @@ final class SessionStore: ObservableObject {
     private let tokenKey = "trustme.token"
 
     var isSignedIn: Bool { token != nil && me != nil }
+    var canParticipate: Bool { me?.canParticipate == true }
     var needsOnboarding: Bool { (me?.onboardingComplete ?? me?.profileComplete) != true }
 
     init() {

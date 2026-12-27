@@ -39,6 +39,9 @@ struct Profile: Codable, Identifiable, Hashable {
     var birthdate: String?
     var profileComplete: Bool?
     var onboardingComplete: Bool?
+    var preferencesConfigured: Bool?
+    var datingGoal: String?
+    var canParticipate: Bool { profileComplete == true && voiceUrl != nil && !photos.isEmpty }
     var preferences: Preferences?
     var locked: Bool?
     var voiceUrl: String?
@@ -221,6 +224,7 @@ struct PaidSuggestion: Codable, Identifiable, Hashable {
 }
 
 struct PaidMatchResponse: Codable {
+    var requestId: String?
     let kind: String
     let cost: Int
     let diamonds: Int

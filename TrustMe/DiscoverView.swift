@@ -337,6 +337,7 @@ private struct ReactionGel: View {
 }
 
 struct DiscoverView: View {
+    @EnvironmentObject private var session: SessionStore
     @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
     @State private var profiles: [Profile] = []
@@ -574,10 +575,8 @@ struct DiscoverView: View {
 
     private func widenPreferences() async {
         do {
-            _ = try await APIClient.shared.updatePreferences(
-                Preferences(minAge: 18, maxAge: 99, maxDistanceMiles: 100,
-                            interestedIn: ["woman", "man", "nonbinary"])
-            )
+            // Only patch the age and radius. Never resubmit a stale gender selection.
+            session.me = try await APIClient.shared.widenPreferences()
             await load()
         } catch {
             errorMessage = error.localizedDescription

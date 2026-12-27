@@ -66,9 +66,7 @@ struct ProfileEditor: View {
     init(profile: Profile, onboarding: Bool = false, embedded: Bool = false) {
         self.onboarding = onboarding
         self.embedded = embedded
-        var initial = profile
-        if onboarding && initial.city.isEmpty { initial.city = "New York, NY" }
-        _draft = State(initialValue: initial)
+        _draft = State(initialValue: profile)
         // Me tab order has "I'm looking for" and "The way to win me
         // over" as their own sections near the bottom, so the
         // answer-a-prompt card edits the first other prompt there
@@ -84,7 +82,7 @@ struct ProfileEditor: View {
         _lookingAnswer = State(initialValue: profile.prompts.first { $0.question == "I'm looking for" }?.answer ?? "")
         _winAnswer = State(initialValue: profile.prompts.first { $0.question == "The way to win me over" }?.answer ?? "")
         _interests = State(initialValue: Set(profile.interests ?? []))
-        _appearance = State(initialValue: profile.appearanceSelf.flatMap { $0.isEmpty ? nil : $0 } ?? "average")
+        _appearance = State(initialValue: profile.appearanceSelf ?? "")
         _showBasics = State(initialValue: embedded || (onboarding && profile.bio.isEmpty))
     }
 
@@ -92,39 +90,37 @@ struct ProfileEditor: View {
         recorder.fileURL?.absoluteString ?? (removeVoice ? nil : draft.voiceUrl)
     }
 
-    /// Profile completion as a percentage (0-100). Only the first
-    /// four sections count, 25% each; "I'm looking for", "The way
-    /// to win me over" and paid matches do not participate.
-    /// - Photos: 5% each, capped at 5 photos (25%).
-    /// - Answer a prompt: character count of the first prompt
-    ///   answer, 60 characters = full 25%, proportional, capped.
-    /// - Voice intro: 10 seconds = full 25%, proportional
-    ///   (recording still caps at 15 seconds); no voice = 0.
-    /// - About you: filled fields / total fields x 25%.
-    /// All inputs are @State/@StateObject, so editing updates the
-    /// percentage and bar in real time.
     private var completionPercent: Double {
-        let photoScore = Double(min(draft.photos.count, 5)) * 5
-        let answerCharacters = answer.trimmingCharacters(in: .whitespacesAndNewlines).count
-        let answerScore = min(Double(answerCharacters) / 60, 1) * 25
-        let voiceSeconds = recorder.fileURL == nil ? draft.voiceSeconds ?? 0 : recorder.seconds
-        let voiceScore = voiceURL == nil ? 0 : min(max(voiceSeconds, 0) / 10, 1) * 25
-        let aboutFields = [
-            !draft.displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !draft.job.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !draft.city.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !draft.bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !appearance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !interests.isEmpty,
-        ]
-        let aboutScore = Double(aboutFields.filter { $0 }.count) / Double(aboutFields.count) * 25
-        return min(photoScore + answerScore + voiceScore + aboutScore, 100)
+        func filled(_ s: String?) -> Bool {
+            !(s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        var total = 0
+        if filled(draft.displayName) && filled(draft.email) && filled(draft.birthdate) { total += 15 }
+        let me = session.me ?? draft
+        if filled(me.gender) && !me.interestedIn.isEmpty { total += 15 }
+        if !draft.photos.isEmpty { total += 15 }
+        if voiceURL != nil && !recorder.isRecording { total += 15 }
+        if draft.photos.count > 1 { total += 10 }
+        if filled(draft.bio) { total += 5 }
+        if filled(answer) || filled(winAnswer) || draft.prompts.contains(where: {
+            $0.id != mainPromptID && $0.question != "I'm looking for" &&
+            $0.question != "The way to win me over" && filled($0.answer)
+        }) { total += 5 }
+        if !interests.isEmpty { total += 10 }
+        if filled(draft.datingGoal) { total += 5 }
+        if me.preferencesConfigured == true { total += 5 }
+        return Double(total)
+    }
+
+    private var saveTitle: LocalizedStringKey {
+        if !onboarding { return "Save" }
+        return voiceURL == nil ? "稍后录音，先体验" : "完成注册，开始匹配"
     }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: Theme.pageSectionSpacing) {
-                ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
+                ProfileHeader(title: onboarding ? "3 / 3 · 照片和语音" : "Edit profile",
                               progressPercent: completionPercent, onboarding: onboarding,
                               showsClose: !embedded, showsPreferences: embedded) {
                     if onboarding {
@@ -134,27 +130,39 @@ struct ProfileEditor: View {
                     }
                 }
                 .disabled(requestingMic)
-                // Me tab section order: photos, answer a prompt, voice
-                // intro, about you, I'm looking for, the way to win me
-                // over, paid matches. The two fixed prompt sections are
-                // excluded from the extra prompt cards above so neither
-                // title is duplicated on the Me tab.
-                photosCard
-                promptCard
-                if embedded {
+                if onboarding {
+                    photosCard
+                    voiceCard
+                    Text("请先添加一张照片。可以稍后录音，先看今晚倒计时、听示例。录好并保存前，你不会被推荐，也不能浏览真实推荐、Slap 或匹配。")
+                        .font(.footnote.weight(.medium)).profileCard()
+                } else {
+                    if completionPercent < 100 && session.me?.canParticipate == true {
+                        DisclosureGroup("如何提高资料完成度？") {
+                            Text("第二张照片 +10% · 兴趣 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 保存年龄和距离偏好 +5%")
+                                .font(.caption).padding(.top, 5)
+                        }.font(.subheadline.bold()).profileCard()
+                    }
+                    if session.me?.canParticipate != true {
+                        Text("体验中 · 录制语音并保存后即可参与匹配。").font(.subheadline.bold()).profileCard()
+                        voiceCard
+                        if recorder.fileURL != nil && !recorder.isRecording && !draft.photos.isEmpty {
+                            Button("保存语音，开启匹配") { Task { await save() } }
+                                .buttonStyle(.jellyPrimary)
+                        }
+                    }
+                    photosCard
+                    promptCard
                     ForEach(draft.prompts.filter {
-                        $0.id != mainPromptID
-                            && $0.question != "I'm looking for"
-                            && $0.question != "The way to win me over"
+                        $0.id != mainPromptID && $0.question != "I'm looking for" && $0.question != "The way to win me over"
                     }) { prompt in
                         PromptCard(prompt: prompt)
                     }
-                }
-                voiceCard
-                basicsCard
-                if embedded {
-                    lookingForCard
-                    winMeOverCard
+                    if session.me?.canParticipate == true { voiceCard }
+                    basicsCard
+                    if embedded {
+                        lookingForCard
+                        winMeOverCard
+                    }
                 }
                 if let status {
                     Text(status)
@@ -171,7 +179,7 @@ struct ProfileEditor: View {
                         if busy {
                             ProgressView().tint(.white)
                         } else {
-                            Text(LocalizedStringKey(onboarding ? "Continue" : "Save"))
+                            Text(saveTitle)
                         }
                         Spacer()
                         Image(systemName: "arrow.right")
@@ -179,9 +187,9 @@ struct ProfileEditor: View {
                     .frame(maxWidth: 194)
                 }
                 .buttonStyle(.jellyPrimary)
-                .disabled(recorder.isRecording || requestingMic)
+                .disabled(recorder.isRecording || requestingMic || draft.photos.isEmpty)
                 .padding(.top, 3)
-                if embedded {
+                if embedded && session.me?.canParticipate == true {
                     paidMatchesCard
                 }
             }
@@ -327,7 +335,7 @@ struct ProfileEditor: View {
             HStack {
                 EditorHeading("Add photos", icon: "camera.fill")
                 Spacer()
-                Text("\(draft.photos.count) of \(max(photoLimit, draft.photos.count)) added")
+                Text("\(draft.photos.count) of \(max(onboarding ? 1 : photoLimit, draft.photos.count)) added")
                     .font(.caption2.bold())
                     .foregroundStyle(Theme.peachDeep)
                     .padding(.horizontal, 8)
@@ -337,17 +345,19 @@ struct ProfileEditor: View {
             }
             HStack(spacing: 8) {
                 photoSlot(0)
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        photoSlot(1)
-                        photoSlot(2)
+                if !onboarding {
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            photoSlot(1)
+                            photoSlot(2)
+                        }
+                        HStack(spacing: 8) {
+                            photoSlot(3)
+                            photoSlot(4)
+                        }
                     }
-                    HStack(spacing: 8) {
-                        photoSlot(3)
-                        photoSlot(4)
-                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
             }
             .frame(height: 144)
             HStack(spacing: 5) {
@@ -621,9 +631,23 @@ struct ProfileEditor: View {
                 TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6).profileField()
             }
             HStack {
+                Text("交友目的").font(.subheadline)
+                Spacer()
+                Picker("交友目的", selection: Binding(
+                    get: { draft.datingGoal ?? "" }, set: { draft.datingGoal = $0 }
+                )) {
+                    Text("暂不填写").tag("")
+                    Text("认真恋爱").tag("relationship")
+                    Text("轻松约会").tag("casual")
+                    Text("认识朋友").tag("friends")
+                    Text("顺其自然").tag("open")
+                }.labelsHidden()
+            }
+            HStack {
                 Text("How you describe your appearance").font(.subheadline)
                 Spacer()
                 Picker("How you describe your appearance", selection: $appearance) {
+                    Text("暂不填写").tag("")
                     ForEach(appearanceChoices, id: \.self) { value in
                         Text(LocalizedStringKey(value.capitalized)).tag(value)
                     }
@@ -683,14 +707,30 @@ struct ProfileEditor: View {
         player.stop()
         defer { busy = false }
         do {
+            guard !draft.photos.isEmpty else { status = "请先添加一张照片。"; return }
+            if onboarding {
+                let updated: Profile
+                if let url = recorder.fileURL {
+                    let data = try Data(contentsOf: url)
+                    updated = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
+                } else {
+                    updated = try await APIClient.shared.updateProfile(["deferVoice": voiceURL == nil])
+                }
+                guard updated.onboardingComplete == true else {
+                    status = "注册还未完成，请检查照片和语音后重试。"
+                    return
+                }
+                recorder.discard()
+                session.me = updated
+                return
+            }
             if let url = recorder.fileURL {
                 let data = try Data(contentsOf: url)
                 let uploaded = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
                 removeVoice = false
                 draft.voiceUrl = uploaded.voiceUrl
                 draft.voiceSeconds = uploaded.voiceSeconds
-                session.me?.voiceUrl = uploaded.voiceUrl
-                session.me?.voiceSeconds = uploaded.voiceSeconds
+                session.me = uploaded
                 recorder.discard()
             }
             var prompts = draft.prompts.map { ["question": $0.question, "answer": $0.answer] }
@@ -727,6 +767,7 @@ struct ProfileEditor: View {
             let updated = try await APIClient.shared.updateProfile([
                 "displayName": draft.displayName,
                 "bio": draft.bio,
+                "datingGoal": draft.datingGoal ?? "",
                 "job": draft.job,
                 "city": draft.city,
                 "prompts": prompts,
@@ -742,11 +783,8 @@ struct ProfileEditor: View {
             draft = updated
             if embedded {
                 status = String(localized: "Saved")
-            } else if !onboarding {
+            } else {
                 dismiss()
-            } else if updated.profileComplete != true {
-                showBasics = true
-                status = String(localized: "Add a voice intro, at least one photo, a short bio, and a prompt answer.")
             }
         } catch {
             status = error.localizedDescription

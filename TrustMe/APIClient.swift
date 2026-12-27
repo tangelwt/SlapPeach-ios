@@ -56,6 +56,10 @@ final class APIClient {
         try await patch("/me", body: payload)
     }
 
+    func widenPreferences() async throws -> Profile {
+        try await patch("/me/preferences", body: ["minAge": 18, "maxAge": 99, "maxDistanceMiles": 100])
+    }
+
     func updatePreferences(_ preferences: Preferences) async throws -> Profile {
         try await patch("/me/preferences", body: [
             "minAge": preferences.minAge,
@@ -96,8 +100,9 @@ final class APIClient {
     }
 
     // Playback has already downloaded the intro using the current session.
-    func unlock(userId: String) async throws -> Profile {
-        try await post("/users/\(userId)/unlock", body: [:] as [String: String])
+    func unlock(userId: String, requestId: String? = nil) async throws -> Profile {
+        let body = requestId.map { ["requestId": $0] } ?? [:]
+        return try await post("/users/\(userId)/unlock", body: body)
     }
 
     func authorizedMediaRequest(url: URL) -> URLRequest {
@@ -209,11 +214,12 @@ final class APIClient {
         try await get("/paid/preference/quote")
     }
 
-    func runPreferenceMatch(requestId: String, gender: String, minAge: Int, maxAge: Int, appearanceSelf: String, interests: [String]) async throws -> PaidMatchResponse {
+    func runPreferenceMatch(requestId: String, interestedIn: [String], minAge: Int, maxAge: Int, maxDistanceMiles: Int, appearanceSelf: String, interests: [String]) async throws -> PaidMatchResponse {
         try await post("/paid/preference/run", body: [
             "confirm": true,
             "requestId": requestId,
-            "gender": gender,
+            "interestedIn": interestedIn,
+            "maxDistanceMiles": maxDistanceMiles,
             "minAge": minAge,
             "maxAge": maxAge,
             "appearanceSelf": appearanceSelf,
