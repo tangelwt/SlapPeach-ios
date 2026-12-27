@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// M ass dating page, layout skeleton with sample data.
 /// Your AI chats with their AI first, reports back, you decide.
@@ -8,6 +9,7 @@ struct MuseDatesView: View {
     @State private var index = 0
     @State private var decided: String?
     @State private var showingAll = false
+    @State private var showingConnectAI = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Candidate: Identifiable {
@@ -110,6 +112,9 @@ struct MuseDatesView: View {
         .fontDesign(.rounded)
         .scrollIndicators(.hidden)
         .background(ScreenBackground(page: .muse))
+        .sheet(isPresented: $showingConnectAI) {
+            ConnectAIView()
+        }
     }
 
     private var header: some View {
@@ -129,12 +134,11 @@ struct MuseDatesView: View {
                     .frame(height: Theme.pageSubtitleHeight)
             }
             Spacer(minLength: 0)
-            HStack(spacing: 5) {
-                Circle().fill(Color(hex: 0x65FFAC)).frame(width: 7, height: 7)
-                Text("chatting now").font(.caption.bold())
+            Button { showingConnectAI = true } label: {
+                JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
             }
-            .padding(.horizontal, 9).padding(.vertical, 6)
-            .jellyPill()
+            .buttonStyle(GelPressStyle())
+            .accessibilityLabel("AI link assistant")
         }
         .foregroundStyle(.white)
         .shadow(color: Theme.lagoon.opacity(0.25), radius: 2, y: 1)
@@ -351,5 +355,175 @@ private struct MusePortrait: View {
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
+    }
+}
+
+
+/// AI link assistant: guided setup for connecting the user's own AI.
+/// Front-end skeleton only; address/token are placeholders and the
+/// verify button does not talk to a backend yet.
+private struct ConnectAIView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var provider = "Muse"
+    @State private var copied: String?
+    @State private var verified = false
+    @State private var shareInterests = true
+    @State private var shareJob = true
+    @State private var shareCity = true
+    @State private var shareAddress = false
+    @State private var shareIncome = false
+    @State private var shareSchedule = false
+
+    private let providers = ["Muse", "ChatGPT", "Gemini", "Claude", "Other"]
+    private let connectAddress = "https://trustme.dyxyz.top/mass/connect"
+    private let connectToken = "mass_••••••••••••demo"
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
+                    Text("Connect your AI")
+                        .font(.system(size: 30, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Your AI chats first, reports back, you decide. It only sees what you allow below.")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+
+                    stepCard(number: 1, title: "Pick your AI") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                            ForEach(providers, id: \.self) { name in
+                                Button { provider = name } label: {
+                                    Text(LocalizedStringKey(name))
+                                        .font(.subheadline.bold())
+                                        .foregroundStyle(provider == name ? .white : Theme.ink)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(provider == name ? Theme.peachDeep : Theme.glassBright.opacity(0.85),
+                                                    in: RoundedRectangle(cornerRadius: 16))
+                                }
+                                .buttonStyle(GelPressStyle())
+                            }
+                        }
+                    }
+
+                    stepCard(number: 2, title: "Copy your link") {
+                        copyRow(label: "Connect address", value: connectAddress)
+                        copyRow(label: "Your token", value: connectToken)
+                        Text("Treat the token like a key. Anyone holding it can act as your AI.")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.peachDeep)
+                    }
+
+                    stepCard(number: 3, title: "Paste it into your AI") {
+                        Text("Open your AI app, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you.")
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.ink)
+                    }
+
+                    stepCard(number: 4, title: "Verify the link") {
+                        Button {
+                            verified = true
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: verified ? "checkmark.circle.fill" : "link")
+                                Text(LocalizedStringKey(verified ? "Connected" : "Verify connection"))
+                                    .font(.headline.weight(.heavy))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .jellyGel(in: RoundedRectangle(cornerRadius: 20))
+                        }
+                        .buttonStyle(GelPressStyle())
+                        if verified {
+                            Text("Demo check only. Real verification arrives with the backend.")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.tealDeep)
+                        }
+                    }
+
+                    stepCard(number: 5, title: "What your AI may say") {
+                        privacyToggle("Interests & hobbies", isOn: $shareInterests)
+                        privacyToggle("Job & lifestyle", isOn: $shareJob)
+                        privacyToggle("City & neighborhood", isOn: $shareCity)
+                        Divider()
+                        Text("Never say")
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(Theme.peachDeep)
+                        privacyToggle("Home address", isOn: $shareAddress)
+                        privacyToggle("Income", isOn: $shareIncome)
+                        privacyToggle("Schedule & trips", isOn: $shareSchedule)
+                        Text("Off means your AI must refuse, even if their AI asks.")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.ink.opacity(0.7))
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, Theme.pageTopPadding)
+                .padding(.bottom, 24)
+            }
+            .fontDesign(.rounded)
+            .scrollIndicators(.hidden)
+            .background(ScreenBackground(page: .muse))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.headline.bold())
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+    }
+
+    private func stepCard<Content: View>(number: Int, title: LocalizedStringKey,
+                                          @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 9) {
+                Text(verbatim: "\(number)")
+                    .font(.caption.weight(.heavy)).foregroundStyle(.white)
+                    .frame(width: 26, height: 26)
+                    .jellyGel(in: Circle(), rim: 1.4)
+                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
+            }
+            content()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 26)
+    }
+
+    private func copyRow(label: LocalizedStringKey, value: String) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).font(.caption.weight(.heavy)).foregroundStyle(Theme.tealDeep)
+                Text(verbatim: value)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+            Button {
+                UIPasteboard.general.string = value
+                copied = value
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: copied == value ? "checkmark" : "doc.on.doc")
+                    Text(LocalizedStringKey(copied == value ? "Copied" : "Copy"))
+                }
+                .font(.caption.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11).padding(.vertical, 7)
+                .jellyGel(in: Capsule(), rim: 1.4)
+            }
+            .buttonStyle(GelPressStyle())
+        }
+        .padding(12)
+        .background(Theme.glassBright.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func privacyToggle(_ label: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        }
+        .tint(Theme.peachDeep)
     }
 }
