@@ -466,7 +466,7 @@ struct DiscoverView: View {
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, aspectRatio: 0.78)
+            ProfileHeroCard(profile: profile, aspectRatio: 0.84)
                 .id(profile.id)
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
