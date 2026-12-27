@@ -148,7 +148,7 @@ struct MuseDatesView: View {
     private var chattingCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 5) {
-                participant("My AI", name: "Nova", mine: true)
+                participant("Their AI", name: "Nova", mine: true)
                 ZStack {
                     Capsule().stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
                         .frame(height: 1)
@@ -157,7 +157,7 @@ struct MuseDatesView: View {
                 .frame(maxWidth: 86)
                 .padding(.bottom, 25)
                 .accessibilityHidden(true)
-                participant("Your AI", name: candidate.museName, mine: false)
+                participant("My AI", name: candidate.museName, mine: false)
             }
             VStack(spacing: 7) {
                 ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
@@ -207,7 +207,7 @@ struct MuseDatesView: View {
             HStack(spacing: 10) {
                 MusePortrait(mine: true, diameter: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Report from your AI Nova")
+                    Text("Report from my AI Nova")
                         .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text("on \(candidate.ownerName) · \(candidate.age) · \(candidate.miles) mi away")
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.tealDeep)
