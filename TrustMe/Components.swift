@@ -262,8 +262,8 @@ struct GlassAvatar: View {
             Group {
                 if let url = profile.avatarUrl {
                     RemotePhoto(url: url)
-                        .scaleEffect(blurred ? 1.18 : 1)
-                        .blur(radius: blurred ? 6 : 0)
+                        .scaleEffect(blurred && !Theme.debugNoBlur ? 1.18 : 1)
+                        .blur(radius: blurred && !Theme.debugNoBlur ? 6 : 0)
                 } else {
                     Theme.peachGradient
                         .overlay {
