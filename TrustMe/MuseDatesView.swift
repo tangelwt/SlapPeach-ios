@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Muse-to-Muse dating page, layout skeleton with sample data.
-/// Your Muse chats with their Muse first, reports back, you decide.
-/// No real Muse API or backend yet: candidates below are placeholders
+/// M ass dating page, layout skeleton with sample data.
+/// Your AI chats with their AI first, reports back, you decide.
+/// No real AI API or backend yet: candidates below are placeholders
 /// so the layout and interaction can be reviewed on device.
 struct MuseDatesView: View {
     @State private var index = 0
@@ -112,7 +112,7 @@ struct MuseDatesView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text("Muse Dates")
+                Text("M ass Dates")
                     .font(.largeTitle.weight(.heavy))
                     .foregroundStyle(.white)
                 PeachMark(size: 30)
@@ -124,7 +124,7 @@ struct MuseDatesView: View {
                     .jellyGlass(cornerRadius: 22)
                 MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 44)
             }
-            Text("Let our Muses slap first")
+            Text("let your AI slap first")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.glassBright.opacity(0.9))
         }
@@ -141,14 +141,14 @@ struct MuseDatesView: View {
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .jellyPill(tone: .frosted)
                 Spacer()
-                Text("2 min ago · Muse-to-Muse")
+                Text("2 min ago · AI-to-AI")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.glassBright.opacity(0.85))
             }
             HStack(alignment: .top, spacing: 10) {
                 VStack(spacing: 6) {
                     MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 76)
-                    Text("Your Muse").font(.subheadline.bold()).foregroundStyle(.white)
+                    Text("Your AI").font(.subheadline.bold()).foregroundStyle(.white)
                     Text(verbatim: "Nova").font(.caption).foregroundStyle(Theme.glassBright.opacity(0.85))
                 }
                 VStack(spacing: 8) {
@@ -167,7 +167,7 @@ struct MuseDatesView: View {
                 }
                 VStack(spacing: 6) {
                     MuseOrb(colors: [Theme.peachSoft, Theme.cherry], diameter: 76)
-                    Text("Their Muse").font(.subheadline.bold()).foregroundStyle(.white)
+                    Text("Their AI").font(.subheadline.bold()).foregroundStyle(.white)
                     Text(verbatim: candidate.museName).font(.caption)
                         .foregroundStyle(Theme.glassBright.opacity(0.85))
                 }
@@ -190,7 +190,7 @@ struct MuseDatesView: View {
             HStack(spacing: 10) {
                 MuseOrb(colors: [Theme.tealLight, Theme.teal], diameter: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Report from your Muse Nova")
+                    Text("Report from your AI Nova")
                         .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
                     Text("on \(candidate.ownerName) · \(candidate.age) · \(candidate.miles) mi away")
                         .font(.caption.weight(.semibold)).foregroundStyle(Theme.tealDeep)
@@ -288,7 +288,7 @@ struct MuseDatesView: View {
     private var pastChatsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Past Muse Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
+                Text("Past M ass Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
                 Spacer()
                 Text("See all").font(.subheadline.bold()).foregroundStyle(Theme.peachSoft)
                 Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.peachSoft)
@@ -322,7 +322,7 @@ struct MuseDatesView: View {
     }
 }
 
-/// Cute jelly orb standing in for a Muse: glossy gradient ball with a
+/// Cute jelly orb standing in for an AI: glossy gradient ball with a
 /// simple smiling face, drawn in code so no image assets are needed.
 private struct MuseOrb: View {
     let colors: [Color]

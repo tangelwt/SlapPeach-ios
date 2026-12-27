@@ -67,7 +67,7 @@ private struct PeachDock: View {
         // Five adjacent targets keep the center peach out of both neighboring tabs.
         HStack(spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
-            tabButton(.muse, title: "Muse", icon: "sparkles")
+            tabButton(.muse, title: "M ass", icon: "sparkles")
             Button { selection = .discover } label: {
                 GelMedallion(diameter: 52) { PeachMark(size: 26, dock: true) }
                     .background {
