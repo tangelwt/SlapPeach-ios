@@ -93,8 +93,8 @@ struct MainTabView: View {
 
 /// One continuous band with a straight upper edge behind the floating peach.
 private struct PeachDockShape: Shape {
-    static let ringSize: CGFloat = 66
-    static let peachSize: CGFloat = 56
+    static let ringSize: CGFloat = 56.1
+    static let peachSize: CGFloat = 47.6
     static let lift: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
@@ -193,7 +193,7 @@ private struct PeachDock: View {
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
-                    .offset(y: -PeachDockShape.lift)
+                    .offset(y: 0)
                     .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64)
                     .contentShape(Rectangle())
             }
@@ -216,16 +216,16 @@ private struct PeachDock: View {
             VStack(spacing: 3) {
                 if tab == .matches {
                     DoubleHeartIcon()
-                        .scaleEffect(1.58)
-                        .frame(width: 42, height: 30)
+                        .scaleEffect(1.343)
+                        .frame(width: 35.7, height: 25.5)
                 } else if tab == .muse {
                     RobotIcon(isSelected: isSelected)
-                        .scaleEffect(1.58)
-                        .frame(width: 42, height: 30)
+                        .scaleEffect(1.343)
+                        .frame(width: 35.7, height: 25.5)
                 } else {
                     Image(systemName: icon)
-                        .font(.system(size: 26, weight: .semibold))
-                        .frame(height: 30)
+                        .font(.system(size: 22.1, weight: .semibold))
+                        .frame(height: 25.5)
                 }
                 Text(title)
                     .font(.system(.caption, design: .rounded, weight: isSelected ? .heavy : .bold))
@@ -274,7 +274,7 @@ private struct DoubleHeartIcon: View {
 
 /// M ass tab icon: simplified code-drawn version of the approved
 /// jelly robot — round head, two glowing eyes, antenna topped with
-/// a tiny peach. Scaled up to fill the dock's 30pt icon row; selection is
+/// a tiny peach. Scaled to fill the dock's 25.5pt icon row; selection is
 /// shown by brighter eyes/fill plus the dock glow.
 private struct RobotIcon: View {
     let isSelected: Bool
