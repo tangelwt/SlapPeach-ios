@@ -431,3 +431,4 @@
 "Off means your AI must refuse, even if their AI asks." = "关掉的，对方 AI 再怎么打听，你的 AI 也必须拒绝。";
 "Done" = "完成";
 "Remove attachment" = "移除附件";
+"Open %@ by %@, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you." = "打开 %@（%@），添加连接器或 MCP 服务器，粘贴上面的地址和令牌。你的 AI 只有三个动作：看你允许的资料、和对方 AI 聊、向你汇报。";
