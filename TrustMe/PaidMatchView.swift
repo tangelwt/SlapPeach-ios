@@ -6,11 +6,15 @@ struct PaidMatchView: View {
     @State private var wallet: WalletResponse?
     @State private var errorMessage: String?
     @State private var buying = false
+    // Plus subscription pricing hidden for now; billing config kept for later.
+    private let showSubscriptionCard = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                subscriptionCard
+                if showSubscriptionCard {
+                    subscriptionCard
+                }
                 walletCard
                 NavigationLink {
                     PreferenceMatchView()
