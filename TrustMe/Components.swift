@@ -6,6 +6,7 @@ import SwiftUI
 struct ProfileHeroCard: View {
     let profile: Profile
     var introFinished = false
+    var slapReady = false
     /// Width / height. Discover uses a taller portrait than a square.
     var aspectRatio: CGFloat = 1
     @State private var photoIndex = 0
@@ -121,9 +122,9 @@ struct ProfileHeroCard: View {
     private var badge: some View {
         if profile.isLocked {
             HStack(spacing: 5) {
-                Image(systemName: introFinished ? "lock.open.fill" : "lock.fill")
+                Image(systemName: slapReady ? "hand.tap.fill" : "lock.fill")
                     .font(.caption2.bold())
-                Text(LocalizedStringKey(introFinished ? "Photo ready to unlock" : "Listen to unlock the photo"))
+                Text(LocalizedStringKey(slapReady ? "Slap to reveal the photo" : "Listen, then Slap to reveal"))
                     .font(.caption2.weight(.bold))
             }
             .foregroundStyle(Theme.ink)
