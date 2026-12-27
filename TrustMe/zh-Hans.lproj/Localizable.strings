@@ -456,3 +456,6 @@
 "This action costs %lld diamonds. You have %lld. Confirm to charge, or cancel to keep your diamonds." = "本次需要 %lld 颗钻石。你现有 %lld 颗。确认后扣费，取消则不扣。";
 "Recommendations use only adult profile fields people filled in themselves, such as age, interests, and how they describe their own appearance. Photos are not used. Scores weigh common interests, distance, profile completeness, and age closeness." = "推荐只使用对方自己填写的成人资料，例如年龄、兴趣和外形自述。不使用照片。分数综合共同兴趣、距离、资料完整度和年龄接近程度。";
 "Could not play this intro." = "语音播放失败，请再试一次。";
+"Slap to reveal the photo" = "拍一下揭开照片";
+"Listen, then Slap to reveal" = "听完声音，拍一下揭开";
+"Listen to the intro, then Slap to reveal." = "先听完声音，再拍一下揭开。";
