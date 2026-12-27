@@ -88,7 +88,7 @@ struct MuseDatesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
                 header
                 chattingCard
                 reportCard
@@ -104,7 +104,7 @@ struct MuseDatesView: View {
                 pastChatsSection
             }
             .padding(.horizontal, 18)
-            .padding(.top, 6)
+            .padding(.top, Theme.pageTopPadding)
             .padding(.bottom, 24)
         }
         .fontDesign(.rounded)
@@ -121,10 +121,12 @@ struct MuseDatesView: View {
                 }
             VStack(alignment: .leading, spacing: 1) {
                 Text("M ass Dates")
-                    .font(.system(size: 32, weight: .heavy, design: .rounded))
+                    .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
+                    .frame(height: Theme.pageTitleHeight)
                     .lineLimit(1).minimumScaleFactor(0.75)
                 Text("let your AI slap first")
                     .font(.subheadline.weight(.semibold))
+                    .frame(height: Theme.pageSubtitleHeight)
             }
             Spacer(minLength: 0)
             HStack(spacing: 5) {
@@ -136,6 +138,7 @@ struct MuseDatesView: View {
         }
         .foregroundStyle(.white)
         .shadow(color: Theme.lagoon.opacity(0.25), radius: 2, y: 1)
+        .frame(minHeight: Theme.pageHeaderHeight)
     }
 
     private var chattingCard: some View {

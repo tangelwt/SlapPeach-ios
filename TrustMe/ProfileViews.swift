@@ -78,6 +78,7 @@ struct ProfileHeader: View {
                     }
                 }
             }
+            .frame(height: Theme.pageHeaderHeight)
             if let progressPercent {
                 GeometryReader { frame in
                     Capsule().fill(.white.opacity(0.22))
@@ -92,7 +93,8 @@ struct ProfileHeader: View {
             }
             HStack(spacing: 7) {
                 Text(title)
-                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
+                    .frame(height: Theme.pageTitleHeight)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 PeachMark(size: 22)
@@ -100,7 +102,8 @@ struct ProfileHeader: View {
             .shadow(color: Theme.tealDeep.opacity(0.30), radius: 2, y: 1)
             if progressPercent != nil {
                 Text("Add a few fun details so people can get to know the real you.")
-                    .font(.footnote.weight(.medium))
+                    .font(.subheadline.weight(.medium))
+                    .frame(height: Theme.pageSubtitleHeight)
                     .multilineTextAlignment(.center)
             }
         }

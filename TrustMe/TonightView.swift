@@ -23,7 +23,7 @@ struct TonightView: View {
             ZStack {
                 ScreenBackground(page: .tonight)
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
                         header
                         titleBlock
                         windowCard
@@ -37,7 +37,7 @@ struct TonightView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, Theme.pageTopPadding)
                     .padding(.bottom, 110)
                 }
             }
@@ -71,13 +71,15 @@ struct TonightView: View {
             .accessibilityLabel(reminderOn ? "Turn off reminder" : "Remind me")
         }
         .buttonStyle(GelPressStyle())
+        .frame(height: Theme.pageHeaderHeight)
     }
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
                 Text("Tonight")
-                    .font(.system(size: 37, weight: .heavy, design: .rounded))
+                    .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
+                    .frame(height: Theme.pageTitleHeight)
                 if session?.open == true {
                     Label("LIVE", systemImage: "bolt.fill")
                         .font(.caption.bold())
@@ -88,6 +90,7 @@ struct TonightView: View {
             }
             Text(LocalizedStringKey(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night."))
                 .font(.subheadline.weight(.medium))
+                .frame(height: Theme.pageSubtitleHeight)
         }
         .foregroundStyle(.white)
         .shadow(color: Theme.tealDeep.opacity(0.35), radius: 1, y: 1)

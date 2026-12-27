@@ -123,7 +123,7 @@ struct ProfileEditor: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 9) {
+            VStack(spacing: Theme.pageSectionSpacing) {
                 ProfileHeader(title: onboarding ? "Set up your profile" : "Edit profile",
                               progressPercent: completionPercent, onboarding: onboarding,
                               showsClose: !embedded, showsPreferences: embedded) {
@@ -185,7 +185,7 @@ struct ProfileEditor: View {
             }
             .disabled(busy)
             .padding(.horizontal, 17)
-            .padding(.top, 5)
+            .padding(.top, Theme.pageTopPadding)
             // Clear the floating dock so Save can
             // always be scrolled fully above it and tapped.
             .padding(.bottom, embedded ? 110 : 24)

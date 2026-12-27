@@ -6,6 +6,16 @@ enum Theme {
     /// photo/avatar blur veil is disabled and photos show sharp.
     /// Set back to false to restore all blur in one place.
     static let debugNoBlur = true
+    /// Unified page opening standard for the five tabs (Tonight,
+    /// M ass, Discover, Match, Me): same top padding, header row
+    /// height and title size/line height, so switching tabs does
+    /// not make the opening jump.
+    static let pageTopPadding: CGFloat = 8
+    static let pageHeaderHeight: CGFloat = 48
+    static let pageTitleSize: CGFloat = 36
+    static let pageTitleHeight: CGFloat = 44
+    static let pageSubtitleHeight: CGFloat = 20
+    static let pageSectionSpacing: CGFloat = 12
     static let tealDeep = Color(hex: 0x00787D)
     static let teal = Color(hex: 0x009B9D)
     static let tealMid = Color(hex: 0x00B7B1)
@@ -589,9 +599,8 @@ struct SlapPeachWordmark: View {
     let style: Style
 
     var body: some View {
-        let layout = style == .discover
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: -5))
-            : AnyLayout(HStackLayout(spacing: 1))
+        // One line on every tab so the wordmark row height matches.
+        let layout = AnyLayout(HStackLayout(spacing: 1))
         HStack(spacing: 8) {
             symbol
             VStack(alignment: .leading, spacing: 1) {
@@ -601,7 +610,7 @@ struct SlapPeachWordmark: View {
                         .foregroundStyle(LinearGradient(colors: [Theme.peachHighlight, Theme.peach, Theme.cherry],
                                                        startPoint: .top, endPoint: .bottom))
                 }
-                .font(.system(size: compact ? 22 : 26, weight: .heavy, design: .rounded))
+                .font(.system(size: 26, weight: .heavy, design: .rounded))
                 .tracking(-0.6)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -613,6 +622,7 @@ struct SlapPeachWordmark: View {
                 }
             }
         }
+        .frame(height: Theme.pageHeaderHeight)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Slap Peach")
         .allowsHitTesting(false)

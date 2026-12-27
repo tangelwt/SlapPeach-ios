@@ -8,9 +8,9 @@ struct DiscoverHubView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 8) {
+            VStack(spacing: Theme.pageSectionSpacing) {
                 HStack(spacing: 9) {
-                    SlapPeachWordmark(compact: true, tagline: "flirt a little.", style: .discover)
+                    SlapPeachWordmark(tagline: "flirt a little.", style: .discover)
                     Spacer(minLength: 0)
                     Button {
                         showPrompts.toggle()
@@ -28,8 +28,9 @@ struct DiscoverHubView: View {
                     .accessibilityIdentifier("discover.mode")
                 }
                 .buttonStyle(.plain)
+                .frame(height: Theme.pageHeaderHeight)
                 .padding(.horizontal, 18)
-                .padding(.top, 4)
+                .padding(.top, Theme.pageTopPadding)
                 Group {
                     if showPrompts {
                         PromptsDiscoverView()

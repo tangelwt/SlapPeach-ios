@@ -27,17 +27,19 @@ struct MatchesListView: View {
             ZStack {
                 ScreenBackground(page: .matches)
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
                         SlapPeachWordmark(style: .matches)
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Matches")
-                                    .font(.system(size: 36, weight: .heavy, design: .rounded))
+                                    .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
+                                    .frame(height: Theme.pageTitleHeight)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .foregroundStyle(.white)
                                 Text("\(adultMatches.count) new people slapped you back")
                                     .font(.subheadline.weight(.medium))
+                                    .frame(height: Theme.pageSubtitleHeight)
                                     .foregroundStyle(.white.opacity(0.86))
                             }
                             Spacer()
@@ -162,7 +164,7 @@ struct MatchesListView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, Theme.pageTopPadding)
                     .padding(.bottom, 16)
                 }
             }
