@@ -258,13 +258,14 @@ struct DiscoveryActions: View {
             Button(action: pass) {
                 VStack(spacing: 2) {
                     Image(systemName: "hand.raised.fill").font(.title2.bold())
-                    Text("Slap away").font(.caption.bold())
+                    Text(verbatim: "Pass").font(.caption.bold())
                 }
                 .foregroundStyle(Theme.tealDeep)
                 .frame(width: 92, height: 58)
                 .background { ReactionGel(kiss: false) }
                 .contentShape(Rectangle())
             }
+            .accessibilityLabel(Text(verbatim: "Pass"))
             .accessibilityIdentifier("discover.pass")
             Spacer(minLength: 0)
             Button(action: like) {
@@ -278,7 +279,7 @@ struct DiscoveryActions: View {
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.peachGradient)
                     }
-                    Text("Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(verbatim: "Slap").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
                 .shadow(color: Theme.peachDeep.opacity(0.36), radius: 2, y: 2)
@@ -293,13 +294,14 @@ struct DiscoveryActions: View {
                 }
                 .contentShape(Capsule())
             }
+            .accessibilityLabel(Text(verbatim: "Slap"))
             .accessibilityIdentifier("discover.kiss")
         }
         .buttonStyle(GelPressStyle())
     }
 }
 
-/// Raised edges and two narrow glints are reserved for Pass and Kiss.
+/// Raised edges and two narrow glints are reserved for Pass and Slap.
 private struct ReactionGel: View {
     let kiss: Bool
 
@@ -347,7 +349,7 @@ struct DiscoverView: View {
     var body: some View {
         ZStack {
             GeometryReader { geo in
-                // Keep Pass / Kiss above the floating dock. The home
+                // Keep Pass / Slap above the floating dock. The home
                 // indicator inset alone is shorter than the tab bar.
                 let dockClearance = max(geo.safeAreaInsets.bottom, 88)
                 let visibleHeight = max(0, geo.size.height - dockClearance)
@@ -479,12 +481,12 @@ struct DiscoverView: View {
                 .highPriorityGesture(unlockedSwipe(profile))
                 .overlay(alignment: .topLeading) {
                     if drag.width < -40 {
-                        stamp("SLAP AWAY", color: .white)
+                        stamp("Pass", color: .white)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
                     if drag.width > 40 {
-                        stamp("KISS", color: Theme.accentWarm)
+                        stamp("Slap", color: Theme.accentWarm)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -541,8 +543,8 @@ struct DiscoverView: View {
         }
     }
 
-    private func stamp(_ text: LocalizedStringKey, color: Color) -> some View {
-        Text(text)
+    private func stamp(_ text: String, color: Color) -> some View {
+        Text(verbatim: text)
             .font(.title.bold())
             .padding(.horizontal, 12)
             .padding(.vertical, 6)

@@ -410,7 +410,7 @@ struct VoiceBar: View {
     }
 }
 
-/// Slap away is immediately available. An early kiss can start playback,
+/// Pass is immediately available. An early Slap can start playback,
 /// but only a finished listen unlocks the profile.
 struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
@@ -443,12 +443,12 @@ struct VoiceFirstSquareCard<Banner: View>: View {
                 .highPriorityGesture(swipeGesture)
                 .overlay(alignment: .topLeading) {
                     if drag.width < -40 {
-                        swipeStamp("SLAP AWAY", color: .white)
+                        swipeStamp("Pass", color: .white)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
                     if drag.width > 40 {
-                        swipeStamp("KISS", color: Theme.accentWarm)
+                        swipeStamp("Slap", color: Theme.accentWarm)
                     }
                 }
             VoiceBar(player: player, profile: profile)
@@ -514,8 +514,8 @@ struct VoiceFirstSquareCard<Banner: View>: View {
         }
     }
 
-    private func swipeStamp(_ text: LocalizedStringKey, color: Color) -> some View {
-        Text(text)
+    private func swipeStamp(_ text: String, color: Color) -> some View {
+        Text(verbatim: text)
             .font(.title.bold())
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
