@@ -290,7 +290,16 @@ struct PaidSuggestionCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                EditorHeading("Why this match", icon: "sparkles")
+                HStack(spacing: 8) {
+                    EditorHeading("Why this match", icon: "sparkles")
+                    Spacer(minLength: 0)
+                    if let score = suggestion.score {
+                        Text("契合度 \(Int(score.rounded()))")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.peachDeep)
+                            .editorTag()
+                    }
+                }
                 ForEach(suggestion.reasons, id: \.self) { reason in
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
