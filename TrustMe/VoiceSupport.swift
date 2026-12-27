@@ -151,7 +151,7 @@ struct VoiceIntroCard: View {
                     Image(systemName: "person.fill")
                         .font(.system(size: 84))
                         .foregroundStyle(.white.opacity(0.85))
-                        .blur(radius: player.didPlay ? 0 : 7)
+                        .blur(radius: player.didPlay || Theme.debugNoBlur ? 0 : 7)
                     VStack(spacing: 6) {
                         Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
                             .font(.title3.bold())
@@ -275,8 +275,8 @@ struct VoiceFirstSquareCard: View {
                     photoLayer
                         // Light gaussian only; slight scale hides the
                         // transparent fringe blur leaves at the edges.
-                        .blur(radius: player.didPlay ? 0 : 9)
-                        .scaleEffect(player.didPlay ? 1 : 1.05)
+                        .blur(radius: player.didPlay || Theme.debugNoBlur ? 0 : 9)
+                        .scaleEffect(player.didPlay || Theme.debugNoBlur ? 1 : 1.05)
                     LinearGradient(
                         colors: [.clear, Theme.glassMilk.opacity(0.57), Theme.glassBright.opacity(0.96)],
                         startPoint: UnitPoint(x: 0.5, y: 0.55),
