@@ -43,6 +43,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var voiceUrl: String?
     var voiceSeconds: Double?
     var diamonds: Int?
+    var subscription: SubscriptionState?
     var appearanceSelf: String?
     var interests: [String]?
 
@@ -129,6 +130,49 @@ struct DiamondPack: Codable, Identifiable, Hashable {
     let id: String
     let diamonds: Int
     let label: String
+    var priceUSD: Double? = nil
+    var productId: String? = nil
+}
+
+/// Billing hooks: placeholder pricing and free-period entitlements.
+/// Real Apple In-App Purchase is not wired up yet.
+struct SubscriptionState: Codable, Hashable {
+    let status: String
+    var plan: String? = nil
+    var productId: String? = nil
+    var expiresAt: String? = nil
+}
+
+struct SubscriptionPlan: Codable, Identifiable, Hashable {
+    let id: String
+    let productId: String
+    let priceUSD: Double
+    let period: String
+    let monthlyEquivalentUSD: Double
+}
+
+struct BillingSubscription: Codable, Hashable {
+    let status: String
+    var plan: String? = nil
+    var productId: String? = nil
+    var expiresAt: String? = nil
+    let plans: [SubscriptionPlan]
+}
+
+struct Entitlements: Codable, Hashable {
+    let seeWhoLikesYou: Bool
+    let filters: Bool
+    let tonightPriority: Bool
+}
+
+struct BillingConfig: Codable, Hashable {
+    let currency: String
+    let realPaymentsEnabled: Bool
+    let freePeriod: Bool
+    let subscription: BillingSubscription
+    let entitlements: Entitlements
+    let diamondPacks: [DiamondPack]
+    let costs: PaidCosts
 }
 
 struct PaidCosts: Codable, Hashable {
@@ -143,6 +187,7 @@ struct WalletResponse: Codable {
     let interestOptions: [String]
     let demoPurchase: Bool?
     let purchased: Int?
+    var billing: BillingConfig? = nil
 }
 
 struct PaidQuote: Codable {
