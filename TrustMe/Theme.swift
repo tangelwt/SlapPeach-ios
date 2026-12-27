@@ -2,6 +2,10 @@ import SwiftUI
 import UIKit
 
 enum Theme {
+    /// DEBUG_NO_BLUR: temporary UI-debug switch. While true, every
+    /// photo/avatar blur veil is disabled and photos show sharp.
+    /// Set back to false to restore all blur in one place.
+    static let debugNoBlur = true
     static let tealDeep = Color(hex: 0x00787D)
     static let teal = Color(hex: 0x009B9D)
     static let tealMid = Color(hex: 0x00B7B1)
