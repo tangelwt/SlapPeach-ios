@@ -11,21 +11,10 @@ struct PaidMatchView: View {
             VStack(alignment: .leading, spacing: 16) {
                 walletCard
                 NavigationLink {
-                    AvatarMatchView()
-                } label: {
-                    featureCard(
-                        title: "AI avatar match",
-                        detail: "Looks at adult profile photos and suggests people to pair with. Cost is shown before any diamonds are charged.",
-                        cost: wallet?.costs.avatarMatch ?? 12
-                    )
-                }
-                .buttonStyle(.plain)
-
-                NavigationLink {
                     PreferenceMatchView()
                 } label: {
                     featureCard(
-                        title: "Preference match",
+                        title: "爱好对对碰",
                         detail: "爱好对对碰. Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance.",
                         cost: wallet?.costs.preferenceMatch ?? 8
                     )
@@ -117,97 +106,6 @@ struct PaidMatchView: View {
     }
 }
 
-struct AvatarMatchView: View {
-    @State private var quote: PaidQuote?
-    @State private var result: PaidMatchResponse?
-    @State private var confirm = false
-    @State private var errorMessage: String?
-    @State private var running = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                quoteCard
-                if quote?.locked == true {
-                    lockedCard
-                } else {
-                    Button("Review cost") { confirm = true }
-                        .buttonStyle(.jellyPrimary)
-                        .disabled(quote == nil || running)
-                }
-                if let result {
-                    resultList(result)
-                }
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.footnote)
-                }
-            }
-            .padding(18)
-            .padding(.bottom, 110)
-        }
-        .foregroundStyle(Theme.ink)
-        .background(ScreenBackground(page: .premium))
-        .environment(\.colorScheme, .light)
-        .navigationTitle("AI avatar match")
-        .task { await loadQuote() }
-        .alert("Charge diamonds?", isPresented: $confirm) {
-            Button("Cancel", role: .cancel) {}
-            Button("Confirm \(quote?.cost ?? 12) diamonds") {
-                Task { await run() }
-            }
-        } message: {
-            Text(LocalizedStringKey(quote?.message ?? "This paid action looks at profile photos. Cancel keeps your diamonds."))
-        }
-    }
-
-    private var quoteCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EditorHeading("Cost before charging", icon: "diamond.fill")
-            Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
-                .foregroundStyle(Theme.ink.opacity(0.77))
-            Text("This compares adult profile photos for palette and lighting. It does not infer body type, marital status, or other sensitive traits.")
-                .font(.footnote)
-                .foregroundStyle(Theme.ink.opacity(0.77))
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 24)
-    }
-
-    private var lockedCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Locked", systemImage: "lock.fill")
-                .font(.headline)
-            Text("Your diamond balance is too low for AI avatar match. Buy diamonds on Paid matches, then come back.")
-                .foregroundStyle(Theme.ink.opacity(0.77))
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 24)
-    }
-
-    private func loadQuote() async {
-        do {
-            quote = try await APIClient.shared.avatarQuote()
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func run() async {
-        running = true
-        defer { running = false }
-        do {
-            result = try await APIClient.shared.runAvatarMatch()
-            await loadQuote()
-        } catch {
-            errorMessage = error.localizedDescription
-            await loadQuote()
-        }
-    }
-}
-
 struct PreferenceMatchView: View {
     @State private var wallet: WalletResponse?
     @State private var quote: PaidQuote?
@@ -246,7 +144,7 @@ struct PreferenceMatchView: View {
         .foregroundStyle(Theme.ink)
         .background(ScreenBackground(page: .premium))
         .environment(\.colorScheme, .light)
-        .navigationTitle("Preference match")
+        .navigationTitle("爱好对对碰")
         .task { await load() }
         .alert("Charge diamonds?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) {}
