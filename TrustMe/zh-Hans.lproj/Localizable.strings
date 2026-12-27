@@ -118,7 +118,6 @@
 "Account" = "账号";
 "Paid matches" = "付费匹配";
 "Diamonds" = "钻石";
-"AI avatar match" = "AI 头像匹配";
 "Preference match" = "偏好匹配";
 "Adding…" = "正在添加…";
 "Review cost" = "查看费用";
@@ -136,7 +135,6 @@
 "This compares adult profile photos for palette and lighting. It does not infer body type, marital status, or other sensitive traits." = "此操作比较成年人资料照片的色调和光线，不推断体型、婚姻状况或其他敏感特征。";
 "Recommendations use only fields adults filled in themselves. Photos are not used to guess body type, marital status, or other sensitive traits. Ages stay 18 or older." = "推荐仅使用成年人自填字段。不会用照片猜测体型、婚姻状况或其他敏感特征。年龄均在 18 岁以上。";
 "Paid matches use diamonds. Demo packs add diamonds in this local app. No real payment is taken." = "付费匹配使用钻石。演示包只在本机 App 内增加钻石，不会真实扣款。";
-"Your diamond balance is too low for AI avatar match. Buy diamonds on Paid matches, then come back." = "钻石余额不足，无法使用 AI 头像匹配。请在付费匹配页购买钻石后再来。";
 "Your diamond balance is too low for preference match. Buy diamonds on Paid matches, then come back." = "钻石余额不足，无法使用偏好匹配。请在付费匹配页购买钻石后再来。";
 "Inappropriate photos" = "不当照片";
 "Harassment" = "骚扰";
@@ -432,3 +430,12 @@
 "Done" = "完成";
 "Remove attachment" = "移除附件";
 "Open %@ by %@, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you." = "打开 %@（%@），添加连接器或 MCP 服务器，粘贴上面的地址和令牌。你的 AI 只有三个动作：看你允许的资料、和对方 AI 聊、向你汇报。";
+"Sample preview · AI chat coming soon" = "样例预览 · AI 对聊即将上线";
+"Sample conversation · not live yet" = "样例对话 · 还未上线";
+"Preview only" = "仅为预览";
+"Sample report from my AI Nova" = "我的 AI 诺娃的样例汇报";
+"Sample choice saved. AI chat is coming soon." = "样例选择已记下，AI 对聊即将上线。";
+"Sample report says yes" = "样例汇报说可以";
+"Sample pass saved. AI chat is coming soon." = "样例跳过已记下，AI 对聊即将上线。";
+"Sample M ass Chats" = "M ass 样例对话";
+"Coming soon: your AI will chat first, report back, and you decide. This setup is a preview and is not live yet." = "即将上线：你的 AI 先聊，回来汇报，你来决定。现在只是设置预览，还未上线。";
