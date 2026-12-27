@@ -9,6 +9,7 @@ struct PaidMatchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                subscriptionCard
                 walletCard
                 NavigationLink {
                     PreferenceMatchView()
@@ -52,7 +53,7 @@ struct PaidMatchView: View {
                 .foregroundStyle(Theme.ink.opacity(0.77))
             if let packs = wallet?.packs {
                 ForEach(packs) { pack in
-                    Button(buying ? "Adding…" : "Buy \(pack.label)") {
+                    Button(buying ? "Adding…" : packButtonTitle(pack)) {
                         Task { await buy(pack) }
                     }
                     .buttonStyle(.jelly)
@@ -83,6 +84,48 @@ struct PaidMatchView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .jellyGlass(cornerRadius: 24)
+    }
+
+    private var subscriptionCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Slap Peach Plus").font(.title3.bold())
+                Spacer(minLength: 0)
+                Text("Free during launch")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.peachDeep)
+                    .editorTag()
+            }
+            Text("See who likes you, filters, and tonight priority are free for everyone right now. Subscriptions are coming soon — no real payment is taken.")
+                .font(.footnote)
+                .foregroundStyle(Theme.ink.opacity(0.77))
+            ForEach(wallet?.billing?.subscription.plans ?? []) { plan in
+                HStack {
+                    Text(LocalizedStringKey(plan.id == "yearly" ? "Yearly" : "Monthly")).font(.subheadline.bold())
+                    Spacer(minLength: 0)
+                    if plan.id == "yearly" {
+                        Text("$\(String(format: "%.2f", plan.monthlyEquivalentUSD))/mo · $\(String(format: "%.2f", plan.priceUSD))/yr")
+                            .font(.subheadline.weight(.semibold))
+                    } else {
+                        Text("$\(String(format: "%.2f", plan.priceUSD))/mo")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("Coming soon")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.ink.opacity(0.6))
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jellyGlass(cornerRadius: 24)
+    }
+
+    private func packButtonTitle(_ pack: DiamondPack) -> String {
+        if let price = pack.priceUSD {
+            return "\(pack.label) · $\(String(format: "%.2f", price)) · free demo"
+        }
+        return "Buy \(pack.label)"
     }
 
     private func load() async {
