@@ -118,6 +118,57 @@ struct ProfileHeader: View {
 
 }
 
+/// Opaque, softly lit mint foam. The wallpaper shouldn't supply the color
+/// inside the editor: the printed colors should stay constant while scrolling.
+struct ProfileCloud: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
+        ZStack {
+            shape.fill(LinearGradient(
+                colors: [Color(hex: 0xE6EEEB), Color(hex: 0xD3E9E5), Color(hex: 0xB9E5DF)],
+                startPoint: .top, endPoint: .bottom))
+            shape.fill(EllipticalGradient(
+                colors: [Color(hex: 0xB6E2DB).opacity(0.68), .clear],
+                center: UnitPoint(x: 0.78, y: 0.48), endRadiusFraction: 0.66))
+            shape.strokeBorder(.white.opacity(0.68), lineWidth: 6)
+                .blur(radius: 3.4)
+                .clipShape(shape)
+            shape.strokeBorder(LinearGradient(
+                colors: [.white, .white.opacity(0.50), .white.opacity(0.84)],
+                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.55)
+            shape.inset(by: 2).strokeBorder(LinearGradient(
+                stops: [.init(color: .white, location: 0), .init(color: .clear, location: 0.17),
+                        .init(color: .clear, location: 0.87), .init(color: .white.opacity(0.7), location: 1)],
+                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2.2)
+        }
+        .shadow(color: Theme.tealDeep.opacity(0.11), radius: 4, y: 2)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct EditorIcon: View {
+    let icon: String
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(.white)
+            .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
+            .frame(width: 35, height: 20)
+            .background {
+                Capsule().fill(LinearGradient(
+                    colors: [Color(hex: 0xF483A4), Color(hex: 0xFF9B81), Color(hex: 0xFFCA87)],
+                    startPoint: .leading, endPoint: .trailing))
+                Capsule().fill(LinearGradient(colors: [.white.opacity(0.55), .clear, .clear],
+                                              startPoint: .top, endPoint: .bottom))
+                Capsule().strokeBorder(.white.opacity(0.7), lineWidth: 0.8)
+            }
+            .shadow(color: Theme.peachDeep.opacity(0.15), radius: 2, y: 1)
+            .accessibilityHidden(true)
+    }
+}
+
 struct EditorHeading: View {
     let title: LocalizedStringKey
     let icon: String
@@ -129,11 +180,7 @@ struct EditorHeading: View {
 
     var body: some View {
         HStack(spacing: 9) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 35, height: 21)
-                .jellyGel(in: Capsule(), rim: 1.8)
+            EditorIcon(icon: icon)
             Text(title)
                 .font(.headline.bold())
                 .foregroundStyle(Theme.ink)
@@ -143,6 +190,14 @@ struct EditorHeading: View {
 }
 
 extension View {
+    func profileCard() -> some View {
+        foregroundStyle(Theme.ink)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { ProfileCloud() }
+    }
+
     func editorCard() -> some View {
         foregroundStyle(Theme.ink)
             .padding(.horizontal, 15)
@@ -155,8 +210,9 @@ extension View {
         font(.caption2.bold())
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(Theme.glass.opacity(0.68), in: Capsule())
-            .overlay { GlassRim(shape: Capsule(), width: 1.7) }
+            .foregroundStyle(Theme.tealDeep)
+            .background(Color(hex: 0xD1F3EC), in: Capsule())
+            .overlay { Capsule().strokeBorder(.white.opacity(0.72), lineWidth: 0.8) }
     }
 }
 
@@ -183,10 +239,10 @@ struct SelectionPill: View {
             .frame(maxWidth: .infinity, minHeight: 36)
             .background {
                 if selected {
-                    JellyGel(shape: Capsule(), rim: 2.4)
+                    JellyGel(shape: Capsule(), rim: 1.45)
                 } else {
-                    Capsule().fill(.white.opacity(0.54))
-                    GlassRim(shape: Capsule(), width: 2)
+                    Capsule().fill(Color(hex: 0xF1FAF7))
+                    Capsule().strokeBorder(.white, lineWidth: 1)
                 }
             }
             .contentShape(Capsule())
@@ -220,7 +276,7 @@ struct PreferencesView: View {
                     }
                     PreferenceTrack(bounds: 18...70, lower: $minAge, upper: $maxAge)
                 }
-                .editorCard()
+                .profileCard()
                 VStack(spacing: 8) {
                     HStack {
                         EditorHeading("Distance", icon: "location.fill")
@@ -229,7 +285,7 @@ struct PreferencesView: View {
                     }
                     PreferenceTrack(bounds: 1...100, upper: $distance)
                 }
-                .editorCard()
+                .profileCard()
                 VStack(alignment: .leading, spacing: 13) {
                     EditorHeading("Show me", icon: "heart.fill")
                     HStack(spacing: 7) {
@@ -238,9 +294,9 @@ struct PreferencesView: View {
                         }
                     }
                 }
-                .editorCard()
+                .profileCard()
                 if let errorMessage {
-                    Text(errorMessage).font(.footnote.bold()).editorCard()
+                    Text(errorMessage).font(.footnote.bold()).profileCard()
                 }
                 Button {
                     Task { await save() }
@@ -261,11 +317,7 @@ struct PreferencesView: View {
                         Task { await session.signOut() }
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "rectangle.portrait.and.arrow.right")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 35, height: 21)
-                                .jellyGel(in: Capsule(), rim: 1.8)
+                            EditorIcon(icon: "rectangle.portrait.and.arrow.right")
                             Text("Sign out").font(.headline.bold()).foregroundStyle(Theme.ink)
                             Spacer()
                         }
@@ -274,7 +326,7 @@ struct PreferencesView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .editorCard()
+                .profileCard()
             }
             .disabled(saving)
             .padding(.horizontal, 17)
@@ -346,7 +398,8 @@ private struct PreferenceTrack: View {
                 let start = length * fraction(lower?.wrappedValue ?? bounds.lowerBound)
                 let end = length * fraction(upper)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.teal.opacity(0.14))
+                    Capsule().fill(Color(hex: 0xABD7D3))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 0.8) }
                         .frame(width: length, height: 9)
                         .offset(x: 15)
                     JellyGel(shape: Capsule(), rim: 1.4)
@@ -393,9 +446,9 @@ private struct PreferenceTrack: View {
 
     private func thumb(_ title: LocalizedStringKey, value: Binding<Double>, isLower: Bool) -> some View {
         Circle()
-            .fill(Theme.glassBright)
-            .overlay { Circle().strokeBorder(Theme.peachGradient, lineWidth: 3) }
-            .overlay { GlassRim(shape: Circle(), width: 2) }
+            .fill(Color(hex: 0xFFF5EA))
+            .overlay { Circle().strokeBorder(Theme.peachGradient, lineWidth: 2) }
+            .overlay { Circle().strokeBorder(.white, lineWidth: 0.9) }
             .frame(width: 30, height: 30)
             .shadow(color: Theme.tealDeep.opacity(0.24), radius: 3, y: 2)
             .accessibilityElement()
@@ -481,6 +534,6 @@ struct SafetyCards: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Theme.ink)
-        .jellyGlass(cornerRadius: 22)
+        .background { ProfileCloud() }
     }
 }

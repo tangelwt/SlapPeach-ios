@@ -2,6 +2,31 @@ import AVFoundation
 import PhotosUI
 import SwiftUI
 
+private extension View {
+    func profileInput() -> some View {
+        background(Color(hex: 0xFBEBE1), in: RoundedRectangle(cornerRadius: 13))
+            .overlay {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(.white.opacity(0.68), lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    func profileField() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .profileInput()
+    }
+
+    func profileControl() -> some View {
+        background(Color(hex: 0xFAFCF9), in: Capsule())
+            .overlay { Capsule().strokeBorder(.white, lineWidth: 0.8).allowsHitTesting(false) }
+            .shadow(color: Theme.tealDeep.opacity(0.08), radius: 2, y: 1)
+    }
+}
+
 /// Profile setup and later edits use the same draft and the same controls.
 struct ProfileEditor: View {
     @EnvironmentObject private var session: SessionStore
@@ -130,7 +155,7 @@ struct ProfileEditor: View {
                         .font(.footnote.bold())
                         .foregroundStyle(Theme.ink)
                         .padding(12)
-                        .jellyGlass(cornerRadius: 16)
+                        .background { ProfileCloud() }
                 }
                 Button {
                     Task { await save() }
@@ -197,17 +222,16 @@ struct ProfileEditor: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .foregroundStyle(Theme.ink)
-                            .background(.white.opacity(0.9), in: Capsule())
+                            .profileControl()
                     }
                 }
                 .font(.caption2.bold())
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
-            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
+            .profileInput()
         }
-        .editorCard()
+        .profileCard()
     }
 
     /// "The way to win me over" as its own editable section.
@@ -230,17 +254,16 @@ struct ProfileEditor: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .foregroundStyle(Theme.ink)
-                            .background(.white.opacity(0.9), in: Capsule())
+                            .profileControl()
                     }
                 }
                 .font(.caption2.bold())
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
-            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
+            .profileInput()
         }
-        .editorCard()
+        .profileCard()
     }
 
     /// Paid matches entry, last section of the Me tab.
@@ -255,16 +278,12 @@ struct ProfileEditor: View {
             }
         }
         .buttonStyle(.plain)
-        .editorCard()
+        .profileCard()
     }
 
     private func meLinkRow(icon: String, title: LocalizedStringKey, detail: String?) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 35, height: 21)
-                .jellyGel(in: Capsule(), rim: 1.8)
+            EditorIcon(icon: icon)
             Text(title).font(.headline.bold()).foregroundStyle(Theme.ink)
             Spacer()
             if let detail {
@@ -286,7 +305,8 @@ struct ProfileEditor: View {
                     .foregroundStyle(Theme.peachDeep)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Theme.glassMilk, in: Capsule())
+                    .background(Color(hex: 0xFBDDCA), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 0.8) }
             }
             HStack(spacing: 8) {
                 photoSlot(0)
@@ -304,7 +324,7 @@ struct ProfileEditor: View {
             }
             .frame(height: 144)
             HStack(spacing: 5) {
-                Image(systemName: "lightbulb.fill").foregroundStyle(Theme.peachDeep)
+                Image(systemName: "lightbulb.fill").foregroundStyle(Theme.apricot)
                 Text("Tip: Photos with you smiling get more slaps.")
                 Spacer(minLength: 0)
                 if draft.photos.count >= 5 {
@@ -312,8 +332,9 @@ struct ProfileEditor: View {
                 }
             }
             .font(.caption2.weight(.medium))
+            .foregroundStyle(Theme.tealDeep)
         }
-        .editorCard()
+        .profileCard()
     }
 
     @ViewBuilder
@@ -326,7 +347,7 @@ struct ProfileEditor: View {
                     .overlay { RemotePhoto(url: photo.url) }
                     .clipShape(shape)
                     .contentShape(shape)
-                    .overlay { GlassRim(shape: shape, width: 2.4) }
+                    .overlay { shape.strokeBorder(.white.opacity(0.96), lineWidth: index == 0 ? 2.8 : 1.6) }
                     .overlay(alignment: .topLeading) {
                         if index == 0 {
                             Image(systemName: "checkmark.seal.fill")
@@ -339,7 +360,11 @@ struct ProfileEditor: View {
                     }
                     .overlay(alignment: .bottomTrailing) {
                         if index == 0 {
-                            JellyOrb(icon: "arrow.up.left.and.arrow.down.right", fill: false, size: 27)
+                            Image(systemName: "ellipsis")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 26, height: 26)
+                                .profileControl()
                                 .padding(8)
                         }
                     }
@@ -348,12 +373,22 @@ struct ProfileEditor: View {
             .accessibilityLabel("View photo \(index + 1)")
         } else {
             PhotosPicker(selection: $pickerItem, matching: .images) {
-                shape.fill(LinearGradient(colors: [Theme.glassBright.opacity(0.7), Theme.glass.opacity(0.32)],
+                shape.fill(LinearGradient(colors: [Color(hex: 0xDFF1ED), Color(hex: 0xC3E6DF)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay { shape.strokeBorder(.white.opacity(0.90), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])) }
                     .overlay {
                         VStack(spacing: 4) {
-                            JellyOrb(icon: "plus", fill: true, size: 27)
+                            Image(systemName: "plus")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background {
+                                    Circle().fill(RadialGradient(
+                                        colors: [Color(hex: 0xFF8788), Color(hex: 0xFFAE90), Color(hex: 0xFFE6C7)],
+                                        center: .center, startRadius: 2, endRadius: 14))
+                                    GlassRim(shape: Circle(), width: 2)
+                                }
+                                .shadow(color: Theme.peachDeep.opacity(0.18), radius: 3, y: 2)
                             if index < 5 {
                                 Text("Add photo")
                                     .font(.caption2.bold())
@@ -390,7 +425,8 @@ struct ProfileEditor: View {
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Theme.glassMilk, in: Capsule())
+                .background(Color(hex: 0xFCE5D5), in: Capsule())
+                .overlay { Capsule().strokeBorder(.white.opacity(0.75), lineWidth: 0.8) }
             }
             VStack(alignment: .trailing, spacing: 0) {
                 TextField("Your answer", text: $answer, axis: .vertical)
@@ -408,18 +444,17 @@ struct ProfileEditor: View {
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .foregroundStyle(Theme.ink)
-                            .background(.white.opacity(0.9), in: Capsule())
+                            .profileControl()
                     }
                 }
                 .font(.caption2.bold())
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Theme.glassMilk.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
-            .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 1.6) }
+            .profileInput()
             .padding(.top, -6)
         }
-        .editorCard()
+        .profileCard()
     }
 
     private var voiceCard: some View {
@@ -429,7 +464,9 @@ struct ProfileEditor: View {
                 Spacer()
                 Text("15 sec").editorTag()
             }
-            Text("Let them hear your vibe in 15 seconds.").font(.caption)
+            Text("Let them hear your vibe in 15 seconds.")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.tealDeep)
             VoiceWaveform(isPlaying: recorder.isRecording || player.isPlaying, barCount: 36, warm: true)
                 .padding(.horizontal, 10)
 
@@ -449,7 +486,7 @@ struct ProfileEditor: View {
                             Image(systemName: "trash").frame(width: 28, height: 28)
                         }
                         .accessibilityLabel("Discard recording")
-                        .jellyPill(tone: .frosted)
+                        .profileControl()
                     }
                     Button { player.toggle(urlString: voiceURL) } label: {
                         Label(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
@@ -458,7 +495,7 @@ struct ProfileEditor: View {
                             .padding(.horizontal, 7)
                             .frame(minHeight: 28)
                     }
-                    .jellyPill(tone: .frosted)
+                    .profileControl()
                     .disabled(voiceURL == nil)
                 }
                 .buttonStyle(.plain)
@@ -471,7 +508,7 @@ struct ProfileEditor: View {
                 .font(.caption2.weight(.semibold))
                 .editorTag()
         }
-        .editorCard()
+        .profileCard()
     }
 
     private var voiceDuration: Int {
@@ -520,10 +557,10 @@ struct ProfileEditor: View {
     private var basicsCard: some View {
         DisclosureGroup(isExpanded: $showBasics) {
             VStack(spacing: 8) {
-                TextField("Name", text: $draft.displayName).jellyField()
-                TextField("Job", text: $draft.job).jellyField()
-                TextField("City", text: $draft.city).jellyField()
-                TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6).jellyField()
+                TextField("Name", text: $draft.displayName).profileField()
+                TextField("Job", text: $draft.job).profileField()
+                TextField("City", text: $draft.city).profileField()
+                TextField("Bio", text: $draft.bio, axis: .vertical).lineLimit(2...6).profileField()
             }
             HStack {
                 Text("How you describe your appearance").font(.subheadline)
@@ -545,7 +582,7 @@ struct ProfileEditor: View {
             EditorHeading("About you", icon: "person.fill")
         }
         .tint(Theme.ink)
-        .editorCard()
+        .profileCard()
     }
 
     private func addPhoto(_ item: PhotosPickerItem) async {

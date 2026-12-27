@@ -5,6 +5,7 @@ struct TonightView: View {
     /// Jumps to the Discover swipe deck (the peach tab). Tonight only
     /// owns the clock; picking people happens one card at a time there.
     var onStartSlapping: () -> Void = {}
+    var onNearbyLoaded: ([Profile]) -> Void = { _ in }
     @State private var session: SessionResponse?
     @State private var errorMessage: String?
     @State private var loading = true
@@ -124,7 +125,7 @@ struct TonightView: View {
         .frame(maxWidth: .infinity, minHeight: 166)
         .padding(.vertical, 13)
         .padding(.horizontal, 18)
-        .jellyGlass(cornerRadius: 36, tone: .sunset)
+        .background { CountdownPanel() }
     }
 
     private func windowLabels(_ session: SessionResponse) -> some View {
@@ -347,6 +348,7 @@ struct TonightView: View {
         defer { loading = false }
         do {
             session = try await APIClient.shared.session()
+            onNearbyLoaded(nearbyPeople)
             loadedAt = Date()
             errorMessage = nil
             if reminderOn {

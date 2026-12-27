@@ -10,6 +10,7 @@ enum MainTab: Int {
 
 struct MainTabView: View {
     @State private var selection: MainTab = .tonight
+    @State private var tonightPeople: [Profile] = []
     /// The dock must stay pinned to the physical bottom of the screen.
     /// A bottom safeAreaInset follows the keyboard safe area, so the
     /// dock used to ride up on top of the keyboard. Hide it while the
@@ -22,9 +23,12 @@ struct MainTabView: View {
     var body: some View {
         ZStack {
             switch selection {
-            case .tonight: TonightView(onStartSlapping: { selection = .discover })
+            case .tonight:
+                TonightView(onStartSlapping: { selection = .discover },
+                            onNearbyLoaded: { tonightPeople = $0 })
             case .muse: MuseDatesView()
-            case .discover: DiscoverHubView()
+            case .discover:
+                DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight })
             case .matches: MatchesListView(dockHidden: $chatActive)
             case .profile: ProfileHomeView()
             }
@@ -60,6 +64,75 @@ struct MainTabView: View {
     }
 }
 
+/// Both sides follow the same circle as the peach. Small tangent arcs
+/// soften the junctions between the straight edges and the concave cutout.
+private struct PeachDockShape: Shape {
+    static let peachSize: CGFloat = 64
+    static let lift: CGFloat = 3
+
+    func path(in rect: CGRect) -> Path {
+        guard rect.width > 0, rect.height > 0 else { return Path() }
+        let center = CGPoint(x: rect.midX, y: rect.midY - Self.lift)
+        let radius = Self.peachSize / 2 + 5
+        let outer = min(23, rect.height / 2)
+        let fillet = min(9, rect.height / 5)
+        let distance = radius + fillet
+        let top = asin(min(1, (center.y - rect.minY - fillet) / distance))
+        let bottom = asin(min(1, (rect.maxY - fillet - center.y) / distance))
+        let topJoin = CGPoint(x: center.x - distance * cos(top), y: rect.minY + fillet)
+        let bottomJoin = CGPoint(x: center.x - distance * cos(bottom), y: rect.maxY - fillet)
+
+        var left = Path()
+        left.move(to: CGPoint(x: rect.minX + outer, y: rect.minY))
+        left.addLine(to: CGPoint(x: topJoin.x, y: rect.minY))
+        left.addArc(center: topJoin, radius: fillet, startAngle: .degrees(-90),
+                    endAngle: .radians(Double(top)), clockwise: false)
+        left.addArc(center: center, radius: radius, startAngle: .radians(.pi + Double(top)),
+                    endAngle: .radians(.pi - Double(bottom)), clockwise: true)
+        left.addArc(center: bottomJoin, radius: fillet, startAngle: .radians(-Double(bottom)),
+                    endAngle: .degrees(90), clockwise: false)
+        left.addLine(to: CGPoint(x: rect.minX + outer, y: rect.maxY))
+        left.addArc(center: CGPoint(x: rect.minX + outer, y: rect.maxY - outer), radius: outer,
+                    startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        left.addArc(center: CGPoint(x: rect.minX + outer, y: rect.minY + outer), radius: outer,
+                    startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        left.closeSubpath()
+        var dock = left
+        dock.addPath(left, transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * rect.midX, ty: 0))
+        return dock
+    }
+}
+
+private struct DockGlass: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let shape = PeachDockShape()
+        ZStack {
+            if reduceTransparency {
+                shape.fill(Theme.glassBright)
+            } else {
+                shape.fill(LinearGradient(
+                    colors: [.white.opacity(0.76), Theme.glassBright.opacity(0.58), .white.opacity(0.46)],
+                    startPoint: .top, endPoint: .bottom))
+                    .glassEffect(.clear, in: shape)
+                    .clipShape(shape)
+                    .environment(\.colorScheme, .light)
+            }
+            shape.stroke(.white.opacity(0.54), lineWidth: 6)
+                .blur(radius: 2.8)
+                .clipShape(shape)
+            shape.stroke(LinearGradient(
+                colors: [.white, .white.opacity(0.38), .white.opacity(0.86)],
+                startPoint: .top, endPoint: .bottom), lineWidth: 1.2)
+        }
+        .frame(height: 56)
+        .shadow(color: Theme.lagoon.opacity(0.13), radius: 5, y: 3)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct PeachDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: MainTab
@@ -71,7 +144,7 @@ private struct PeachDock: View {
             Button { selection = .discover } label: {
                 Image("PeachButton")
                     .resizable()
-                    .frame(width: 64, height: 64)
+                    .frame(width: PeachDockShape.peachSize, height: PeachDockShape.peachSize)
                     .clipShape(Circle().inset(by: 2))
                     .background {
                         Circle().fill(.white.opacity(0.38))
@@ -81,8 +154,8 @@ private struct PeachDock: View {
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.9 : 0), radius: 8)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.06 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
-                    .offset(y: -3)
-                    .frame(width: 70, height: 64)
+                    .offset(y: -PeachDockShape.lift)
+                    .frame(width: 70, height: PeachDockShape.peachSize)
                     .contentShape(Rectangle())
             }
             .buttonStyle(GelPressStyle())
@@ -94,14 +167,7 @@ private struct PeachDock: View {
             tabButton(.profile, title: "Profile", icon: "person.fill")
         }
         .padding(.horizontal, 5)
-        .background {
-            RoundedRectangle(cornerRadius: 21)
-                .fill(Theme.tealDeep.opacity(0.34))
-                .frame(height: 56)
-                .jellyGlass(cornerRadius: 21, tone: .clear, rim: 2.5)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .background { DockGlass() }
     }
 
     private func tabButton(_ tab: MainTab, title: LocalizedStringKey, icon: String) -> some View {
@@ -109,7 +175,7 @@ private struct PeachDock: View {
         return Button { selection = tab } label: {
             VStack(spacing: 2) {
                 if tab == .matches {
-                    DoubleHeartIcon(isSelected: isSelected)
+                    DoubleHeartIcon()
                 } else if tab == .muse {
                     RobotIcon(isSelected: isSelected)
                 } else {
@@ -123,18 +189,18 @@ private struct PeachDock: View {
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 2) {
                     ForEach(0..<3, id: \.self) { index in
-                        Circle().fill(index == 1 ? Theme.peach : Theme.glassMilk)
+                        Circle().fill(index == 1 ? Theme.peachDeep : Theme.peach)
                             .frame(width: index == 1 ? 5 : 3, height: index == 1 ? 5 : 3)
                     }
                 }
                 .opacity(isSelected ? 1 : 0)
             }
-            .foregroundStyle(.white)
-            .shadow(color: Theme.lagoon.opacity(0.62), radius: 1, y: 1)
+            .foregroundStyle(isSelected ? Color(hex: 0xA2352C) : Theme.ink)
+            .shadow(color: .white.opacity(0.52), radius: 1, y: 1)
             .frame(maxWidth: .infinity, minHeight: 55)
             .background {
                 if isSelected {
-                    RadialGradient(colors: [Theme.peach.opacity(0.82), Theme.apricot.opacity(0.44), .clear],
+                    RadialGradient(colors: [Theme.peachSoft.opacity(0.64), Theme.peachHighlight.opacity(0.38), .clear],
                                    center: .center, startRadius: 1, endRadius: 32)
                         .allowsHitTesting(false)
                 }
@@ -152,8 +218,6 @@ private struct PeachDock: View {
 /// Selection is still shown by the dock glow and dots, as on the
 /// other tabs.
 private struct DoubleHeartIcon: View {
-    let isSelected: Bool
-
     var body: some View {
         ZStack {
             Image(systemName: "heart")
@@ -181,7 +245,7 @@ private struct RobotIcon: View {
         ZStack {
             // Antenna stem
             Capsule()
-                .fill(.white.opacity(isSelected ? 0.95 : 0.8))
+                .fill(Theme.tealDeep)
                 .frame(width: 2, height: 4.5)
                 .offset(y: -4.6)
             // Tiny peach on the antenna: two lobes and a leaf
@@ -210,10 +274,10 @@ private struct RobotIcon: View {
                 .offset(x: 10.5, y: 3.2)
             // Round head
             RoundedRectangle(cornerRadius: 6)
-                .fill(.white.opacity(isSelected ? 0.24 : 0.1))
+                .fill(Theme.tealDeep.opacity(isSelected ? 0.86 : 0.70))
                 .overlay {
                     RoundedRectangle(cornerRadius: 6)
-                        .stroke(.white.opacity(isSelected ? 1 : 0.85), lineWidth: 1.8)
+                        .stroke(Theme.ink, lineWidth: 1.4)
                 }
                 .frame(width: 19, height: 12.5)
                 .offset(y: 3.2)

@@ -1,124 +1,162 @@
 import SwiftUI
 
+/// Both stages of the voice introduction share a fixed portrait viewport.
+/// Oversized aspect-fill images cannot change where the caption is laid out.
 struct ProfileHeroCard: View {
     let profile: Profile
-    var height: CGFloat = 520
-    /// Design-mockup square photo card (height follows the width).
-    var square = false
+    var introFinished = false
     @State private var photoIndex = 0
-    private let frameShape = RoundedRectangle(cornerRadius: 30)
+    private let frameShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+    private var canBrowse: Bool { !profile.isLocked && profile.photos.count > 1 }
+    private var veiled: Bool { profile.isLocked && !introFinished && !Theme.debugNoBlur }
 
     var body: some View {
-        if square {
-            card.aspectRatio(1, contentMode: .fit)
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                photo
+                    .blur(radius: veiled ? 9 : 0)
+                    .scaleEffect(veiled ? 1.05 : 1)
+            }
+            .overlay(alignment: .bottomLeading) { caption }
+            .clipShape(frameShape)
+            .overlay {
+                frameShape.strokeBorder(.white.opacity(0.84), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topLeading) { badge }
+            .overlay { gallery }
+            .shadow(color: Theme.lagoon.opacity(0.08), radius: 4, y: 2)
+    }
+
+    @ViewBuilder
+    private var photo: some View {
+        if profile.photos.indices.contains(photoIndex) {
+            RemotePhoto(url: profile.photos[photoIndex].url, softenTopTrailing: true)
         } else {
-            card.frame(height: height)
+            LinearGradient(colors: [Theme.tealLight, Theme.tealMid, Theme.glass],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .overlay {
+                    Image(systemName: "person.fill")
+                        .font(.system(size: 150))
+                        .foregroundStyle(.white.opacity(0.8))
+                }
         }
     }
 
-    private var card: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottomLeading) {
-                Group {
-                    if profile.photos.indices.contains(photoIndex) {
-                        RemotePhoto(url: profile.photos[photoIndex].url)
-                    } else {
-                        Theme.peachGradient
-                    }
-                }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
+    private var subtitle: String {
+        let components = profile.isLocked ? [profile.city] : [profile.city, profile.job]
+        return components.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
-                LinearGradient(
-                    colors: [.clear, Theme.glassMilk.opacity(0.66), Theme.glassBright.opacity(0.94)],
-                    startPoint: UnitPoint(x: 0.5, y: 0.46),
-                    endPoint: .bottom
-                )
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(profile.displayName)
-                            .font(.system(.title, design: .rounded, weight: .heavy))
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Text(verbatim: String(max(profile.age, 18)))
-                            .font(.title2.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                        Image(systemName: "heart.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.peach)
-                        Spacer()
-                    }
-                    if !profile.city.isEmpty || !profile.job.isEmpty {
-                        Label([profile.city, profile.job].filter { !$0.isEmpty }.joined(separator: " · "),
-                              systemImage: "mappin.circle.fill")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                    }
-                    if let interests = profile.interests, !interests.isEmpty {
-                        HStack(spacing: 5) {
-                            ForEach(Array(interests.prefix(3).enumerated()), id: \.offset) { _, interest in
-                                Text(LocalizedStringKey(interest.capitalized))
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(Theme.ink)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 4)
-                                    .jellyPill(tone: .frosted)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 16)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .clipShape(frameShape)
-        .overlay(alignment: .topLeading) {
-            if let miles = profile.distanceMiles {
-                Label("\(miles) mi away", systemImage: "mappin.circle.fill")
-                    .font(.caption.weight(.bold))
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(profile.displayName)
+                    .font(.system(.title, design: .rounded, weight: .heavy))
                     .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .jellyPill(tone: .frosted)
-                    .padding(.horizontal, 14)
-                    .padding(.top, profile.photos.count > 1 ? 24 : 14)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(verbatim: String(max(profile.age, 18)))
+                    .font(.title2.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                Image(systemName: "heart.fill")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.peach)
+                Spacer(minLength: 0)
+                if profile.isLocked, let miles = profile.distanceMiles {
+                    Text("\(miles) mi").font(.subheadline.weight(.semibold))
+                }
+            }
+            if !subtitle.isEmpty {
+                Label(subtitle, systemImage: "mappin.circle.fill")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+            }
+            if !profile.isLocked, let interests = profile.interests, !interests.isEmpty {
+                HStack(spacing: 5) {
+                    ForEach(Array(interests.prefix(3).enumerated()), id: \.offset) { _, interest in
+                        Text(LocalizedStringKey(interest.capitalized))
+                            .font(.caption2.bold())
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(.white.opacity(0.79), in: Capsule())
+                    }
+                }
             }
         }
-        .overlay { GlassRim(shape: frameShape, width: 2.8) }
-        .overlay(alignment: .top) {
-            if profile.photos.count > 1 {
+        .foregroundStyle(Theme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.bottom, VoiceBar.overlap + 9)
+        .background {
+            // A soft pool of light beneath the text, fading into the photo.
+            ZStack {
+                LinearGradient(colors: [.clear, Theme.glassMilk.opacity(0.52), Theme.glassBright.opacity(0.68)],
+                               startPoint: .top, endPoint: .bottom)
+                EllipticalGradient(colors: [Color(hex: 0xFFF7EC), .clear],
+                                   center: UnitPoint(x: 0.23, y: 0.64), endRadiusFraction: 0.64)
+            }
+            .padding(.top, -54)
+        }
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if profile.isLocked {
+            HStack(spacing: 5) {
+                Image(systemName: introFinished ? "lock.open.fill" : "lock.fill")
+                    .font(.caption2.bold())
+                Text(LocalizedStringKey(introFinished ? "Photo ready to unlock" : "Listen to unlock the photo"))
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .jellyPill(tone: .frosted)
+            .padding(.top, 15)
+            .padding(.leading, 12)
+            .padding(.trailing, 108)
+        } else if let miles = profile.distanceMiles {
+            Label("\(miles) mi away", systemImage: "mappin.circle.fill")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .jellyPill(tone: .frosted)
+                .padding(.horizontal, 14)
+                .padding(.top, canBrowse ? 24 : 14)
+        }
+    }
+
+    @ViewBuilder
+    private var gallery: some View {
+        if canBrowse {
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle()).onTapGesture {
+                    photoIndex = max(0, photoIndex - 1)
+                }
+                Color.clear.contentShape(Rectangle()).onTapGesture {
+                    photoIndex = min(profile.photos.count - 1, photoIndex + 1)
+                }
+            }
+            .overlay(alignment: .top) {
                 HStack(spacing: 6) {
                     ForEach(profile.photos.indices, id: \.self) { index in
                         Capsule()
                             .fill(index == photoIndex ? Color.white : Color.white.opacity(0.4))
-                            .frame(height: 4)
+                            .frame(height: 3)
                     }
                 }
-                .padding(.top, 12)
+                .padding(.top, 11)
                 .padding(.leading, 22)
                 .padding(.trailing, 75)
+                .allowsHitTesting(false)
             }
         }
-        .overlay {
-            if profile.photos.count > 1 {
-                HStack(spacing: 0) {
-                    Color.clear.contentShape(Rectangle()).onTapGesture {
-                        photoIndex = max(0, photoIndex - 1)
-                    }
-                    Color.clear.contentShape(Rectangle()).onTapGesture {
-                        photoIndex = min(profile.photos.count - 1, photoIndex + 1)
-                    }
-                }
-            }
-        }
-        .shadow(color: Theme.tealDeep.opacity(0.12), radius: 10, y: 5)
     }
 }
 
@@ -141,7 +179,7 @@ struct PromptCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .jellyGlass(cornerRadius: 24)
+        .background { ProfileCloud() }
     }
 }
 

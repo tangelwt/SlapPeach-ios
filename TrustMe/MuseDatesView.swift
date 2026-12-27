@@ -99,7 +99,7 @@ struct MuseDatesView: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .jellyPill(tone: .sunset)
+                        .jellyPill()
                 }
                 pastChatsSection
             }

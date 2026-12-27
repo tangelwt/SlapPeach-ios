@@ -85,7 +85,6 @@ struct ScreenBackground: View {
 enum JellyGlassTone: Equatable {
     case frosted
     case clear
-    case sunset
 }
 
 /// The brightest reflection follows the curve of the upper left corner.
@@ -141,15 +140,50 @@ struct GlassRim<Surface: InsettableShape>: View {
     }
 }
 
-/// The countdown, message rows, editor cards and dock share the same
-/// optical rim. Only the rim and reflections are sampled from the artwork.
+/// Plain ice for the everyday cards. Keep the center clear enough for
+/// the wallpaper on white-text rows, and milkier behind dark text.
 private struct GlassPanel: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let radius: CGFloat
     let tone: JellyGlassTone
     let rim: CGFloat
 
-    // The approved 1635 × 962 image includes wallpaper outside the panel.
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            if reduceTransparency {
+                shape.fill(tone == .frosted ? Theme.glassBright : Theme.tealDeep)
+            } else {
+                shape.fill(.ultraThinMaterial)
+                    .environment(\.colorScheme, .light)
+                    .opacity(tone == .frosted ? 0.85 : 0.24)
+                if tone == .frosted {
+                    shape.fill(LinearGradient(
+                        colors: [.white.opacity(0.72), Theme.glassBright.opacity(0.49)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing))
+                } else {
+                    shape.fill(LinearGradient(
+                        colors: [.white.opacity(0.19), Theme.lagoon.opacity(0.12), .white.opacity(0.11)],
+                        startPoint: .top, endPoint: .bottom))
+                }
+            }
+            shape.strokeBorder(.white.opacity(0.26), lineWidth: rim * 1.9)
+                .blur(radius: rim * 1.1)
+                .clipShape(shape)
+            GlassRim(shape: shape, width: rim)
+        }
+        .shadow(color: Theme.lagoon.opacity(0.09), radius: rim * 1.7, y: rim)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The multicolor reflection artwork belongs only to Tonight's clock.
+struct CountdownPanel: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private let radius: CGFloat = 36
+    private let rim: CGFloat = 2.3
+
     private static let pixels = UIImage(named: "TonightGlass")?.cgImage?.cropping(
         to: CGRect(x: 56, y: 123, width: 1523, height: 708)
     )
@@ -158,48 +192,19 @@ private struct GlassPanel: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         ZStack {
             if reduceTransparency {
-                shape.fill(tone == .frosted ? Theme.glassBright : Theme.tealDeep)
+                shape.fill(Theme.tealDeep)
                 GlassRim(shape: shape, width: rim)
             } else {
-                switch tone {
-                case .frosted:
-                    shape.fill(.ultraThinMaterial)
-                        .environment(\.colorScheme, .light)
-                    shape.fill(LinearGradient(
-                        colors: [Theme.glassMilk.opacity(0.67), Theme.glassBright.opacity(0.53), Theme.glass.opacity(0.5)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing))
-                case .clear:
-                    shape.fill(LinearGradient(
-                        colors: [.white.opacity(0.15), Theme.lagoon.opacity(0.16), Theme.glassBright.opacity(0.19)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .glassEffect(.clear, in: shape)
-                        .environment(\.colorScheme, .light)
-                case .sunset:
-                    shape.fill(.white.opacity(0.03))
-                        .glassEffect(.clear, in: shape)
-                        .environment(\.colorScheme, .light)
-                }
+                shape.fill(.white.opacity(0.03))
+                    .glassEffect(.clear, in: shape)
+                    .environment(\.colorScheme, .light)
                 if let pixels = Self.pixels {
                     GeometryReader { geo in
-                        // Fit the nine-slice caps even on a short row. The center
-                        // stretches, leaving both the glint and water curl intact.
                         let scale = max(144 / radius, 452 / max(geo.size.height, 1), 768 / max(geo.size.width, 1))
                         Image(decorative: pixels, scale: scale)
                             .resizable(capInsets: EdgeInsets(top: 184 / scale, leading: 304 / scale,
                                                            bottom: 268 / scale, trailing: 464 / scale))
-                            .mask {
-                                if tone == .sunset {
-                                    sunsetMask
-                                } else {
-                                    ZStack {
-                                        shape.strokeBorder(.white, lineWidth: rim * 2.8)
-                                            .blur(radius: rim * 1.15)
-                                        shape.strokeBorder(.white, lineWidth: 1.1)
-                                        EllipticalGradient(colors: [.white.opacity(0.38), .clear],
-                                                           center: .bottomTrailing, endRadiusFraction: 0.45)
-                                    }
-                                }
-                            }
+                            .mask { sunsetMask }
                     }
                     .clipShape(shape)
                 } else {
@@ -207,7 +212,7 @@ private struct GlassPanel: View {
                 }
             }
         }
-        .shadow(color: Theme.lagoon.opacity(tone == .sunset ? 0.15 : 0.10), radius: rim * 2.3, y: rim * 1.2)
+        .shadow(color: Theme.lagoon.opacity(0.15), radius: rim * 2.3, y: rim * 1.2)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -259,18 +264,6 @@ struct JellyGlassSurface<Surface: InsettableShape>: View {
                     shape.fill(LinearGradient(
                         colors: [.white.opacity(0.25), Theme.tealLight.opacity(0.04), Theme.glassBright.opacity(0.20)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
-                    ))
-                case .sunset:
-                    shape.fill(.white.opacity(0.08))
-                        .glassEffect(.clear, in: shape)
-                        .environment(\.colorScheme, .light)
-                    shape.fill(EllipticalGradient(
-                        colors: [Theme.apricot, Theme.peach.opacity(0.87), Theme.cherry.opacity(0.22), .clear],
-                        center: UnitPoint(x: -0.02, y: 0.80), endRadiusFraction: 0.69
-                    ))
-                    shape.fill(LinearGradient(
-                        colors: [.white.opacity(0.18), .clear, Theme.tealLight.opacity(0.26)],
-                        startPoint: .top, endPoint: .bottom
                     ))
                 }
             }
@@ -438,11 +431,28 @@ extension View {
 
 struct RemotePhoto: View {
     let url: String
+    var softenTopTrailing = false
     var body: some View {
         AsyncImage(url: URL(string: url)) { phase in
             switch phase {
             case .success(let image):
-                image.resizable().scaledToFill()
+                if softenTopTrailing {
+                    // Reuse the decoded image for the tiny out-of-focus area
+                    // behind the charm. Keep the subject and overlays sharp.
+                    GeometryReader { bounds in
+                        let photo = image.resizable().scaledToFill()
+                            .frame(width: bounds.size.width, height: bounds.size.height)
+                        photo.overlay(alignment: .topTrailing) {
+                            photo.frame(width: 110, height: 110, alignment: .topTrailing)
+                                .clipped()
+                                .blur(radius: 3.5, opaque: true)
+                                .mask(RadialGradient(colors: [.white, .clear], center: .topTrailing,
+                                                     startRadius: 34, endRadius: 106))
+                        }
+                    }
+                } else {
+                    image.resizable().scaledToFill()
+                }
             case .failure:
                 Theme.peachGradient
                     .overlay { Image(systemName: "person.fill").font(.largeTitle).foregroundStyle(.white.opacity(0.85)) }

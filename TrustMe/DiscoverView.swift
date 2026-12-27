@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct DiscoverHubView: View {
+    @Binding var tonightPeople: [Profile]
+    let showTonight: () -> Void
     @EnvironmentObject private var session: SessionStore
     @State private var showPrompts = false
 
@@ -32,7 +34,7 @@ struct DiscoverHubView: View {
                     if showPrompts {
                         PromptsDiscoverView()
                     } else {
-                        DiscoverView()
+                        DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight)
                     }
                 }
                 .id(session.me?.preferences)
@@ -92,7 +94,189 @@ private struct PeachCharm: View {
     }
 }
 
+/// A light, flat ribbon between the voice player and the reactions.
+private struct TonightNearbyBanner: View {
+    let people: [Profile]
+    private let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "moon.stars.fill")
+                .font(.title3.bold())
+                .frame(width: 36, height: 36)
+                .background(.white.opacity(0.27), in: RoundedRectangle(cornerRadius: 14))
+                .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 2) }
+            Rectangle().fill(.white.opacity(0.58)).frame(width: 1, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tonight nearby").font(.subheadline.bold())
+                Text("Free this evening • 1–2h").font(.caption)
+            }
+            .lineLimit(2)
+            .minimumScaleFactor(0.82)
+            .layoutPriority(1)
+            Spacer(minLength: 0)
+            if !people.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 7) {
+                        count
+                        avatars
+                    }
+                    count
+                }
+            } else {
+                Image(systemName: "chevron.right").font(.caption.bold())
+            }
+        }
+        .foregroundStyle(.white)
+        .shadow(color: Theme.peachDeep.opacity(0.36), radius: 1, y: 1)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .frame(minHeight: 54)
+        .background {
+            shape.fill(LinearGradient(
+                colors: [Color(hex: 0xFFB183), Color(hex: 0xFF946C), Color(hex: 0xFF8990)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(EllipticalGradient(colors: [Theme.apricot.opacity(0.90), .clear],
+                                          center: .bottomTrailing, endRadiusFraction: 0.38))
+            shape.strokeBorder(.white.opacity(0.65), lineWidth: 1)
+        }
+        .contentShape(shape)
+    }
+
+    private var count: some View {
+        HStack(spacing: 4) {
+            if people.count == 1 {
+                Text("1 person")
+            } else {
+                Text("\(people.count) people")
+            }
+            Image(systemName: "chevron.right").font(.caption2.bold())
+        }
+        .font(.caption.bold())
+        .fixedSize()
+    }
+
+    private var avatars: some View {
+        HStack(spacing: -7) {
+            ForEach(people.prefix(3)) { person in
+                Group {
+                    if let url = person.avatarUrl {
+                        RemotePhoto(url: url)
+                            .blur(radius: person.isLocked && !Theme.debugNoBlur ? 4 : 0)
+                    } else {
+                        Theme.peachGradient.overlay { Text(String(person.displayName.prefix(1))).font(.caption.bold()) }
+                    }
+                }
+                .frame(width: 26, height: 26)
+                .clipShape(Circle())
+                .overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct DiscoveryActions: View {
+    let pass: () -> Void
+    let like: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: pass) {
+                VStack(spacing: 2) {
+                    Image(systemName: "xmark").font(.title2.bold())
+                    Text("Pass").font(.caption.bold())
+                }
+                .foregroundStyle(Theme.tealDeep)
+                .frame(width: 78, height: 58)
+                .background { ReactionGel(kiss: false) }
+                .contentShape(Rectangle())
+            }
+            Spacer(minLength: 0)
+            Button(action: like) {
+                VStack(spacing: 2) {
+                    Image(systemName: "bolt.fill")
+                        .font(.title2.bold())
+                        .foregroundStyle(LinearGradient(colors: [Theme.tealLight, Theme.teal],
+                                                        startPoint: .top, endPoint: .bottom))
+                        .frame(width: 42, height: 42)
+                        .background { JellyGlassSurface(shape: Circle(), rim: 2.4) }
+                        .overlay(alignment: .topTrailing) {
+                            Circle().fill(Theme.peachGradient)
+                                .frame(width: 11, height: 11)
+                                .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
+                        }
+                    Text("Slap").font(.caption.weight(.medium)).foregroundStyle(Theme.ink)
+                }
+                .frame(minWidth: 44)
+                .contentShape(Rectangle())
+            }
+            Button(action: like) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 28))
+                            .foregroundStyle(LinearGradient(colors: [.white, Theme.glassMilk, Theme.peachSoft],
+                                                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.peachGradient)
+                    }
+                    Text("Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(.white)
+                .shadow(color: Theme.peachDeep.opacity(0.36), radius: 2, y: 2)
+                .frame(minWidth: 108, maxWidth: 144, minHeight: 58)
+                .background { ReactionGel(kiss: true) }
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "sparkle").font(.title3.bold())
+                        .foregroundStyle(.white)
+                        .offset(x: -8, y: -5)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Capsule())
+            }
+        }
+        .buttonStyle(GelPressStyle())
+    }
+}
+
+/// Raised edges and two narrow glints are reserved for Pass and Kiss.
+private struct ReactionGel: View {
+    let kiss: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: kiss ? 30 : 25, style: .circular)
+        let shadow = kiss ? Theme.peachDeep : Theme.tealDeep
+        ZStack {
+            if kiss {
+                shape.fill(LinearGradient(
+                    colors: [Color(hex: 0xFFBC72), Color(hex: 0xFF795C), Color(hex: 0xFF537B)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            } else {
+                shape.fill(LinearGradient(
+                    colors: [.white, Color(hex: 0xE5F0F0), Color(hex: 0xC5E5E2)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            shape.fill(EllipticalGradient(colors: [.white.opacity(0.60), .clear],
+                                          center: UnitPoint(x: 0.26, y: -0.14), endRadiusFraction: 0.60))
+            shape.fill(LinearGradient(stops: [
+                .init(color: .clear, location: 0.58),
+                .init(color: shadow.opacity(0.10), location: 0.83),
+                .init(color: (kiss ? Theme.apricot : Color.white).opacity(0.75), location: 1)
+            ], startPoint: .top, endPoint: .bottom))
+            GlassRim(shape: shape, width: 4.4, warm: kiss)
+        }
+        .shadow(color: shadow.opacity(0.22), radius: 5, y: 4)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct DiscoverView: View {
+    @Binding var tonightPeople: [Profile]
+    let showTonight: () -> Void
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
     @State private var errorMessage: String?
@@ -162,25 +346,35 @@ struct DiscoverView: View {
     private func photoAccessories(for profile: Profile) -> some View {
         HStack(alignment: .top, spacing: 2) {
             SafetyMenu(userId: profile.id) {
+                tonightPeople.removeAll { $0.id == profile.id }
                 profiles.removeAll { $0.id == profile.id }
             }
             .padding(.top, 18)
-            PeachCharm().offset(x: 11, y: -8)
+            PeachCharm().offset(x: 15, y: -8)
         }
     }
 
     private func lockedDiscoverCard(_ profile: Profile) -> some View {
-        VoiceFirstSquareCard(profile: profile) {
+        VoiceFirstSquareCard(profile: profile, onContinue: {
             Task { await unlock(profile) }
+        }) {
+            nearbyBanner
         }
         .id(profile.id)
         .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
         .padding(.horizontal, 18)
     }
 
+    private var nearbyBanner: some View {
+        Button(action: showTonight) {
+            TonightNearbyBanner(people: tonightPeople)
+        }
+        .buttonStyle(GelPressStyle())
+    }
+
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
-        VStack(spacing: 10) {
-            ProfileHeroCard(profile: profile, square: true)
+        VStack(spacing: 8) {
+            ProfileHeroCard(profile: profile)
                 .id(profile.id)
                 .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
                 .offset(drag)
@@ -218,27 +412,10 @@ struct DiscoverView: View {
 
             VoiceBar(player: player, profile: profile)
                 .padding(.horizontal, 18)
-                .padding(.top, -15)
+                .padding(.top, -VoiceBar.overlap - 8)
 
-            HStack(spacing: 10) {
-                JellyOrb(icon: "moon.stars.fill", fill: true, size: 42)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tonight nearby")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
-                    Text("Free this evening • 1–2h")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.white.opacity(0.86))
-                }
-                Spacer()
-                Text("3 people")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-            }
-            .padding(12)
-            .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
-            .jellyGel(in: RoundedRectangle(cornerRadius: 20))
-            .padding(.horizontal, 18)
+            nearbyBanner
+                .padding(.horizontal, 18)
 
             if !profile.bio.isEmpty {
                 Text(profile.bio)
@@ -248,61 +425,10 @@ struct DiscoverView: View {
                     .padding(.horizontal, 22)
             }
 
-            HStack(spacing: 14) {
-                Button {
-                    Task { await pass(profile) }
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "xmark")
-                            .font(.title2.bold())
-                        Text("Pass")
-                            .font(.caption.weight(.bold))
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 86, height: 64)
-                    .jellyGlass(cornerRadius: 22)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(GelPressStyle())
-
-                Button {
-                    Task { await like(profile) }
-                } label: {
-                    VStack(spacing: 4) {
-                        JellyOrb(icon: "bolt.fill", fill: false, size: 52)
-                        Text("Slap")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Theme.ink)
-                    }
-                }
-                .buttonStyle(GelPressStyle())
-
-                Button {
-                    Task { await like(profile) }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "heart.fill")
-                        Text("Kiss")
-                    }
-                    .font(.headline.weight(.heavy))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 60)
-                    .shadow(color: Theme.peachDeep.opacity(0.32), radius: 1, y: 1)
-                    .jellyGel(in: Capsule(), rim: 2.5)
-                    .overlay(alignment: .topTrailing) {
-                        Image(systemName: "sparkle")
-                            .font(.title3.bold())
-                            .foregroundStyle(.white)
-                            .offset(x: -8, y: -5)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(GelPressStyle())
-            }
-            .padding(.horizontal, 18)
+            DiscoveryActions(pass: { Task { await pass(profile) } },
+                             like: { Task { await like(profile) } })
+                .padding(.horizontal, 18)
+                .padding(.top, 2)
         }
     }
 

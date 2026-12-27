@@ -208,9 +208,10 @@ struct VoiceIntroCard: View {
     }
 }
 
-/// Long voice bar under the square photo card (design mockup style):
-/// round play button + waveform + duration.
+/// Both the caption and the player use the same overlap at the photo edge.
 struct VoiceBar: View {
+    static let overlap: CGFloat = 13
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ObservedObject var player: VoicePlayer
     let profile: Profile
 
@@ -218,43 +219,71 @@ struct VoiceBar: View {
         Button {
             player.toggle(urlString: profile.voiceUrl)
         } label: {
-            HStack(spacing: 12) {
-                JellyOrb(icon: player.isPlaying ? "pause.fill" : "play.fill", fill: true, size: 40)
-                VoiceWaveform(isPlaying: player.isPlaying, barCount: 28)
+            HStack(spacing: 10) {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(x: player.isPlaying ? 0 : 1)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(LinearGradient(
+                        colors: [Theme.apricot, Theme.peach, Theme.cherry],
+                        startPoint: .topTrailing, endPoint: .bottomLeading)))
+                    .shadow(color: Theme.peachDeep.opacity(0.17), radius: 3, y: 1)
+                VoiceWaveform(isPlaying: player.isPlaying, barCount: 34)
                 Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .monospacedDigit()
+                    .fixedSize()
+                Image(systemName: "waveform")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(Theme.tealDeep)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, 14)
+            .padding(.leading, 9)
+            .padding(.trailing, 13)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
+            .background { milkGlass }
             .contentShape(Rectangle())
         }
         .buttonStyle(GelPressStyle())
-        .jellyGlass(cornerRadius: 19, rim: 2.5)
         .disabled(profile.voiceUrl == nil)
         .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
     }
+
+    private var milkGlass: some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return ZStack {
+            if reduceTransparency {
+                shape.fill(Color(hex: 0xEEF6F3))
+            } else {
+                shape.fill(.thinMaterial).environment(\.colorScheme, .light)
+                shape.fill(LinearGradient(
+                    colors: [.white.opacity(0.78), Color(hex: 0xFCF7F0).opacity(0.58), .white.opacity(0.45)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            shape.strokeBorder(.white.opacity(0.82), lineWidth: 1)
+        }
+        .shadow(color: Theme.tealDeep.opacity(0.09), radius: 4, y: 2)
+        .allowsHitTesting(false)
+    }
 }
 
-/// Discover voice-first card, design-mockup style: square photo card
-/// with only a light gaussian blur before the intro is heard (silhouette
-/// and mood stay visible, nothing is heavily covered), the long voice
-/// bar underneath, and Continue once the intro has played to the end.
-/// The backend always sends the original photo; the veil is just a
-/// light gaussian layer over it, lifted once the intro is heard.
-struct VoiceFirstSquareCard: View {
+struct VoiceFirstSquareCard<Banner: View>: View {
     let profile: Profile
     var continueTitle: LocalizedStringKey = "Continue"
-    var onContinue: () -> Void = {}
+    let onContinue: () -> Void
+    @ViewBuilder var banner: Banner
     @StateObject private var player = VoicePlayer()
 
     var body: some View {
-        VStack(spacing: 12) {
-            squarePhoto
+        VStack(spacing: 0) {
+            ProfileHeroCard(profile: profile, introFinished: player.didPlay)
+                .animation(.easeInOut(duration: 0.45), value: player.didPlay)
             VoiceBar(player: player, profile: profile)
-                .padding(.top, -17)
+                .padding(.top, -VoiceBar.overlap)
+            banner.padding(.top, 8)
             Button(continueTitle) {
                 player.stop()
                 onContinue()
@@ -263,81 +292,8 @@ struct VoiceFirstSquareCard: View {
             .disabled(!player.didPlay)
             .controlSize(.large)
             .frame(maxWidth: .infinity)
+            .padding(.top, 12)
         }
         .onDisappear { player.stop() }
-    }
-
-    private var squarePhoto: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                ZStack(alignment: .bottomLeading) {
-                    photoLayer
-                        // Light gaussian only; slight scale hides the
-                        // transparent fringe blur leaves at the edges.
-                        .blur(radius: player.didPlay || Theme.debugNoBlur ? 0 : 9)
-                        .scaleEffect(player.didPlay || Theme.debugNoBlur ? 1 : 1.05)
-                    LinearGradient(
-                        colors: [.clear, Theme.glassMilk.opacity(0.57), Theme.glassBright.opacity(0.96)],
-                        startPoint: UnitPoint(x: 0.5, y: 0.55),
-                        endPoint: .bottom
-                    )
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(profile.displayName), \(max(profile.age, 18))")
-                                .font(.title.bold())
-                            Spacer()
-                            if let miles = profile.distanceMiles {
-                                Text("\(miles) mi")
-                                    .font(.subheadline.weight(.semibold))
-                            }
-                        }
-                        Text(profile.city)
-                            .font(.subheadline.weight(.medium))
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 20)
-                }
-            }
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                GlassRim(shape: RoundedRectangle(cornerRadius: 28), width: 3.2)
-            }
-            .overlay(alignment: .topLeading) {
-                HStack(spacing: 5) {
-                    Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
-                        .font(.caption2.bold())
-                    Text(LocalizedStringKey(player.didPlay ? "Photo ready to unlock" : "Listen to unlock the photo"))
-                        .font(.caption2.weight(.bold))
-                }
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .jellyPill(tone: .frosted)
-                .padding(.top, 15)
-                .padding(.leading, 12)
-                .padding(.trailing, 108)
-            }
-            .animation(.easeInOut(duration: 0.45), value: player.didPlay)
-    }
-
-    @ViewBuilder
-    private var photoLayer: some View {
-        if let photo = profile.photos.first {
-            RemotePhoto(url: photo.url)
-        } else {
-            ZStack {
-                LinearGradient(colors: [Theme.tealLight, Theme.tealMid, Theme.glass],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                EllipticalGradient(colors: [Theme.peachSoft, .clear],
-                                   center: UnitPoint(x: 0.95, y: 1), endRadiusFraction: 0.42)
-                Image(systemName: "person.fill")
-                    .font(.system(size: 150))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .offset(y: 36)
-            }
-        }
     }
 }
