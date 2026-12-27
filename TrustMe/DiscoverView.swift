@@ -607,14 +607,15 @@ struct DiscoverView: View {
         sendingReaction = true
         errorMessage = nil
         player.stop()
-        if !swipe { playCharm() }
-        if reaction == .like { Haptics.peachSlap() }
-        if reaction == .pass { Haptics.swipeAway() }
+        // Hand-slaps-peach animation and haptic are Slap-only.
+        // Pass gets a soft synthesized "oops" and no vibration.
+        if reaction == .like { playCharm(); Haptics.peachSlap() }
+        if reaction == .pass { PassSound.playOops() }
 
         // Start the request on tap, but keep the current card until the hand
         // and peach have settled. A slow response doesn't incur another delay.
         let clock = ContinuousClock()
-        let finish = clock.now.advanced(by: swipe ? .zero : PeachCharm.duration)
+        let finish = clock.now.advanced(by: reaction == .like && !swipe ? PeachCharm.duration : .zero)
         Task {
             defer { sendingReaction = false }
             do {
