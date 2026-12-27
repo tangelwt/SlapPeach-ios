@@ -374,7 +374,30 @@ private struct ConnectAIView: View {
     @State private var shareIncome = false
     @State private var shareSchedule = false
 
-    private let providers = ["Muse", "ChatGPT", "Gemini", "Claude", "Other"]
+    private struct AIProvider: Identifiable {
+        let name: String
+        let company: String
+        let symbol: String
+        let colors: [Color]
+        var id: String { name }
+    }
+
+    private let providers = [
+        AIProvider(name: "Muse", company: "Meta", symbol: "sparkles",
+                   colors: [Theme.tealMid, Theme.lagoon]),
+        AIProvider(name: "Dot", company: "OpenAI", symbol: "circle.circle.fill",
+                   colors: [Theme.tealDeep, Theme.ink]),
+        AIProvider(name: "Duet", company: "Anthropic", symbol: "person.2.fill",
+                   colors: [Theme.peach, Theme.peachDeep]),
+        AIProvider(name: "Gemini", company: "Google", symbol: "sparkle",
+                   colors: [Theme.apricot, Theme.cherry]),
+        AIProvider(name: "Bot", company: "Grok", symbol: "cpu.fill",
+                   colors: [Theme.ink, Theme.peachDeep]),
+    ]
+
+    private var selectedProvider: AIProvider {
+        providers.first { $0.name == provider } ?? providers[0]
+    }
     private let connectAddress = "https://trustme.dyxyz.top/mass/connect"
     private let connectToken = "mass_••••••••••••demo"
 
@@ -391,17 +414,29 @@ private struct ConnectAIView: View {
 
                     stepCard(number: 1, title: "Pick your AI") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                            ForEach(providers, id: \.self) { name in
-                                Button { provider = name } label: {
-                                    Text(LocalizedStringKey(name))
-                                        .font(.subheadline.bold())
-                                        .foregroundStyle(provider == name ? .white : Theme.ink)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 10)
-                                        .background(provider == name ? Theme.peachDeep : Theme.glassBright.opacity(0.85),
-                                                    in: RoundedRectangle(cornerRadius: 16))
+                            ForEach(providers) { item in
+                                Button { provider = item.name } label: {
+                                    VStack(spacing: 5) {
+                                        providerBadge(item)
+                                        Text(verbatim: item.name)
+                                            .font(.subheadline.bold())
+                                        Text(verbatim: item.company)
+                                            .font(.caption2.weight(.semibold))
+                                            .opacity(0.75)
+                                    }
+                                    .foregroundStyle(provider == item.name ? .white : Theme.ink)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(provider == item.name ? Theme.peachDeep : Theme.glassBright.opacity(0.85),
+                                                in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16)
+                                            .stroke(provider == item.name ? Color.white.opacity(0.65) : Color.clear,
+                                                    lineWidth: 1.4)
+                                    )
                                 }
                                 .buttonStyle(GelPressStyle())
+                                .accessibilityLabel(Text(verbatim: "\(item.company) \(item.name)"))
                             }
                         }
                     }
@@ -415,7 +450,8 @@ private struct ConnectAIView: View {
                     }
 
                     stepCard(number: 3, title: "Paste it into your AI") {
-                        Text("Open your AI app, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you.")
+                        Text(String(format: NSLocalizedString("Open %@ by %@, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you.", comment: ""),
+                                    selectedProvider.name, selectedProvider.company))
                             .font(.subheadline)
                             .foregroundStyle(Theme.ink)
                     }
@@ -473,6 +509,42 @@ private struct ConnectAIView: View {
                 }
             }
         }
+    }
+
+    /// Code-drawn jelly badge per provider; no brand logo artwork.
+    private func providerBadge(_ item: AIProvider) -> some View {
+        ZStack {
+            Circle()
+                .fill(LinearGradient(colors: item.colors,
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            Ellipse()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 20, height: 10)
+                .offset(x: -6, y: -11)
+                .blur(radius: 2)
+            if item.name == "Bot" {
+                VStack(spacing: 1) {
+                    Circle().fill(Color.white).frame(width: 4, height: 4)
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.white)
+                        .frame(width: 22, height: 16)
+                        .overlay(
+                            HStack(spacing: 5) {
+                                Circle().fill(Theme.ink).frame(width: 4, height: 4)
+                                Circle().fill(Theme.ink).frame(width: 4, height: 4)
+                            }
+                        )
+                }
+            } else {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: 40, height: 40)
+        .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2))
+        .shadow(color: Theme.lagoon.opacity(0.18), radius: 3, y: 2)
+        .accessibilityHidden(true)
     }
 
     private func stepCard<Content: View>(number: Int, title: LocalizedStringKey,
