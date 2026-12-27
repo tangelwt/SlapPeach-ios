@@ -171,7 +171,7 @@ private struct PeachDock: View {
         // Five equal columns; every icon+label group is centered
         // vertically in the standard 49pt bar, peach included.
         HStack(alignment: .center, spacing: 0) {
-            tabButton(.tonight, title: "Tonight", icon: "flame")
+            tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
             Button { selection = .discover } label: {
                 DockPeachButton()
@@ -187,7 +187,7 @@ private struct PeachDock: View {
             .accessibilityAddTraits(selection == .discover ? .isSelected : [])
             .accessibilityIdentifier("dock.peach")
             tabButton(.matches, title: "Match", icon: "heart")
-            tabButton(.profile, title: "Profile", icon: "person")
+            tabButton(.profile, title: "Profile", icon: "person.fill")
         }
         .padding(.horizontal, 5)
         .frame(height: 49)
@@ -199,7 +199,7 @@ private struct PeachDock: View {
         return Button { selection = tab } label: {
             VStack(spacing: 2) {
                 if tab == .matches {
-                    DoubleHeartIcon(isSelected: isSelected)
+                    DoubleHeartIcon()
                 } else if tab == .muse {
                     RobotIcon(isSelected: isSelected)
                 } else {
@@ -212,10 +212,24 @@ private struct PeachDock: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(height: 13)
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { index in
+                        Circle().fill(index == 1 ? Theme.peachDeep : Theme.peach)
+                            .frame(width: index == 1 ? 5 : 3, height: index == 1 ? 5 : 3)
+                    }
+                }
+                .opacity(isSelected ? 1 : 0)
             }
-            .foregroundStyle(isSelected ? Theme.peachDeep : Color.black)
+            .foregroundStyle(isSelected ? Color(hex: 0xA2352C) : Theme.ink)
             .shadow(color: .white.opacity(0.52), radius: 1, y: 1)
             .frame(maxWidth: .infinity, minHeight: 49, maxHeight: 49, alignment: .center)
+            .background {
+                if isSelected {
+                    RadialGradient(colors: [Theme.peachSoft.opacity(0.64), Theme.peachHighlight.opacity(0.38), .clear],
+                                   center: .center, startRadius: 1, endRadius: 32)
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -224,32 +238,21 @@ private struct PeachDock: View {
     }
 }
 
-/// Match tab icon: a large outline heart with a small outline
+/// Match tab icon: a large outline heart with a small white solid
 /// heart tucked at its lower-right, like the reference dock.
-/// Dock rule: unselected is a black outline with a blank inside;
-/// selected keeps the hollow inside and only the outline turns
-/// orange-red. No solid color fill, no dots underneath.
+/// Selection is still shown by the dock glow and dots, as on the
+/// other tabs.
 private struct DoubleHeartIcon: View {
-    let isSelected: Bool
-    private var stroke: Color { isSelected ? Theme.peachDeep : Color.black }
-
     var body: some View {
         ZStack {
             Image(systemName: "heart")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(stroke)
                 .offset(x: -3.5, y: -1)
-            ZStack {
-                // White knockout so the small heart stays readable
-                // where it overlaps the large one; inside stays blank.
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                Image(systemName: "heart")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(stroke)
-            }
-            .offset(x: 7.5, y: 4.5)
+            Image(systemName: "heart.fill")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white)
+                .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 0.5)
+                .offset(x: 7.5, y: 4.5)
         }
         .frame(width: 26, height: 19)
         .accessibilityHidden(true)
@@ -257,67 +260,67 @@ private struct DoubleHeartIcon: View {
 }
 
 /// M ass tab icon: simplified code-drawn version of the approved
-/// jelly robot — round head, two eyes, antenna topped with a tiny
-/// peach. Dock rule: unselected is a black outline with a blank
-/// inside; selected keeps the hollow inside and only the outline
-/// turns orange-red. No solid color fill, no dots underneath.
+/// jelly robot — round head, two glowing eyes, antenna topped with
+/// a tiny peach. Sized to the dock's 19pt icon row; selection is
+/// shown by brighter eyes/fill plus the dock glow and dots.
 private struct RobotIcon: View {
     let isSelected: Bool
-    private var stroke: Color { isSelected ? Theme.peachDeep : Color.black }
 
     var body: some View {
         ZStack {
             // Antenna stem
             Capsule()
-                .fill(stroke)
-                .frame(width: 1.6, height: 4.5)
+                .fill(Theme.tealDeep)
+                .frame(width: 2, height: 4.5)
                 .offset(y: -4.6)
-            // Tiny peach on the antenna: two outline lobes and a leaf
+            // Tiny peach on the antenna: two lobes and a leaf
             ZStack {
-                Circle()
-                    .stroke(stroke, lineWidth: 1.3)
+                Circle().fill(Theme.apricot)
                     .frame(width: 4.6, height: 4.6)
                     .offset(x: -1.1)
-                Circle()
-                    .stroke(stroke, lineWidth: 1.3)
+                Circle().fill(Theme.peach)
                     .frame(width: 4.6, height: 4.6)
                     .offset(x: 1.1)
-                Ellipse()
-                    .stroke(stroke, lineWidth: 1.1)
+                Ellipse().fill(Color.green.opacity(0.9))
                     .frame(width: 3.4, height: 1.8)
                     .rotationEffect(.degrees(-24))
                     .offset(x: 1.6, y: -2.1)
             }
+            .opacity(isSelected ? 1 : 0.85)
             .offset(y: -7)
-            // Ears: outline only, blank inside
-            RoundedRectangle(cornerRadius: 1.5)
-                .stroke(stroke, lineWidth: 1.3)
+            // Ears
+            Capsule()
+                .fill(Theme.peach.opacity(isSelected ? 0.95 : 0.7))
                 .frame(width: 3, height: 6)
                 .offset(x: -10.5, y: 3.2)
-            RoundedRectangle(cornerRadius: 1.5)
-                .stroke(stroke, lineWidth: 1.3)
+            Capsule()
+                .fill(Theme.peach.opacity(isSelected ? 0.95 : 0.7))
                 .frame(width: 3, height: 6)
                 .offset(x: 10.5, y: 3.2)
-            // Round head: outline only, blank inside
+            // Round head
             RoundedRectangle(cornerRadius: 6)
-                .stroke(stroke, lineWidth: 1.6)
+                .fill(Theme.tealDeep.opacity(isSelected ? 0.86 : 0.70))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Theme.ink, lineWidth: 1.4)
+                }
                 .frame(width: 19, height: 12.5)
                 .offset(y: 3.2)
-            // Hollow eyes
-            Circle()
-                .stroke(stroke, lineWidth: 1.3)
+            // Glowing eyes
+            Circle().fill(Theme.apricot)
                 .frame(width: 3.4, height: 3.4)
+                .shadow(color: Theme.peach.opacity(isSelected ? 0.9 : 0.4), radius: isSelected ? 2 : 1)
                 .offset(x: -4.2, y: 2.4)
-            Circle()
-                .stroke(stroke, lineWidth: 1.3)
+            Circle().fill(Theme.apricot)
                 .frame(width: 3.4, height: 3.4)
+                .shadow(color: Theme.peach.opacity(isSelected ? 0.9 : 0.4), radius: isSelected ? 2 : 1)
                 .offset(x: 4.2, y: 2.4)
             // Smile
             Path { path in
                 path.addArc(center: CGPoint(x: 13, y: 14.6), radius: 2.6,
                             startAngle: .degrees(25), endAngle: .degrees(155), clockwise: false)
             }
-            .stroke(stroke, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+            .stroke(Theme.peach, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
             .frame(width: 26, height: 19)
         }
         .frame(width: 26, height: 19)
