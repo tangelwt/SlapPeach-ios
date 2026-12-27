@@ -260,14 +260,14 @@ private struct ChatUpload: Transferable {
 }
 
 private struct AttachmentPicker: View {
-    let send: (ChatUpload) async -> Void
+    /// Picked file waits above the input bar until the user taps Send.
+    @Binding var pending: ChatUpload?
     @Binding var errorMessage: String?
     @State private var showingMedia = false
     @State private var showingCamera = false
     @State private var capture: UIImage?
     @State private var showingFiles = false
     @State private var item: PhotosPickerItem?
-    @State private var pending: ChatUpload?
     @State private var loading = false
 
     var body: some View {
@@ -292,7 +292,8 @@ private struct AttachmentPicker: View {
         .accessibilityIdentifier("chat.attachment")
         .disabled(loading)
         .fullScreenCover(isPresented: $showingCamera, onDismiss: {
-            // Wait until the camera has closed before presenting the send alert.
+            // Wait until the camera has closed, then park the photo
+            // above the input bar as a pending attachment.
             if let capture {
                 pending = ChatUpload(capture: capture)
                 self.capture = nil
@@ -320,14 +321,6 @@ private struct AttachmentPicker: View {
         }
         .fileImporter(isPresented: $showingFiles, allowedContentTypes: [.data]) { result in
             Task { await prepare { try await ChatUpload.document(result.get()) } }
-        }
-        .alert("Send attachment?", isPresented: Binding(
-            get: { pending != nil }, set: { if !$0 { pending = nil } }
-        ), presenting: pending) { file in
-            Button("Send") { Task { await send(file) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { file in
-            Text(verbatim: file.name + " · " + ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file))
         }
     }
 
@@ -367,6 +360,12 @@ struct ChatView: View {
     @FocusState private var inputFocused: Bool
     @State private var previewURL: URL?
     @State private var openingID: String?
+    @State private var pendingUpload: ChatUpload?
+
+    private var hasContent: Bool {
+        pendingUpload != nil ||
+            !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -410,8 +409,11 @@ struct ChatView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             }
+            if let pendingUpload {
+                pendingBar(pendingUpload)
+            }
             HStack(alignment: .bottom, spacing: 8) {
-                AttachmentPicker(send: sendAttachment, errorMessage: $errorMessage)
+                AttachmentPicker(pending: $pendingUpload, errorMessage: $errorMessage)
                     .disabled(sending)
                 TextField("Message", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -425,25 +427,29 @@ struct ChatView: View {
                     .foregroundStyle(Theme.ink)
                     .environment(\.colorScheme, .light)
                     .accessibilityIdentifier("chat.input")
-                Button {
-                    Task { await send() }
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 42, height: 42)
-                        .jellyGel(in: Circle())
-                        .contentShape(Circle())
+                if hasContent {
+                    Button {
+                        Task { await send() }
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 42)
+                            .jellyGel(in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .disabled(sending)
+                    .opacity(sending ? 0.45 : 1)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("chat.send")
+                    .transition(.scale.combined(with: .opacity))
                 }
-                .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .opacity(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1)
-                .accessibilityLabel("Send")
-                .accessibilityIdentifier("chat.send")
             }
             .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 8)
             .background(Theme.glassBright.opacity(0.15))
+            .animation(.easeInOut(duration: 0.18), value: hasContent)
         }
         .background(ScreenBackground(page: .matches))
         .gesture(DismissKeyboardOnBackgroundTap())
@@ -472,9 +478,47 @@ struct ChatView: View {
         .task { await load() }
     }
 
+    private func pendingBar(_ upload: ChatUpload) -> some View {
+        HStack(spacing: 10) {
+            if let image = UIImage(data: upload.data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                Image(systemName: attachmentIcon(upload.name))
+                    .font(.title2)
+                    .frame(width: 44, height: 44)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: upload.name).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(upload.data.count), countStyle: .file))
+                    .font(.caption)
+            }
+            Spacer()
+            Button {
+                pendingUpload = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill").font(.title3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove attachment")
+            .accessibilityIdentifier("chat.pending.remove")
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .jellyGlass(cornerRadius: 16)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .accessibilityIdentifier("chat.pending")
+    }
+
     @ViewBuilder
     private func messageContent(_ message: ChatMessage) -> some View {
         if let bytes = message.attachmentBytes {
+            VStack(alignment: .leading, spacing: 6) {
             Button {
                 Task { await openAttachment(message) }
             } label: {
@@ -493,6 +537,10 @@ struct ChatView: View {
             }
             .buttonStyle(.plain)
             .disabled(openingID != nil)
+            if let caption = message.caption, !caption.isEmpty {
+                Text(caption)
+            }
+            }
         } else {
             Text(message.body)
         }
@@ -528,19 +576,6 @@ struct ChatView: View {
         }
     }
 
-    private func sendAttachment(_ upload: ChatUpload) async {
-        guard !sending else { return }
-        sending = true
-        errorMessage = nil
-        defer { sending = false }
-        do {
-            let message = try await APIClient.shared.sendAttachment(matchId: match.id, filename: upload.name, data: upload.data)
-            messages.append(message)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     private func load() async {
         do {
             let chat = try await APIClient.shared.chat(matchId: match.id)
@@ -553,13 +588,22 @@ struct ChatView: View {
 
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
+        guard hasContent, !sending else { return }
         sending = true
+        errorMessage = nil
         defer { sending = false }
         do {
-            let message = try await APIClient.shared.sendMessage(matchId: match.id, body: text)
+            let message: ChatMessage
+            if let upload = pendingUpload {
+                message = try await APIClient.shared.sendAttachment(
+                    matchId: match.id, filename: upload.name, data: upload.data,
+                    caption: text.isEmpty ? nil : text)
+            } else {
+                message = try await APIClient.shared.sendMessage(matchId: match.id, body: text)
+            }
             messages.append(message)
             draft = ""
+            pendingUpload = nil
         } catch {
             errorMessage = error.localizedDescription
         }

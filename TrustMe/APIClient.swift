@@ -133,12 +133,16 @@ final class APIClient {
         try await post("/matches/\(matchId)/messages", body: ["body": body])
     }
 
-    func sendAttachment(matchId: String, filename: String, data: Data) async throws -> ChatMessage {
+    func sendAttachment(matchId: String, filename: String, data: Data, caption: String? = nil) async throws -> ChatMessage {
         var request = try makeRequest(path: "/matches/\(matchId)/attachments", method: "POST")
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         request.setValue(String(data.count), forHTTPHeaderField: "Content-Length")
         request.setValue(filename.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
                          forHTTPHeaderField: "X-File-Name")
+        if let caption, !caption.isEmpty {
+            request.setValue(caption.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+                             forHTTPHeaderField: "X-Caption")
+        }
         let (result, response) = try await URLSession.shared.upload(for: request, from: data)
         try validate(result, response)
         return try decoder.decode(ChatMessage.self, from: result)
