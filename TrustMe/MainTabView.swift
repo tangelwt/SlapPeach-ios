@@ -198,21 +198,25 @@ private struct PeachDock: View {
     private func tabButton(_ tab: MainTab, title: LocalizedStringKey, icon: String) -> some View {
         let isSelected = selection == tab
         return Button { selection = tab } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 if tab == .matches {
                     DoubleHeartIcon()
+                        .scaleEffect(1.58)
+                        .frame(width: 42, height: 30)
                 } else if tab == .muse {
                     RobotIcon(isSelected: isSelected)
+                        .scaleEffect(1.58)
+                        .frame(width: 42, height: 30)
                 } else {
                     Image(systemName: icon)
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(height: 19)
+                        .font(.system(size: 26, weight: .semibold))
+                        .frame(height: 30)
                 }
                 Text(title)
-                    .font(.system(.caption2, design: .rounded, weight: isSelected ? .heavy : .bold))
+                    .font(.system(.caption, design: .rounded, weight: isSelected ? .heavy : .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .frame(height: 13)
+                    .frame(height: 16)
             }
             .foregroundStyle(isSelected ? Color(hex: 0xA2352C) : Theme.ink)
             .shadow(color: .white.opacity(0.52), radius: 1, y: 1)
@@ -255,7 +259,7 @@ private struct DoubleHeartIcon: View {
 
 /// M ass tab icon: simplified code-drawn version of the approved
 /// jelly robot — round head, two glowing eyes, antenna topped with
-/// a tiny peach. Sized to the dock's 19pt icon row; selection is
+/// a tiny peach. Scaled up to fill the dock's 30pt icon row; selection is
 /// shown by brighter eyes/fill plus the dock glow.
 private struct RobotIcon: View {
     let isSelected: Bool
