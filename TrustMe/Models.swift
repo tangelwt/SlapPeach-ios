@@ -154,10 +154,21 @@ struct PaidQuote: Codable {
     let message: String
 }
 
+struct PaidScoreBreakdown: Codable, Hashable {
+    let interests: Double
+    let distance: Double
+    let profileCompleteness: Double
+    let age: Double
+}
+
 struct PaidSuggestion: Codable, Identifiable, Hashable {
     var id: String { profile.id }
     let profile: Profile
     let score: Double?
+    let scoreBreakdown: PaidScoreBreakdown?
+    let commonInterests: [String]?
+    let distanceMiles: Int?
+    let profileCompletenessPercent: Int?
     let reasons: [String]
 }
 
