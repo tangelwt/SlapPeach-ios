@@ -105,7 +105,7 @@ struct TonightView: View {
                     : nextWindowStart()
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     let remaining = max(0, Int(ceil(deadline?.timeIntervalSince(context.date) ?? 0)))
-                    countdown(remaining, open: session.open)
+                    countdown(remaining, session: session)
                         .onChange(of: remaining == 0) { _, expired in
                             if expired && !loading { Task { await load() } }
                         }
@@ -181,8 +181,21 @@ struct TonightView: View {
         .padding(.horizontal, 12)
     }
 
-    private func countdown(_ remaining: Int, open: Bool) -> some View {
-        let fraction = min(1, CGFloat(remaining) / (open ? 3600 : 86400))
+    private func countdown(_ remaining: Int, session: SessionResponse) -> some View {
+        // Progress fills as the milestone approaches: while closed it
+        // is elapsed share of the 23h wait (window end -> next start),
+        // while open the elapsed share of the 1h window. Remaining
+        // 19:44 of a 23h wait therefore shows ~14% filled, not full.
+        let total: Double
+        if session.open, let start = parseDate(session.startsAt), let end = parseDate(session.endsAt) {
+            total = max(1, end.timeIntervalSince(start))
+        } else if let end = parseDate(session.endsAt), let next = parseDate(session.nextStartsAt),
+                  next.timeIntervalSince(end) > 0 {
+            total = next.timeIntervalSince(end)
+        } else {
+            total = session.open ? 3600 : 23 * 3600
+        }
+        let fraction = min(1, max(0, 1 - CGFloat(remaining) / CGFloat(total)))
         return VStack(spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 countdownUnit(remaining / 3600, label: "HRS")

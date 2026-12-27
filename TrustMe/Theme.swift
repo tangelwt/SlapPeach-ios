@@ -3,10 +3,10 @@ import UIKit
 import CryptoKit
 
 enum Theme {
-    /// DEBUG_NO_BLUR: temporary UI-debug switch. While true, every
-    /// photo/avatar blur veil is disabled and photos show sharp.
-    /// Set back to false to restore all blur in one place.
-    static let debugNoBlur = true
+    /// Photo veil switch: false = voice-first veil on (photo stays
+    /// blurred until the intro is heard to the end). True was a
+    /// temporary UI-debug state and must stay off in normal builds.
+    static let debugNoBlur = false
     /// Unified page opening standard for the five tabs (Tonight,
     /// M ass, Discover, Match, Me): same top padding, header row
     /// height and title size/line height, so switching tabs does

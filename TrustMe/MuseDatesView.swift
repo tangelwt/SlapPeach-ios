@@ -25,7 +25,7 @@ struct MuseDatesView: View {
 
     private let candidates: [Candidate] = [
         Candidate(
-            ownerName: "Alex", age: 24, miles: 2, museName: "Lumi",
+            ownerName: "阿历克斯", age: 24, miles: 2, museName: "露米",
             compatibility: 87,
             bubbles: [
                 "he loves late-night vinyl & city walks :)",
@@ -39,7 +39,7 @@ struct MuseDatesView: View {
             ]
         ),
         Candidate(
-            ownerName: "Maya", age: 26, miles: 3, museName: "Pico",
+            ownerName: "玛雅", age: 26, miles: 3, museName: "皮科",
             compatibility: 79,
             bubbles: [
                 "she runs a tiny book club on Sundays",
@@ -53,7 +53,7 @@ struct MuseDatesView: View {
             ]
         ),
         Candidate(
-            ownerName: "Leo", age: 28, miles: 5, museName: "Juni",
+            ownerName: "利奥", age: 28, miles: 5, museName: "朱妮",
             compatibility: 72,
             bubbles: [
                 "he cooks. like, actually cooks",
@@ -78,11 +78,11 @@ struct MuseDatesView: View {
     }
 
     private let pastChats: [PastChat] = [
-        PastChat(museName: "Milo", summary: "Loved tacos, dogs & slow mornings",
+        PastChat(museName: "米洛", summary: "Loved tacos, dogs & slow mornings",
                  when: "2h", score: 87, mint: false),
-        PastChat(museName: "Juni", summary: "Into hiking, playlists & bad puns",
+        PastChat(museName: "朱妮", summary: "Into hiking, playlists & bad puns",
                  when: "Yesterday", score: 72, mint: true),
-        PastChat(museName: "Kai", summary: "Bookshops, matcha, astronomy nerd",
+        PastChat(museName: "小凯", summary: "Bookshops, matcha, astronomy nerd",
                  when: "Mon", score: 64, mint: false),
     ]
 
@@ -148,7 +148,7 @@ struct MuseDatesView: View {
     private var chattingCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 5) {
-                participant("Their AI", name: "Nova", mine: true)
+                participant("Their AI", name: candidate.museName, mine: true)
                 ZStack {
                     Capsule().stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
                         .frame(height: 1)
@@ -157,7 +157,7 @@ struct MuseDatesView: View {
                 .frame(maxWidth: 86)
                 .padding(.bottom, 25)
                 .accessibilityHidden(true)
-                participant("My AI", name: candidate.museName, mine: false)
+                participant("My AI", name: "诺娃", mine: false)
             }
             VStack(spacing: 7) {
                 ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
@@ -205,7 +205,7 @@ struct MuseDatesView: View {
     private var reportCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                MusePortrait(mine: true, diameter: 40)
+                MusePortrait(mine: false, diameter: 40)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Report from my AI Nova")
                         .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)

@@ -258,7 +258,7 @@ struct DiscoveryActions: View {
             Button(action: pass) {
                 VStack(spacing: 2) {
                     Image(systemName: "xmark").font(.title2.bold())
-                    Text(verbatim: "Pass").font(.caption.bold())
+                    Text("Pass").font(.caption.bold())
                 }
                 .foregroundStyle(Theme.tealDeep)
                 .frame(width: 78, height: 58)
@@ -297,7 +297,7 @@ struct DiscoveryActions: View {
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.peachGradient)
                     }
-                    Text(verbatim: "Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
                 .shadow(color: Theme.peachDeep.opacity(0.36), radius: 2, y: 2)
