@@ -9,7 +9,10 @@ enum MainTab: Int {
 }
 
 struct MainTabView: View {
-    @State private var selection: MainTab = .tonight
+    // Fixed home tab: every launch opens Discover (the peach page) so
+    // people can swipe and hear voices immediately; the last tab is
+    // intentionally not restored.
+    @State private var selection: MainTab = .discover
     @State private var tonightPeople: [Profile] = []
     /// The dock must stay pinned to the physical bottom of the screen.
     /// A bottom safeAreaInset follows the keyboard safe area, so the
