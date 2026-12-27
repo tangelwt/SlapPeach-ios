@@ -210,6 +210,12 @@ final class APIClient {
         try await get("/wallet")
     }
 
+    func mass(_ action: String, _ fields: [String: Any] = [:]) async throws -> MassState {
+        var body = fields
+        body["action"] = action
+        return try await post("/mass", body: body)
+    }
+
     func buyDiamonds(packId: String) async throws -> WalletResponse {
         try await post("/wallet/buy", body: ["packId": packId])
     }

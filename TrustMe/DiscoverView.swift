@@ -338,8 +338,10 @@ private struct ReactionGel: View {
 
 struct DiscoverView: View {
     @EnvironmentObject private var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
     @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
+    var introduction: Profile? = nil
     @State private var profiles: [Profile] = []
     @State private var drag = CGSize.zero
     @State private var charmTrigger = 0
@@ -355,7 +357,7 @@ struct DiscoverView: View {
             GeometryReader { geo in
                 // Keep Pass / Slap above the floating dock. The home
                 // indicator inset alone is shorter than the tab bar.
-                let dockClearance = max(geo.safeAreaInsets.bottom, 88)
+                let dockClearance = introduction == nil ? max(geo.safeAreaInsets.bottom, 88) : 0
                 let visibleHeight = max(0, geo.size.height - dockClearance)
                 discoveryContent
                     .disabled(sendingReaction)
@@ -377,7 +379,10 @@ struct DiscoverView: View {
 
             if let matched {
                 Color.black.opacity(0.28).ignoresSafeArea()
-                MatchBanner(profile: matched) { self.matched = nil }
+                MatchBanner(profile: matched) {
+                    self.matched = nil
+                    if introduction != nil { dismiss() }
+                }
             }
         }
         .task { await load() }
@@ -401,6 +406,8 @@ struct DiscoverView: View {
             } else if let profile = profiles.first {
                 unlockedDiscoverCard(profile)
                     .frame(maxHeight: .infinity, alignment: .top)
+            } else if introduction != nil {
+                Button("Close") { dismiss() }.buttonStyle(.jelly)
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
             } else {
@@ -434,6 +441,7 @@ struct DiscoverView: View {
             SafetyMenu(userId: profile.id) {
                 tonightPeople?.removeAll { $0.id == profile.id }
                 profiles.removeAll { $0.id == profile.id }
+                if introduction != nil { dismiss() }
             }
             .padding(.top, 18)
             Color.clear
@@ -457,11 +465,13 @@ struct DiscoverView: View {
         .padding(.horizontal, 18)
     }
 
-    private var nearbyBanner: some View {
-        Button(action: showTonight) {
-            TonightNearbyBanner(snapshot: tonightPeople)
+    @ViewBuilder private var nearbyBanner: some View {
+        if introduction == nil {
+            Button(action: showTonight) {
+                TonightNearbyBanner(snapshot: tonightPeople)
+            }
+            .buttonStyle(GelPressStyle())
         }
-        .buttonStyle(GelPressStyle())
     }
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
@@ -558,6 +568,11 @@ struct DiscoverView: View {
     }
 
     private func load() async {
+        if let introduction {
+            profiles = [introduction]
+            loading = false
+            return
+        }
         loading = true
         errorMessage = nil
         defer { loading = false }
@@ -622,7 +637,7 @@ struct DiscoverView: View {
                 var newMatch: Profile?
                 switch reaction {
                 case .like:
-                    let result = try await APIClient.shared.like(userId: profile.id, targetType: "photo")
+                    let result = try await APIClient.shared.like(userId: profile.id, targetType: introduction == nil ? "photo" : "mass")
                     if result.matched { newMatch = result.match?.profile ?? profile }
                 case .pass:
                     try await APIClient.shared.pass(userId: profile.id)
@@ -636,6 +651,8 @@ struct DiscoverView: View {
                 if let newMatch {
                     Haptics.matchSucceeded()
                     matched = newMatch
+                } else if introduction != nil {
+                    dismiss()
                 }
             } catch {
                 errorMessage = error.localizedDescription

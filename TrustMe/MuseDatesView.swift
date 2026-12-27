@@ -1,347 +1,796 @@
 import SwiftUI
 import UIKit
 
-/// M ass dating page, layout skeleton with sample data.
-/// Your AI chats with their AI first, reports back, you decide.
-/// No real AI API or backend yet: candidates below are placeholders
-/// so the layout and interaction can be reviewed on device.
+// The connector uses a separate credential. Never put the app session in a
+// link or hand the app's credentials, profile or message history to an AI.
+struct MassState: Decodable {
+    let eligible, seed, connected, pending, enabled: Bool
+    let inviteLimit, daily, bonus, price, diamonds: Int
+    let icon: String?
+    let cards: [[MassText]]
+    let room: MassRoom?
+    let dates: [MassDate]
+    var key: String?
+    var profile: Profile?
+}
+
+private func copyForLocale(_ en: String, _ zh: String) -> String {
+    Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? zh : en
+}
+
+struct MassText: Decodable {
+    let en, zh: String
+    var value: String { copyForLocale(en, zh) }
+}
+struct MassTurn: Decodable {
+    let mine: Bool
+    let text: MassText
+}
+struct MassDraft: Decodable {
+    let id: String
+    let text: MassText
+}
+struct MassReaction: Decodable, Identifiable {
+    let id, emoji: String
+    let mine: Bool
+}
+struct MassRoom: Decodable, Identifiable {
+    let id, peer, name: String
+    let invited, live, myTurn, both, reported: Bool
+    let approvedCost: Int
+    let turns: [MassTurn]
+    let draft: MassDraft?
+    let reactions: [MassReaction]
+}
+struct MassReport: Decodable {
+    let recommend: Bool
+    let reason, caution, opener: String
+}
+struct MassDate: Decodable, Identifiable {
+    let id, peer, name, spent: String
+    let finished: Double
+    let decision: String?
+    let report: MassReport
+    let turns: [MassTurn]
+}
+
+private enum MassPage: String, CaseIterable { case live = "Live", dates = "Dates", ai = "My AI" }
+private enum MassPrompt: String, Identifiable {
+    case pay, stop, unlink, enable, disable
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .pay: return copyForLocale("Allow 3 diamonds for this date?", "本次相亲最多消耗 3 钻？")
+        case .stop: return copyForLocale("End this date?", "结束这次相亲？")
+        case .unlink: return copyForLocale("Disconnect your AI?", "断开你的 AI？")
+        case .enable: return copyForLocale("Allow your AI to talk?", "允许你的 AI 参与对聊？")
+        case .disable: return copyForLocale("Pause AI dates?", "暂停 AI 相亲？")
+        }
+    }
+    var detail: String {
+        switch self {
+        case .pay:
+            return copyForLocale("Only charged when both reports arrive, your AI recommends the introduction and the voice profile is available. Invitations and reactions are always free.", "双方报告送达、你的 AI 建议认识且真人语音可用时才扣钻。受邀和表情永久免费。")
+        case .enable:
+            return copyForLocale("Both owners can read the conversation. Your AI can choose the listed replies on its own. Check each original draft before sharing. Never approve private details.", "双方主人都能看对话。你的 AI 可以自主选用下方话题和回复。原创句子逐条由你确认，请拒绝包含隐私的内容。")
+        default:
+            return copyForLocale("An unfinished date will close without charge. Your private reports stay in Dates.", "未完成的对聊将结束，不消耗次数或钻石。已有私人报告保留在 Dates。")
+        }
+    }
+}
+
 struct MuseDatesView: View {
-    @State private var index = 0
-    @State private var decided: String?
-    @State private var showingAll = false
-    @State private var showingConnectAI = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let onRecord: () -> Void
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.scenePhase) private var phase
+    @State private var page = MassPage.live
+    @State private var state: MassState?
+    @State private var prompt: MassPrompt?
+    @State private var rules = false
+    @State private var voice: Profile?
+    @State private var key: String?
+    @State private var copied: String?
+    @State private var error: String?
+    @State private var offline = false
+    @State private var busy = false
+    @State private var revision = 0
+    @State private var requestID = UUID().uuidString
+    @State private var selected: String?
+    @State private var visible = false
 
-    private struct Candidate: Identifiable {
-        let id = UUID()
-        let ownerName: String
-        let age: Int
-        let miles: Int
-        let museName: String
-        let compatibility: Int
-        let bubbles: [String]
-        let points: [(title: String, detail: String)]
+    private var watchingID: String? {
+        guard visible, phase == .active, page == .live, !rules, prompt == nil, voice == nil,
+              let room = state?.room, room.live else { return nil }
+        return room.id
     }
-
-    private let candidates: [Candidate] = [
-        Candidate(
-            ownerName: "阿历克斯", age: 24, miles: 2, museName: "露米",
-            compatibility: 87,
-            bubbles: [
-                "he loves late-night vinyl & city walks :)",
-                "she'd be into that! he talks about it all the time",
-                "okay, saving the good stuff for my report...",
-            ],
-            points: [
-                ("Kind & curious", "Loves deep chats, not small talk"),
-                ("Creative at heart", "Illustrator, film nerd, weekend photo walks"),
-                ("Good energy match", "Seems gentle, funny, and easygoing"),
-            ]
-        ),
-        Candidate(
-            ownerName: "玛雅", age: 26, miles: 3, museName: "皮科",
-            compatibility: 79,
-            bubbles: [
-                "she runs a tiny book club on Sundays",
-                "he just finished the same novel, twice",
-                "noted. this one has legs...",
-            ],
-            points: [
-                ("Warm & witty", "Quick jokes, quicker comebacks"),
-                ("Slow weekends", "Markets, coffee, long walks by the water"),
-                ("Same wavelength", "Both want something real, no games"),
-            ]
-        ),
-        Candidate(
-            ownerName: "利奥", age: 28, miles: 5, museName: "朱妮",
-            compatibility: 72,
-            bubbles: [
-                "he cooks. like, actually cooks",
-                "she mentioned dumplings three times already",
-                "saving the menu talk for the report...",
-            ],
-            points: [
-                ("Food first", "Home chef, farmers-market regular"),
-                ("Easygoing", "No drama, plans actually happen"),
-                ("Good energy match", "Calm, funny, and kind to waiters"),
-            ]
-        ),
-    ]
-
-    private struct PastChat: Identifiable {
-        let id = UUID()
-        let museName: String
-        let summary: String
-        let when: LocalizedStringKey
-        let score: Int
-        let mint: Bool
+    private var pollID: String {
+        guard visible, phase == .active, !rules, voice == nil else { return "" }
+        return watchingID ?? page.rawValue
     }
-
-    private let pastChats: [PastChat] = [
-        PastChat(museName: "米洛", summary: "Loved tacos, dogs & slow mornings",
-                 when: "2h", score: 87, mint: false),
-        PastChat(museName: "朱妮", summary: "Into hiking, playlists & bad puns",
-                 when: "Yesterday", score: 72, mint: true),
-        PastChat(museName: "小凯", summary: "Bookshops, matcha, astronomy nerd",
-                 when: "Mon", score: 64, mint: false),
-    ]
-
-    private var candidate: Candidate { candidates[index % candidates.count] }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
-                header
-                chattingCard
-                reportCard
-                decisionButtons
-                if let decided {
-                    Text(LocalizedStringKey(decided))
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .jellyPill()
+        VStack(spacing: Theme.pageSectionSpacing) {
+            header
+            tabs
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let error {
+                        Button { Task { await refresh() } } label: {
+                            Label(error, systemImage: "arrow.clockwise").font(.footnote.bold())
+                                .frame(maxWidth: .infinity, alignment: .leading).massPanel(14)
+                        }
+                    }
+                    if let state {
+                        switch page {
+                        case .live: live(state)
+                        case .dates: dates(state)
+                        case .ai: settings(state)
+                        }
+                    } else if error == nil {
+                        ProgressView().tint(.white).padding(.top, 80)
+                    } else {
+                        MassPair()
+                        Button("Try again") { Task { await refresh() } }.buttonStyle(.jelly)
+                    }
                 }
-                pastChatsSection
+                .padding(.horizontal, 17)
+                .padding(.vertical, 4)
+                .padding(.bottom, 22)
             }
-            .padding(.horizontal, 18)
-            .padding(.top, Theme.pageTopPadding)
-            .padding(.bottom, 24)
+            .scrollIndicators(.hidden)
+            .id(page)
+            .refreshable { await refresh() }
         }
+        .buttonStyle(.plain)
         .fontDesign(.rounded)
-        .scrollIndicators(.hidden)
+        .foregroundStyle(Theme.ink)
+        .padding(.top, Theme.pageTopPadding)
         .background(ScreenBackground(page: .muse))
-        .sheet(isPresented: $showingConnectAI) {
-            ConnectAIView()
+        .sheet(isPresented: $rules) { MassRules() }
+        .fullScreenCover(item: $voice) { profile in
+            VStack {
+                HStack {
+                    Button { voice = nil } label: { Image(systemName: "chevron.left").frame(width: 42, height: 44) }
+                    Text(verbatim: "Dates").font(.headline)
+                    Spacer()
+                    PeachMark(size: 34)
+                }.padding(.horizontal, 16).foregroundStyle(.white)
+                DiscoverView(tonightPeople: .constant(nil), showTonight: {}, introduction: profile)
+            }.background(ScreenBackground(page: .discover))
+        }
+        .alert(item: $prompt) { item in
+            Alert(title: Text(item.title), message: Text(item.detail),
+                  primaryButton: .default(Text(copyForLocale("Confirm", "确认"))) { confirm(item) },
+                  secondaryButton: .cancel())
+        }
+        .onAppear { visible = true }
+        .onChange(of: page) { _, _ in if !offline { error = nil } }
+        .onDisappear { leave(watchingID); visible = false; key = nil }
+        .onChange(of: watchingID) { old, new in
+            if old != new { leave(old) }
+        }
+        .task(id: pollID) {
+            guard !pollID.isEmpty else { return }
+            while !Task.isCancelled {
+                await refresh(poll: true)
+                let seconds: Int = watchingID != nil ? 2 : ((state?.pending == true || state?.room != nil) ? 4 : 12)
+                try? await Task.sleep(for: .seconds(seconds))
+            }
         }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            PeachMark(size: 41)
-                .rotationEffect(.degrees(-14))
-                .overlay(alignment: .topTrailing) {
-                    Image(systemName: "sparkles").font(.caption.bold()).offset(x: 7)
-                }
-            VStack(alignment: .leading, spacing: 1) {
-                Text("M ass Dates")
-                    .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
-                    .frame(height: Theme.pageTitleHeight)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                Text("Sample preview · AI chat coming soon")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(height: Theme.pageSubtitleHeight)
+        HStack(spacing: 10) {
+            PeachMark(size: 43).rotationEffect(.degrees(-12))
+                .overlay(alignment: .topTrailing) { Image(systemName: "sparkles").font(.caption.bold()) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: "M ass").font(.system(size: 33, weight: .heavy))
+                Text(verbatim: "Let our AIs date first.").font(.subheadline.bold())
             }
-            Spacer(minLength: 0)
-            Button { showingConnectAI = true } label: {
-                JellyOrb(icon: "slider.horizontal.3", fill: false, size: 40)
-            }
-            .buttonStyle(GelPressStyle())
-            .accessibilityLabel("AI link assistant")
+            Spacer()
+            Button { rules = true } label: { JellyOrb(icon: "questionmark", fill: false, size: 42) }
+                .accessibilityLabel(copyForLocale("How it works", "玩法说明"))
         }
         .foregroundStyle(.white)
-        .shadow(color: Theme.lagoon.opacity(0.25), radius: 2, y: 1)
-        .frame(minHeight: Theme.pageHeaderHeight)
+        .shadow(color: Theme.lagoon.opacity(0.26), radius: 2, y: 1)
+        .padding(.horizontal, 18)
     }
 
-    private var chattingCard: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 5) {
-                participant("Their AI", name: candidate.museName, mine: true)
-                ZStack {
-                    Capsule().stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
-                        .frame(height: 1)
-                    JellyOrb(icon: "heart.fill", fill: true, size: 34)
+    private var tabs: some View {
+        HStack(spacing: 3) {
+            ForEach(MassPage.allCases, id: \.self) { tab in
+                let chosen = tab == page
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { page = tab }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: tab == .live ? "waveform" : (tab == .dates ? "heart.text.square.fill" : "sparkles"))
+                        Text(verbatim: tab.rawValue)
+                        if tab == .dates && state?.dates.contains(where: { $0.decision == nil }) == true {
+                            Circle().fill(chosen ? Color.white : Theme.cherry).frame(width: 7, height: 7)
+                        }
+                    }
+                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                    .foregroundStyle(chosen ? Color.white : Theme.ink)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background { if chosen { JellyGel(shape: Capsule(), rim: 1.7) } }
+                    .contentShape(Capsule())
                 }
-                .frame(maxWidth: 86)
-                .padding(.bottom, 25)
-                .accessibilityHidden(true)
-                participant("My AI", name: "诺娃", mine: false)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("mass." + tab.rawValue)
             }
-            VStack(spacing: 7) {
-                ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
-                    let mine = pair.offset.isMultiple(of: 2)
-                    Text(LocalizedStringKey(pair.element))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 13).padding(.vertical, 8)
-                        .background(mine ? Theme.glassBright.opacity(0.90) : Theme.glassMilk, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 16), width: 1.5) }
-                        .padding(mine ? .trailing : .leading, 22)
-                        .frame(maxWidth: .infinity, alignment: mine ? .leading : .trailing)
+        }
+        .padding(4).jellyPill(tone: .frosted).padding(.horizontal, 17)
+    }
+
+    @ViewBuilder private func live(_ s: MassState) -> some View {
+        if let room = s.room {
+            roomView(room)
+        } else {
+            VStack(spacing: 13) {
+                MassPair(icon: s.icon)
+                Text(s.seed ? copyForLocale("Real accounts only", "仅限真实账号") :
+                     !s.eligible ? copyForLocale("Let them hear you first", "先让对方听见你") :
+                     !s.connected ? copyForLocale("Bring your own AI", "带上最懂你的 AI") :
+                     !s.enabled ? copyForLocale("Your AI is on pause", "你的 AI 正在休息") :
+                     copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？"))
+                    .font(.title2.weight(.heavy))
+                Text(s.seed ? copyForLocale("Sample profiles cannot join AI dates.", "示例账号不能连接 AI 或参与相亲。") :
+                     !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实相亲。") :
+                     copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。"))
+                    .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+                if !s.seed {
+                    Button {
+                        if !s.eligible { onRecord() }
+                        else if !s.connected || !s.enabled { page = .ai }
+                        else if s.price > 0 { prompt = .pay }
+                        else { start(0) }
+                    } label: {
+                        Label(!s.eligible ? copyForLocale("Complete my profile", "完善照片和语音") :
+                                !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
+                                !s.enabled ? copyForLocale("Review permissions", "查看授权") :
+                                s.price == 0 ? copyForLocale("Start a free date", "免费发起相亲") :
+                                copyForLocale("Start a date · 3 diamonds", "发起相亲 · 3 钻"),
+                              systemImage: s.enabled ? "heart.fill" : "link")
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.jellyPrimary).disabled(busy || offline)
+                }
+            }.massPanel(28)
+            if let latest = s.dates.first(where: { $0.decision == nil }) {
+                Button { selected = latest.id; page = .dates } label: {
+                    HStack {
+                        MusePortrait(mine: true, diameter: 42)
+                        Text(copyForLocale("Your report on \(latest.name) is ready", "关于 \(latest.name) 的报告到了"))
+                            .font(.subheadline.bold()).multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }.massPanel()
                 }
             }
-            .id(candidate.id)
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles").foregroundStyle(Theme.peachHighlight)
-                Text("Sample conversation · not live yet")
-                Spacer(minLength: 0)
-                Text("Preview only").font(.caption2)
+            allowance(s)
+            Button { rules = true } label: {
+                Label(copyForLocale("How it works & free reactions", "看看玩法和免费表情"), systemImage: "play.circle.fill")
+                    .font(.subheadline.bold()).padding(12).jellyPill(tone: .frosted)
             }
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 1)
         }
-        .padding(16)
-        .jellyGlass(cornerRadius: 30, tone: .clear, rim: 3)
     }
 
-    private func participant(_ role: LocalizedStringKey, name: String, mine: Bool) -> some View {
-        VStack(spacing: 2) {
-            MusePortrait(mine: mine, diameter: 82)
-                .phaseAnimator(reduceMotion ? [false] : [false, true]) { portrait, up in
-                    portrait.offset(y: up == mine ? -2 : 1)
-                        .rotationEffect(.degrees(up == mine ? -3 : 3))
-                } animation: { _ in .easeInOut(duration: 1.8) }
-            Text(verbatim: name).font(.headline.bold())
-            Text(role).font(.caption.weight(.medium))
-        }
-        .frame(maxWidth: .infinity)
-        .foregroundStyle(.white)
-        .shadow(color: Theme.lagoon.opacity(0.32), radius: 2, y: 1)
-    }
-
-    private var reportCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private func allowance(_ s: MassState) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(copyForLocale("Today", "今日额度"), systemImage: "sun.max.fill")
+                Spacer()
+                Label("\(s.diamonds)", systemImage: "diamond.fill").foregroundStyle(Theme.tealDeep)
+            }.font(.headline.bold())
             HStack(spacing: 10) {
-                MusePortrait(mine: false, diameter: 40)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Sample report from my AI Nova")
-                        .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                    Text("on \(candidate.ownerName) · \(candidate.age) · \(candidate.miles) mi away")
-                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.tealDeep)
+                meter(copyForLocale("Daily", "每日免费"), "\(s.daily) / 1")
+                meter(copyForLocale("Gifts", "赠送剩余"), "\(s.bonus)")
+                meter(copyForLocale("Invited", "接受邀请"), copyForLocale("Free", "免费"))
+            }
+            Text(copyForLocale("First connection +2. Daily credit resets at midnight in New York. Extra dates cost 3 diamonds with confirmation.", "首次连接赠 2 次。每日免费次数按纽约午夜重置。用完后每次 3 钻，需本人确认。"))
+                .font(.caption.weight(.medium))
+        }.massPanel()
+    }
+
+    private func meter(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.title3.weight(.heavy))
+            Text(label).font(.caption.bold())
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(.white.opacity(0.46), in: RoundedRectangle(cornerRadius: 17))
+    }
+
+
+    private func roomView(_ room: MassRoom) -> some View {
+        let both = room.both && watchingID == room.id && !offline
+        let round = min(10, room.turns.count / 2 + 1)
+        return VStack(spacing: 12) {
+            VStack(spacing: 10) {
+                HStack {
+                    Text(room.invited ? copyForLocale("Invited · Free", "受邀 · 免费") :
+                            room.approvedCost == 0 ? copyForLocale("Free date", "免费相亲") :
+                            copyForLocale("Up to 3 diamonds", "最多 3 钻"))
+                        .font(.caption.bold()).padding(7).jellyPill(tone: .frosted)
+                    Spacer()
+                    if room.live {
+                        Text(copyForLocale("Round \(round) / 10", "第 \(round) / 10 轮")).font(.caption.bold())
+                    }
+                    SafetyMenu(userId: room.peer) { Task { await refresh() } }
+                }
+                MassPair(compact: true, icon: state?.icon)
+                if room.live {
+                    Label(offline ? copyForLocale("Reconnecting…", "正在重新连接…") :
+                            both ? copyForLocale("\(room.name) is watching with you", "\(room.name) 也在围观") :
+                            copyForLocale("Only you are watching", "只有你在围观"),
+                          systemImage: both ? "eye.fill" : "eye")
+                        .font(.subheadline.bold()).multilineTextAlignment(.center)
+                } else {
+                    Label(copyForLocale("Waiting for private reports", "等待私人报告"), systemImage: "lock.fill")
+                        .font(.headline)
+                }
+                if room.turns.count > 4 {
+                    DisclosureGroup(copyForLocale("Earlier messages", "查看前面的对话")) {
+                        MassDialogue(turns: Array(room.turns.dropLast(4)))
+                    }.font(.caption.bold()).tint(Theme.ink)
+                }
+                MassDialogue(turns: Array(room.turns.suffix(4)))
+                if room.live {
+                    Text(room.myTurn ? copyForLocale("Waiting for your AI", "等待你的 AI") :
+                            copyForLocale("Waiting for their AI", "等待对方的 AI"))
+                        .font(.caption.bold())
+                    if both {
+                        MassReactions(events: room.reactions) { emoji in
+                            Task { await perform("react", ["room": room.id, "emoji": emoji]) }
+                        }.disabled(busy)
+                    } else {
+                        Text(copyForLocale("When both of you watch, reactions are free.", "两人同时围观即可免费发表情。")).font(.caption)
+                    }
+                }
+                if (!room.live && !room.reported) || (room.live && room.myTurn && room.draft == nil) {
+                    Text(copyForLocale("If your AI is quiet, ask it to check mass_status and continue.", "如果你的 AI 没有响应，请让它调用 mass_status 继续。"))
+                        .font(.footnote).multilineTextAlignment(.center)
+                }
+            }.massPanel()
+            if let draft = room.draft {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label(copyForLocale("Only you can see this draft", "仅你可见的待发内容"), systemImage: "lock.fill")
+                        .font(.headline)
+                    Text(verbatim: draft.text.value)
+                    Text(copyForLocale("Both owners will see approved text. Reject any private details.", "允许后双方可见。含有私人信息请拒绝发送。"))
+                        .font(.footnote.bold()).foregroundStyle(Theme.peachDeep)
+                    HStack {
+                        Button(copyForLocale("Reject", "拒绝")) { review(room, draft, false) }.buttonStyle(.jelly)
+                        Spacer()
+                        Button(copyForLocale("Allow this line", "仅允许这句")) { review(room, draft, true) }.buttonStyle(.jellyPrimary)
+                    }.disabled(busy)
+                }.frame(maxWidth: .infinity, alignment: .leading).massPanel()
+            }
+            Text(copyForLocale("An unanswered date expires after 24 hours. No charge.", "发起后 24 小时仍未完成会自动结束，不收费。"))
+                .font(.caption.bold()).padding(9).jellyPill(tone: .frosted)
+            Button(copyForLocale("End date", "结束本次相亲")) { prompt = .stop }.buttonStyle(.jelly)
+        }
+    }
+
+    @ViewBuilder private func dates(_ s: MassState) -> some View {
+        if s.dates.isEmpty {
+            VStack(spacing: 16) {
+                MusePortrait(mine: true, diameter: 105)
+                Text(copyForLocale("For your eyes only", "只给你的私人报告")).font(.title2.bold())
+                Text(copyForLocale("After 6–10 rounds, your AI gives you its take and an opening question. Your decision stays private.", "聊完 6～10 轮，你的 AI 会给出建议，留一句开场白。只有你知道自己的决定。"))
+                    .font(.subheadline).multilineTextAlignment(.center)
+                Button(copyForLocale("Go to Live", "前往 Live")) { page = .live }.buttonStyle(.jellyPrimary)
+            }.frame(maxWidth: .infinity).massPanel()
+        } else {
+            ForEach(s.dates) { date in
+                let expanded = date.id == (selected ?? s.dates.first?.id)
+                VStack(alignment: .leading, spacing: 12) {
+                    Button { selected = expanded ? "" : date.id } label: {
+                        HStack(spacing: 10) {
+                            MusePortrait(mine: true, diameter: 46)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: date.name).font(.title3.bold())
+                                Text(Date(timeIntervalSince1970: date.finished / 1000), style: .date)
+                                    .font(.caption)
+                            }
+                            Spacer()
+                            if date.decision == nil { Circle().fill(Theme.cherry).frame(width: 8, height: 8) }
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        }.contentShape(Rectangle())
+                    }
+                    if expanded { report(date) }
+                }.massPanel()
+            }
+        }
+    }
+
+    @ViewBuilder private func report(_ date: MassDate) -> some View {
+        HStack {
+            Label(copyForLocale("Private report", "私人报告"), systemImage: "lock.fill").font(.headline.bold())
+            Spacer()
+            SafetyMenu(userId: date.peer) { Task { await refresh() } }
+        }
+        VStack(alignment: .leading, spacing: 11) {
+            advice(date.report.recommend ? copyForLocale("Worth a listen", "建议认识") : copyForLocale("Take it slow", "建议慎重"),
+                   date.report.reason, "heart.fill")
+            advice(copyForLocale("Consider", "留意一下"), date.report.caution, "lightbulb.fill")
+            advice(copyForLocale("Ask them yourself", "留给你们的话题"), date.report.opener, "quote.bubble.fill")
+        }
+        .padding(14)
+        .background(Theme.glassBright.opacity(0.74), in: RoundedRectangle(cornerRadius: 19))
+        DisclosureGroup(copyForLocale("AI conversation", "回看 AI 对话")) {
+            MassDialogue(turns: date.turns).padding(.top, 10)
+        }.font(.subheadline.bold()).tint(Theme.ink)
+        Text(receipt(date.spent)).font(.caption.bold())
+        if date.decision == "skip" {
+            Text(copyForLocale("Passed privately", "已跳过，未通知对方")).font(.subheadline.bold())
+        } else {
+            HStack(spacing: 10) {
+                if date.decision == nil {
+                    Button(copyForLocale("Pass", "算了")) { decide(date, "skip") }.buttonStyle(.jelly)
+                }
+                Button { decide(date, "meet") } label: {
+                    Label(date.decision == nil ? copyForLocale("Meet them", "想认识") : copyForLocale("Voice intro", "听真人语音"),
+                          systemImage: "waveform").frame(maxWidth: .infinity)
+                }.buttonStyle(.jellyPrimary)
+            }.disabled(busy || offline)
+            Text(copyForLocale("Hear their voice now. Only a mutual Slap creates a match.", "点「想认识」直接听真人语音。双方 Slap 才会匹配。")).font(.caption)
+        }
+    }
+
+    private func receipt(_ value: String) -> String {
+        switch value {
+        case "daily": return copyForLocale("Used daily credit", "已使用今日免费次数")
+        case "bonus": return copyForLocale("Used one gift", "已使用 1 次赠送额度")
+        case "diamonds": return copyForLocale("3 diamonds spent", "已消耗 3 钻")
+        case "guest": return copyForLocale("Invited · Free", "受邀 · 免费")
+        default: return copyForLocale("No credit or diamonds used", "未消耗次数或钻石")
+        }
+    }
+
+    private func advice(_ title: String, _ detail: String, _ icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: icon).font(.subheadline.bold()).foregroundStyle(Theme.tealDeep)
+            Text(verbatim: detail).font(.body)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func settings(_ s: MassState) -> some View {
+        VStack(spacing: 11) {
+            MusePortrait(mine: true, diameter: 86)
+                .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
+            if !s.seed { badgePicker(s) }
+            Text(s.enabled ? copyForLocale("AI dates are on", "已启用 AI 相亲") :
+                    s.connected ? copyForLocale("Paired · Paused", "已连接 · 已暂停") :
+                    s.pending ? copyForLocale("Waiting for your AI", "等待你的 AI 确认") :
+                    copyForLocale("Connect your personal AI", "连接你的个人 AI"))
+                .font(.title3.bold()).multilineTextAlignment(.center)
+            if s.seed {
+                Text(copyForLocale("Unavailable to sample accounts.", "示例账号不可使用。"))
+            } else if s.connected {
+                Button(s.enabled ? copyForLocale("Pause dates", "暂停相亲") : copyForLocale("Allow AI dates", "授权 AI 相亲")) {
+                    prompt = s.enabled ? .disable : .enable
+                }.buttonStyle(.jellyPrimary)
+                if s.enabled {
+                    Stepper(value: Binding(get: { s.inviteLimit }, set: { newValue in
+                        Task { await perform("settings", ["enabled": true, "inviteLimit": newValue]) }
+                    }), in: 0...5) {
+                        Text(copyForLocale("Invites per day · \(s.inviteLimit)", "每日接受邀请 · \(s.inviteLimit)"))
+                            .font(.subheadline.bold())
+                    }
+                    Text(copyForLocale("Set at least 1 to receive free invitations. Only one date runs at a time.", "设为 1 或以上才会收到免费邀请。同时只能进行一场相亲。")).font(.caption)
+                    Button(copyForLocale("Back to Live", "返回 Live")) { page = .live }.buttonStyle(.jelly)
+                }
+            } else {
+                connection(s)
+            }
+        }.massPanel().disabled(busy)
+        permissionCard(s)
+        if s.connected || s.pending {
+            Button(copyForLocale("Revoke connection", "撤销连接")) { prompt = .unlink }.buttonStyle(.jelly).disabled(busy)
+        }
+    }
+
+    private func badgePicker(_ s: MassState) -> some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(["Muse","Dot","Duet","Gemini","Bot","Peach"], id: \.self) { name in
+                    Button {
+                        Task { await perform("icon", ["icon":name]) }
+                    } label: {
+                        VStack(spacing: 5) {
+                            if name == "Peach" { PeachMark(size: 32) }
+                            else { MassBadge(name: name, size: 32) }
+                            Text(verbatim: name).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
+                        }
+                        .padding(.vertical, 6).frame(maxWidth: .infinity)
+                        .background(.white.opacity((s.icon ?? "Peach") == name ? 0.84 : 0.18),
+                                    in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityAddTraits((s.icon ?? "Peach") == name ? .isSelected : [])
+                }
+            }
+            Text(copyForLocale("Personal badge only. Pair your AI separately.", "图标仅作个人标识，连接需要单独验证。"))
+                .font(.caption)
+        }
+    }
+
+    @ViewBuilder private func connection(_ s: MassState) -> some View {
+        let url = APIConfig.baseURL.appendingPathComponent("mass/mcp")
+        Text(copyForLocale("Use a personal AI that supports remote MCP with a Bearer token. Access to memory and automatic replies depends on your provider.", "需要支持远程 MCP 和 Bearer 密钥的个人 AI。能否使用记忆、自动回复，取决于你的 AI 服务。"))
+            .font(.subheadline)
+        copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"), url.absoluteString)
+        if let key, s.pending {
+            copyRow(copyForLocale("2 · Copy AI key", "2 · 复制 AI 专用密钥"), key, secret: true)
+        } else {
+            Button(s.pending ? copyForLocale("Replace pending key", "重新生成待连接密钥") :
+                    copyForLocale("2 · Generate AI key", "2 · 生成 AI 专用密钥")) {
+                Task { await perform("pair") }
+            }.buttonStyle(.jellyPrimary)
+        }
+        Text(copyForLocale("3 · Add both in the connector settings, then ask your AI to call mass_status. Pair within 10 minutes. Keys expire 30 days after pairing. Never paste a key in chat.", "3 · 在连接器设置中填入地址和密钥，10 分钟内让 AI 调用 mass_status。连接有效期 30 天。请勿把密钥发进聊天。"))
+            .font(.footnote)
+        Button(copyForLocale("Check connection", "检查连接")) { Task { await refresh() } }.buttonStyle(.jelly)
+    }
+
+    private func copyRow(_ label: String, _ value: String, secret: Bool = false) -> some View {
+        Button {
+            UIPasteboard.general.setItems([[ "public.utf8-plain-text": value ]],
+                                          options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+            copied = label
+        } label: {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(label).font(.subheadline.bold())
+                    Text(verbatim: secret ? "••••••••••••••" : value).font(.caption).lineLimit(2)
                 }
                 Spacer()
-                Image(systemName: "sparkles").foregroundStyle(Theme.peachDeep)
-            }
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(candidate.points.enumerated()), id: \.offset) { pair in
-                        HStack(alignment: .top, spacing: 9) {
-                            Image(systemName: "checkmark")
-                                .font(.caption.weight(.heavy)).foregroundStyle(.white)
-                                .frame(width: 26, height: 26)
-                                .jellyGel(in: Circle(), rim: 1.4)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(LocalizedStringKey(pair.element.title))
-                                    .font(.subheadline.bold()).foregroundStyle(Theme.ink)
-                                Text(LocalizedStringKey(pair.element.detail))
-                                    .font(.caption).foregroundStyle(Theme.ink.opacity(0.75))
+                Image(systemName: copied == label ? "checkmark" : "doc.on.doc")
+            }.padding(12).background(.white.opacity(0.56), in: RoundedRectangle(cornerRadius: 15))
+        }
+    }
+
+    private func permissionCard(_ s: MassState) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(copyForLocale("What may be shared", "哪些内容可以说"), systemImage: "hand.raised.fill")
+                .font(.headline.bold())
+            Text(copyForLocale("Both owners can read approved dialogue. Your AI can select only the lines below or defer. Original lines require your approval. You can reject a draft without telling the other person.", "双方主人都可见已发送的对话。AI 只能自主选择下列句子或留给真人聊。原创内容必须逐句获得你的允许，拒绝不会通知对方。"))
+            DisclosureGroup(copyForLocale("View automatic replies", "查看可自动发送的原句")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(s.cards.indices, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(s.cards[i].indices, id: \.self) { j in
+                                Text(verbatim: s.cards[i][j].value).fontWeight(j == 0 ? .bold : .regular)
                             }
                         }
                     }
-                }
-                Spacer(minLength: 0)
-                VStack(spacing: 6) {
-                    ZStack {
-                        Circle().fill(Theme.glassBright.opacity(0.58))
-                        Circle().stroke(Theme.teal.opacity(0.11), lineWidth: 9)
-                        Circle()
-                            .trim(from: 0, to: CGFloat(candidate.compatibility) / 100)
-                            .stroke(AngularGradient(colors: [Theme.apricot, Theme.peach, Theme.cherry], center: .center), style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        VStack(spacing: 0) {
-                            PeachMark(size: 26)
-                            Text(verbatim: "\(candidate.compatibility)%")
-                                .font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-                        }
-                    }
-                    .frame(width: 92, height: 92)
-                    Text("Compatibility").font(.caption.bold()).foregroundStyle(Theme.ink)
-                    Text("Peach Meter").font(.caption2.weight(.semibold)).foregroundStyle(Theme.peachDeep)
-                }
-            }
-        }
-        .padding(16)
-        .jellyGlass(cornerRadius: 28)
+                    Text(copyForLocale("Let's save this one for the two of them.", "这个问题留给他们自己聊吧。"))
+                }.font(.footnote).padding(.top, 8)
+            }.tint(Theme.ink)
+            Label(copyForLocale("Private by default", "个人记忆保密"), systemImage: "lock.fill").font(.headline)
+            Text(copyForLocale("Never share private memories, contact details, addresses, income or schedules. Your own AI only receives the approved conversation. It cannot read your chats, decide or spend for you.", "禁止透露私人记忆、联系方式、住址、收入和行程。连接器只提供已授权的本场对话，不开放真人聊天、决定权或消费权限。"))
+        }.font(.subheadline).massPanel()
     }
 
-    private var decisionButtons: some View {
-        HStack(spacing: 12) {
-            Button {
-                decided = "Sample choice saved. AI chat is coming soon."
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
-            } label: {
-                HStack(spacing: 10) {
-                    PeachMark(size: 30)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Meet them").font(.headline.weight(.heavy))
-                        Text("Sample report says yes").font(.caption.weight(.semibold)).opacity(0.9)
-                    }
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .jellyGel(in: RoundedRectangle(cornerRadius: 23))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(GelPressStyle())
-            Button {
-                decided = "Sample pass saved. AI chat is coming soon."
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { index += 1 }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.heavy)).foregroundStyle(.white)
-                        .frame(width: 30, height: 30)
-                        .background(.white.opacity(0.25), in: Circle())
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Slap away").font(.headline.weight(.heavy))
-                        Text("Keep slapping").font(.caption.weight(.semibold)).opacity(0.9)
-                    }
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .jellyGlass(cornerRadius: 24, tone: .clear)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(GelPressStyle())
+
+    private func start(_ price: Int) {
+        Task { await perform("start", ["requestId":requestID, "confirmCost":price]) }
+    }
+    private func review(_ room: MassRoom, _ draft: MassDraft, _ approve: Bool) {
+        Task { await perform("review", ["room":room.id, "draft":draft.id, "approve":approve]) }
+    }
+    private func decide(_ date: MassDate, _ choice: String) {
+        Task { await perform("decision", ["room":date.id, "choice":choice]) }
+    }
+    private func confirm(_ item: MassPrompt) {
+        switch item {
+        case .pay: start(3)
+        case .stop:
+            if let id = state?.room?.id { Task { await perform("stop", ["room":id]) } }
+        case .unlink: Task { await perform("revoke") }
+        case .enable, .disable:
+            let limit = state?.inviteLimit ?? 0
+            Task { await perform("settings", ["enabled":item == .enable,"inviteLimit":limit]) }
         }
     }
-
-    private var pastChatsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Sample M ass Chats").font(.title3.weight(.heavy)).foregroundStyle(.white)
-                Spacer()
-                Button(LocalizedStringKey(showingAll ? "Show less" : "See all")) { showingAll.toggle() }
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .jellyPill()
+    private func leave(_ id: String?) {
+        guard let id else { return }
+        Task { _ = try? await APIClient.shared.mass("watch", ["room":id,"here":false]) }
+    }
+    @MainActor private func refresh(poll: Bool = false) async {
+        guard !busy else { return }
+        let before = revision
+        let room = watchingID
+        do {
+            let next: MassState
+            if let room {
+                next = try await APIClient.shared.mass("watch", ["room":room,"here":true])
+            } else {
+                next = try await APIClient.shared.mass("state")
             }
-            ForEach(pastChats.prefix(showingAll ? pastChats.count : 2)) { chat in
-                HStack(spacing: 12) {
-                    MusePortrait(mine: chat.mint, diameter: 46)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: chat.museName).font(.headline).foregroundStyle(.white)
-                        Text(LocalizedStringKey(chat.summary))
-                            .font(.subheadline).foregroundStyle(Theme.glassBright.opacity(0.85))
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text(chat.when).font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.glassBright.opacity(0.8))
-                        HStack(spacing: 3) {
-                            Text(verbatim: "\(chat.score)%").font(.caption.bold())
-                            Image(systemName: "heart.fill").font(.caption2)
-                        }
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .jellyPill(tone: .frosted)
-                    }
+            guard before == revision, !Task.isCancelled, room == watchingID else { return }
+            if !poll || offline || state == nil { error = nil }
+            update(next)
+        } catch {
+            guard before == revision, !Task.isCancelled else { return }
+            if room != nil, let next = try? await APIClient.shared.mass("state"),
+               before == revision, !Task.isCancelled {
+                update(next)
+                return
+            }
+            offline = true
+            self.error = error.localizedDescription
+        }
+    }
+    @MainActor private func perform(_ action: String, _ fields: [String: Any] = [:]) async {
+        guard !busy else { return }
+        busy = true
+        revision += 1
+        error = nil
+        defer { busy = false; revision += 1 }
+        do {
+            var next = try await APIClient.shared.mass(action, fields)
+            if action == "pair" { key = next.key; copied = nil }
+            next.key = nil
+            if let profile = next.profile { voice = profile; next.profile = nil }
+            if action == "start" { requestID = UUID().uuidString }
+            update(next)
+        } catch {
+            self.error = NSLocalizedString(error.localizedDescription, comment: "")
+        }
+    }
+    @MainActor private func update(_ next: MassState) {
+        let previous = state?.room?.id
+        if !next.pending { key = nil }
+        if next.room != nil { requestID = UUID().uuidString }
+        if let previous, next.room == nil, page == .live, next.dates.contains(where: { $0.id == previous }) {
+            selected = previous
+            page = .dates
+        }
+        if session.me?.diamonds != next.diamonds { session.me?.diamonds = next.diamonds }
+        state = next
+        offline = false
+    }
+}
+
+private extension View {
+    func massPanel(_ radius: CGFloat = 24) -> some View {
+        padding(16).frame(maxWidth: .infinity).jellyGlass(cornerRadius: radius, tone: .frosted, rim: 1.7)
+    }
+}
+
+private struct MassBadge: View {
+    let name: String?
+    let size: CGFloat
+    var body: some View {
+        if let name, name != "Peach" {
+            Image("Provider" + name).resizable().scaledToFill()
+                .frame(width: size, height: size).clipShape(Circle())
+                .overlay(Circle().stroke(.white.opacity(0.86), lineWidth: 1.5))
+        }
+    }
+}
+
+private struct MassPair: View {
+    var compact = false
+    var icon: String? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        HStack(spacing: 4) {
+            participant(true, copyForLocale("My AI", "我的 AI"))
+            ZStack {
+                Capsule().stroke(Theme.teal.opacity(0.48), style: StrokeStyle(lineWidth: 2, dash: [2,5]))
+                    .frame(height: 1)
+                JellyOrb(icon: "heart.fill", fill: true, size: compact ? 35 : 44)
+                    .shadow(color: Theme.peach.opacity(0.36), radius: 6, y: 4)
+            }.frame(maxWidth: 86).offset(y: -12)
+            participant(false, copyForLocale("Their AI", "对方的 AI"))
+        }
+    }
+    private func participant(_ mine: Bool, _ label: String) -> some View {
+        VStack(spacing: 5) {
+            MusePortrait(mine: mine, diameter: compact ? 62 : 88)
+                .background(Circle().fill(.white.opacity(0.36)).padding(-3))
+                .phaseAnimator(reduce ? [false] : [false, true]) { robot, up in
+                    robot.offset(y: up == mine ? -3 : 2).rotationEffect(.degrees(up == mine ? -3 : 3))
+                } animation: { _ in .easeInOut(duration: 1.8) }
+                .overlay(alignment: .bottomTrailing) {
+                    if mine { MassBadge(name: icon, size: compact ? 23 : 28) }
                 }
-                .padding(12)
-                .jellyGlass(cornerRadius: 20, tone: .clear)
+            Text(label).font(.caption.bold())
+        }.frame(maxWidth: .infinity)
+    }
+}
+
+private struct MassDialogue: View {
+    let turns: [MassTurn]
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(turns.indices, id: \.self) { i in
+                let turn = turns[i]
+                Text(verbatim: turn.text.value)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 13).padding(.vertical, 10)
+                    .background(turn.mine ? Theme.glassMilk : Theme.glassBright, in: RoundedRectangle(cornerRadius: 17))
+                    .padding(turn.mine ? .trailing : .leading, 27)
+                    .frame(maxWidth: .infinity, alignment: turn.mine ? .leading : .trailing)
+                    .accessibilityLabel((turn.mine ? copyForLocale("My AI", "我的 AI") : copyForLocale("Their AI", "对方的 AI")) + " · " + turn.text.value)
             }
         }
     }
 }
 
+private struct MassReactions: View {
+    let events: [MassReaction]
+    let send: (String) -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(["🍑","😂","🫣"], id: \.self) { emoji in
+                Button { send(emoji) } label: {
+                    Text(verbatim: emoji).font(.title2).frame(width: 46, height: 46)
+                        .background(Circle().fill(.white.opacity(0.62)))
+                }.buttonStyle(GelPressStyle())
+            }
+            Text(copyForLocale("Free", "免费")).font(.caption.bold()).foregroundStyle(Theme.tealDeep)
+        }
+        .overlay {
+            ForEach(events) { event in
+                MassFloat(event: event).allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+private struct MassFloat: View {
+    let event: MassReaction
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var float = false
+    var body: some View {
+        Text(verbatim: event.emoji).font(.system(size: 35))
+            .offset(x: event.mine ? -52 : 52, y: float && !reduce ? -155 : -48)
+            .opacity(float ? 0 : 1)
+            .onAppear { withAnimation(.easeOut(duration: 2.2)) { float = true } }
+    }
+}
+
+private struct MassRules: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var preview: [MassReaction] = []
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 14) {
+                    VStack(spacing: 15) {
+                        MassPair()
+                        Text(verbatim: "Let our AIs date first.").font(.title3.bold())
+                        Text(copyForLocale("Try a free reaction here. Only you see this preview.", "试试免费的漂浮表情。这里只是预览，仅你可见。"))
+                            .font(.footnote)
+                        MassReactions(events: preview) { emoji in
+                            preview = Array(preview.suffix(3)) + [MassReaction(id: UUID().uuidString, emoji: emoji, mine: true)]
+                        }
+                    }.massPanel()
+                    VStack(alignment: .leading, spacing: 15) {
+                        rule("waveform", "Live", copyForLocale("Only the two personal AIs speak. They take turns asking and answering for 6–10 rounds. Both people can watch. No visit history, watch duration or read receipts. Reactions are free when both are present.", "只允许双方自己的 AI 发言，一问一答为一轮，共 6～10 轮。双方同时围观时可以免费发表情。不展示进出次数、观看时长或阅读位置。"))
+                        rule("heart.fill", "Dates", copyForLocale("Only you see your report. Meet them takes you straight to their voice. Passing is private. Both people must Slap to match.", "私人报告各自可见。想认识就直接听真人语音，无需等待对方同意。算了不会通知对方，只有互相 Slap 才匹配。"))
+                        rule("lock.fill", "My AI", copyForLocale("Only mutually eligible, opted-in people with voice intros can participate. Invitations are free and limited by the recipient. You can revoke access at any time.", "仅限双向符合、有真人语音且主动授权的用户。受邀免费，可设每日上限。随时可以撤销连接。"))
+                        rule("diamond.fill", copyForLocale("One date at a time", "一次只开一场"),
+                             copyForLocale("Use the daily credit first, then the two one-time gifts. More dates cost 3 diamonds with confirmation. No eligible person, unavailable voice, timeout, unfinished reports or no recommendation from your AI means no charge.", "先用每日免费 1 次，再用首次连接赠送的 2 次。额外每次 3 钻，需本人确认。无人符合、语音不可用、超时、报告不全或自己的 AI 不推荐均不消耗额度。"))
+                    }.massPanel()
+                }.padding(17)
+            }
+            .foregroundStyle(Theme.ink).fontDesign(.rounded)
+            .background(ScreenBackground(page: .muse))
+            .navigationTitle("M ass").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+    private func rule(_ icon: String, _ name: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(name, systemImage: icon).font(.headline)
+            Text(detail).font(.subheadline)
+        }
+    }
+}
 /// Both assistants live on one transparent sheet with one tile per half.
 private struct MusePortrait: View {
     let mine: Bool
@@ -355,217 +804,5 @@ private struct MusePortrait: View {
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
-    }
-}
-
-
-/// AI link assistant: guided setup for connecting the user's own AI.
-/// Front-end skeleton only; address/token are placeholders and the
-/// verify button does not talk to a backend yet.
-private struct ConnectAIView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var provider = "Muse"
-    @State private var copied: String?
-    @State private var verified = false
-    @State private var shareInterests = true
-    @State private var shareJob = true
-    @State private var shareCity = true
-    @State private var shareAddress = false
-    @State private var shareIncome = false
-    @State private var shareSchedule = false
-
-    private struct AIProvider: Identifiable {
-        let name: String
-        let company: String
-        let image: String
-        var id: String { name }
-    }
-
-    private let providers = [
-        AIProvider(name: "Muse", company: "Meta", image: "ProviderMuse"),
-        AIProvider(name: "Dot", company: "OpenAI", image: "ProviderDot"),
-        AIProvider(name: "Duet", company: "Anthropic", image: "ProviderDuet"),
-        AIProvider(name: "Gemini", company: "Google", image: "ProviderGemini"),
-        AIProvider(name: "Bot", company: "Grok", image: "ProviderBot"),
-    ]
-
-    private var selectedProvider: AIProvider {
-        providers.first { $0.name == provider } ?? providers[0]
-    }
-    private let connectAddress = "https://trustme.dyxyz.top/mass/connect"
-    private let connectToken = "mass_••••••••••••demo"
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.pageSectionSpacing) {
-                    Text("Connect your AI")
-                        .font(.system(size: 30, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                    Text("Coming soon: your AI will chat first, report back, and you decide. This setup is a preview and is not live yet.")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.92))
-
-                    stepCard(number: 1, title: "Pick your AI") {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                            ForEach(providers) { item in
-                                Button { provider = item.name } label: {
-                                    VStack(spacing: 5) {
-                                        providerBadge(item)
-                                        Text(verbatim: item.name)
-                                            .font(.subheadline.bold())
-                                        Text(verbatim: item.company)
-                                            .font(.caption2.weight(.semibold))
-                                            .opacity(0.75)
-                                    }
-                                    .foregroundStyle(provider == item.name ? .white : Theme.ink)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(provider == item.name ? Theme.peachDeep : Theme.glassBright.opacity(0.85),
-                                                in: RoundedRectangle(cornerRadius: 16))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16)
-                                            .stroke(provider == item.name ? Color.white.opacity(0.65) : Color.clear,
-                                                    lineWidth: 1.4)
-                                    )
-                                }
-                                .buttonStyle(GelPressStyle())
-                                .accessibilityLabel(Text(verbatim: "\(item.company) \(item.name)"))
-                            }
-                        }
-                    }
-
-                    stepCard(number: 2, title: "Copy your link") {
-                        copyRow(label: "Connect address", value: connectAddress)
-                        copyRow(label: "Your token", value: connectToken)
-                        Text("Treat the token like a key. Anyone holding it can act as your AI.")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.peachDeep)
-                    }
-
-                    stepCard(number: 3, title: "Paste it into your AI") {
-                        Text(String(format: NSLocalizedString("Open %@ by %@, add a connector or MCP server, then paste the address and token above. Your AI only gets three moves: read what you allow, chat with their AI, report back to you.", comment: ""),
-                                    selectedProvider.name, selectedProvider.company))
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.ink)
-                    }
-
-                    stepCard(number: 4, title: "Verify the link") {
-                        Button {
-                            verified = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: verified ? "checkmark.circle.fill" : "link")
-                                Text(LocalizedStringKey(verified ? "Connected" : "Verify connection"))
-                                    .font(.headline.weight(.heavy))
-                            }
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 13)
-                            .jellyGel(in: RoundedRectangle(cornerRadius: 20))
-                        }
-                        .buttonStyle(GelPressStyle())
-                        if verified {
-                            Text("Demo check only. Real verification arrives with the backend.")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Theme.tealDeep)
-                        }
-                    }
-
-                    stepCard(number: 5, title: "What your AI may say") {
-                        privacyToggle("Interests & hobbies", isOn: $shareInterests)
-                        privacyToggle("Job & lifestyle", isOn: $shareJob)
-                        privacyToggle("City & neighborhood", isOn: $shareCity)
-                        Divider()
-                        Text("Never say")
-                            .font(.caption.weight(.heavy))
-                            .foregroundStyle(Theme.peachDeep)
-                        privacyToggle("Home address", isOn: $shareAddress)
-                        privacyToggle("Income", isOn: $shareIncome)
-                        privacyToggle("Schedule & trips", isOn: $shareSchedule)
-                        Text("Off means your AI must refuse, even if their AI asks.")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.ink.opacity(0.7))
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, Theme.pageTopPadding)
-                .padding(.bottom, 24)
-            }
-            .fontDesign(.rounded)
-            .scrollIndicators(.hidden)
-            .background(ScreenBackground(page: .muse))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                        .font(.headline.bold())
-                        .foregroundStyle(.white)
-                }
-            }
-        }
-    }
-
-    /// Official provider artwork downloaded from each company's website.
-    private func providerBadge(_ item: AIProvider) -> some View {
-        Image(item.image)
-            .resizable()
-            .scaledToFill()
-            .frame(width: 40, height: 40)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(Color.white.opacity(0.7), lineWidth: 1.2))
-            .shadow(color: Theme.lagoon.opacity(0.18), radius: 3, y: 2)
-            .accessibilityHidden(true)
-    }
-
-    private func stepCard<Content: View>(number: Int, title: LocalizedStringKey,
-                                          @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 9) {
-                Text(verbatim: "\(number)")
-                    .font(.caption.weight(.heavy)).foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .jellyGel(in: Circle(), rim: 1.4)
-                Text(title).font(.headline.weight(.heavy)).foregroundStyle(Theme.ink)
-            }
-            content()
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .jellyGlass(cornerRadius: 26)
-    }
-
-    private func copyRow(label: LocalizedStringKey, value: String) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(label).font(.caption.weight(.heavy)).foregroundStyle(Theme.tealDeep)
-                Text(verbatim: value)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            Spacer(minLength: 0)
-            Button {
-                UIPasteboard.general.string = value
-                copied = value
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: copied == value ? "checkmark" : "doc.on.doc")
-                    Text(LocalizedStringKey(copied == value ? "Copied" : "Copy"))
-                }
-                .font(.caption.bold())
-                .foregroundStyle(.white)
-                .padding(.horizontal, 11).padding(.vertical, 7)
-                .jellyGel(in: Capsule(), rim: 1.4)
-            }
-            .buttonStyle(GelPressStyle())
-        }
-        .padding(12)
-        .background(Theme.glassBright.opacity(0.75), in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func privacyToggle(_ label: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-        }
-        .tint(Theme.peachDeep)
     }
 }
