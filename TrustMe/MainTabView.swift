@@ -2,9 +2,10 @@ import SwiftUI
 
 enum MainTab: Int {
     case tonight = 0
-    case discover = 1
-    case matches = 2
-    case profile = 3
+    case muse = 1
+    case discover = 2
+    case matches = 3
+    case profile = 4
 }
 
 struct MainTabView: View {
@@ -22,6 +23,7 @@ struct MainTabView: View {
         ZStack {
             switch selection {
             case .tonight: TonightView(onStartSlapping: { selection = .discover })
+            case .muse: MuseDatesView()
             case .discover: DiscoverHubView()
             case .matches: MatchesListView(dockHidden: $chatActive)
             case .profile: ProfileHomeView()
@@ -65,9 +67,16 @@ private struct PeachDock: View {
         // Five adjacent targets keep the center peach out of both neighboring tabs.
         HStack(spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
-            tabButton(.discover, title: "Discover", icon: "safari")
+            tabButton(.muse, title: "Muse", icon: "sparkles")
             Button { selection = .discover } label: {
                 GelMedallion(diameter: 52) { PeachMark(size: 26, dock: true) }
+                    .background {
+                        if selection == .discover {
+                            RadialGradient(colors: [Theme.peach.opacity(0.82), Theme.apricot.opacity(0.44), .clear],
+                                           center: .center, startRadius: 1, endRadius: 34)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .offset(y: -3)
                     .frame(width: 58, height: 49)
                     .contentShape(Rectangle())
