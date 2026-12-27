@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 
 struct TonightView: View {
@@ -11,6 +12,7 @@ struct TonightView: View {
     @State private var showPreferences = false
     @State private var loadedAt = Date()
     @AppStorage("tonightReminder") private var reminderOn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var nearbyPeople: [Profile] {
         (session?.people ?? []).filter { $0.age >= 18 }
@@ -19,20 +21,25 @@ struct TonightView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ScreenBackground(page: .tonight)
+                Theme.teal
+                    .overlay { Image("TonightWater").resizable().scaledToFill() }
+                    .clipped()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 10) {
                         header
                         titleBlock
                         windowCard
-                        avatarRow
-                        if session != nil, session?.open != true {
-                            // Closed window: replay + reminder stay
-                            // reachable without joining first.
-                            closedPeople
-                        }
-                        if let errorMessage {
-                            Text(errorMessage).foregroundStyle(.white).font(.footnote)
+                        if let session {
+                            avatarRow
+                            if !session.open {
+                                closedPeople
+                            }
+                            if let errorMessage {
+                                Text(errorMessage).foregroundStyle(.white).font(.footnote)
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -93,26 +100,9 @@ struct TonightView: View {
     }
 
     private var windowCard: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 4) {
-                Label(session?.open == true ? "Ends in" : "Starts in", systemImage: "clock.fill")
-                    .textCase(.uppercase)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .jellyPill()
-                Spacer(minLength: 0)
-                if let label = session?.label {
-                    Text(label)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .jellyPill()
-                }
-            }
-            .font(.caption.bold())
-            .minimumScaleFactor(0.75)
-            .lineLimit(1)
-
+        VStack(spacing: 5) {
             if let session {
+                windowLabels(session)
                 let deadline = session.open
                     ? loadedAt.addingTimeInterval(Double(session.remainingSeconds))
                     : nextWindowStart()
@@ -126,62 +116,103 @@ struct TonightView: View {
                 Text(LocalizedStringKey(session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts."))
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
-                Button {
-                    if session.open {
-                        onStartSlapping()
-                    } else {
-                        reminderOn.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        if session.open {
-                            Label("Start slapping", systemImage: "hand.raised.fill")
-                        } else {
-                            Label(reminderOn ? "Reminder on" : "Remind me", systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: reminderOn && !session.open ? "checkmark" : "chevron.right")
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                }
-                .buttonStyle(.jellyPrimary)
-                .padding(.horizontal, 9)
+                    .shadow(color: Theme.lagoon.opacity(0.44), radius: 1, y: 1)
+                windowAction(open: session.open)
             } else if loading {
                 ProgressView("Loading tonight's hour")
                     .tint(.white)
-                    .frame(height: 100)
+            } else if let errorMessage {
+                Text(errorMessage).font(.footnote.bold()).multilineTextAlignment(.center)
+                Button("Try again") { Task { await load() } }
+                    .buttonStyle(.jellyPrimary)
             }
         }
         .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 166)
         .padding(.vertical, 13)
-        .padding(.horizontal, 16)
-        .jellyGlass(cornerRadius: 28, tone: .sunset, rim: 3.3)
+        .padding(.horizontal, 18)
+        .background { TonightCountdownGlass() }
+    }
+
+    private func windowLabels(_ session: SessionResponse) -> some View {
+        HStack(spacing: 6) {
+            Label(LocalizedStringKey(session.open ? "Ends in" : "Starts in"), systemImage: "clock.fill")
+                .textCase(.uppercase)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Theme.ink.opacity(0.12), in: Capsule())
+                .jellyPill()
+            Spacer(minLength: 0)
+            Text(session.label)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Theme.ink.opacity(0.12), in: Capsule())
+                .jellyPill()
+        }
+        .font(.caption.bold())
+        .minimumScaleFactor(0.75)
+        .lineLimit(1)
+    }
+
+    private func windowAction(open: Bool) -> some View {
+        Button {
+            if open {
+                onStartSlapping()
+            } else {
+                reminderOn.toggle()
+            }
+        } label: {
+            Group {
+                if open {
+                    Label("Start slapping", systemImage: "hand.raised.fill")
+                } else {
+                    Label(LocalizedStringKey(reminderOn ? "Reminder on" : "Remind me"),
+                          systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                Image(systemName: reminderOn && !open ? "checkmark" : "chevron.right")
+                    .font(.subheadline.bold())
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.jellyPrimary)
+        .padding(.horizontal, 12)
     }
 
     private func countdown(_ remaining: Int, open: Bool) -> some View {
         let fraction = min(1, CGFloat(remaining) / (open ? 3600 : 86400))
-        return VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+        return VStack(spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 countdownUnit(remaining / 3600, label: "HRS")
-                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                Text(verbatim: ":").foregroundStyle(Theme.peach)
                 countdownUnit((remaining % 3600) / 60, label: "MIN")
-                Text(verbatim: ":").foregroundStyle(Theme.peachSoft)
+                Text(verbatim: ":").foregroundStyle(Theme.peach)
                 countdownUnit(remaining % 60, label: "SEC")
             }
-            .font(.system(size: 56, weight: .heavy, design: .rounded))
+            .font(.system(size: 55, weight: .heavy, design: .rounded))
             .lineLimit(1)
             .minimumScaleFactor(0.60)
             .monospacedDigit()
-            .shadow(color: Theme.tealDeep.opacity(0.24), radius: 2, y: 2)
+            .shadow(color: Theme.lagoon.opacity(0.28), radius: 2, y: 2)
             GeometryReader { geo in
                 let filled = max(0, geo.size.width - 12) * fraction
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.17))
-                        .overlay { Capsule().strokeBorder(.white.opacity(0.52)) }
-                    JellyGel(shape: Capsule(), rim: 1.1)
+                    Capsule().fill(Theme.lagoon.opacity(0.12))
+                        .overlay { Capsule().strokeBorder(.white.opacity(0.56), lineWidth: 0.8) }
+                    Capsule()
+                        .fill(LinearGradient(colors: [Theme.peachSoft, Theme.cherry, Theme.peach, Theme.apricot],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .overlay { GlassRim(shape: Capsule(), width: 1.8, warm: true) }
                         .frame(width: filled + 6)
-                    Circle().fill(.white)
+                    Circle()
+                        .fill(RadialGradient(colors: [.white, Theme.peachHighlight, Theme.peachSoft],
+                                             center: .topLeading, startRadius: 3, endRadius: 12))
+                        .overlay { Circle().strokeBorder(.white, lineWidth: 1) }
                         .frame(width: 12, height: 12)
                         .offset(x: filled)
                         .shadow(color: Theme.peachDeep.opacity(0.34), radius: 3, y: 1)
@@ -190,12 +221,15 @@ struct TonightView: View {
             }
             .frame(height: 10)
             .padding(.horizontal, 13)
+            .accessibilityHidden(true)
         }
     }
 
     private func countdownUnit(_ value: Int, label: LocalizedStringKey) -> some View {
-        VStack(spacing: -2) {
+        VStack(spacing: -4) {
             Text(verbatim: String(format: "%02d", value))
+                .contentTransition(.numericText(countsDown: true))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: value)
             Text(label).font(.caption2.bold())
         }
     }
@@ -324,6 +358,66 @@ struct TonightView: View {
         }
     }
 
+}
+
+/// Keep the art outside the per-second timeline. The center lets the
+/// scrolling backdrop show through while the corners retain their highlights.
+private struct TonightCountdownGlass: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private let shape = RoundedRectangle(cornerRadius: 36, style: .circular)
+
+    // The approved 1635 × 962 artwork includes a margin of wallpaper.
+    // Sample only the inside of the rim, once, at four source pixels per point.
+    // Nine-slice caps protect the top-left glint and the lower-right wave.
+    private static let reflections: Image? = {
+        let panel = CGRect(x: 56, y: 123, width: 1523, height: 708)
+        guard let pixels = UIImage(named: "TonightGlass")?.cgImage?.cropping(to: panel) else {
+            return nil
+        }
+        return Image(decorative: pixels, scale: 4)
+            .resizable(capInsets: EdgeInsets(top: 46, leading: 76, bottom: 67, trailing: 116))
+    }()
+
+    var body: some View {
+        ZStack {
+            if reduceTransparency {
+                shape.fill(Theme.tealDeep)
+                GlassRim(shape: shape, width: 2)
+            } else {
+                shape.fill(.white.opacity(0.03))
+                    .glassEffect(.clear, in: shape)
+                    .environment(\.colorScheme, .light)
+                if let reflections = Self.reflections {
+                    reflections
+                        .mask { reflectionMask }
+                        .clipShape(shape)
+                }
+            }
+        }
+        .shadow(color: Theme.lagoon.opacity(0.15), radius: 8, y: 5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var reflectionMask: some View {
+        ZStack {
+            LinearGradient(stops: [
+                .init(color: .white, location: 0.05),
+                .init(color: .white.opacity(0.85), location: 0.15),
+                .init(color: .white.opacity(0.18), location: 0.39),
+                .init(color: .white.opacity(0.18), location: 0.83),
+                .init(color: .white, location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+            LinearGradient(stops: [
+                .init(color: .white, location: 0),
+                .init(color: .clear, location: 0.11),
+                .init(color: .clear, location: 0.85),
+                .init(color: .white, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [.white, .clear], center: UnitPoint(x: 0.93, y: 0.84),
+                           startRadius: 42, endRadius: 112)
+        }
+    }
 }
 
 /// One compact replay row: avatar, name, voice play, and See profile
