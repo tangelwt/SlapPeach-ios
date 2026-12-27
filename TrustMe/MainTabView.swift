@@ -153,10 +153,10 @@ private struct PeachDock: View {
     }
 }
 
-/// Match tab icon: a large outline heart with a small solid heart
-/// tucked at its upper-right, like the reference dock. The small
-/// heart stays peach so the pair reads at tab-bar size; selection
-/// is still shown by the dock glow and dots, as on the other tabs.
+/// Match tab icon: a large outline heart with a small white solid
+/// heart tucked at its lower-right, like the reference dock.
+/// Selection is still shown by the dock glow and dots, as on the
+/// other tabs.
 private struct DoubleHeartIcon: View {
     let isSelected: Bool
 
@@ -164,12 +164,12 @@ private struct DoubleHeartIcon: View {
         ZStack {
             Image(systemName: "heart")
                 .font(.system(size: 17, weight: .semibold))
-                .offset(x: -3.5, y: 1)
+                .offset(x: -3.5, y: -1)
             Image(systemName: "heart.fill")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.peach)
+                .foregroundStyle(.white)
                 .shadow(color: Theme.lagoon.opacity(0.45), radius: 1, y: 0.5)
-                .offset(x: 7.5, y: -4.5)
+                .offset(x: 7.5, y: 4.5)
         }
         .frame(width: 26, height: 19)
         .accessibilityHidden(true)
