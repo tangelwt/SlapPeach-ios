@@ -34,9 +34,9 @@ struct TonightView: View {
                         windowCard
                         if let session {
                             avatarRow
-                            if !session.open {
-                                closedPeople
-                            }
+                            // Always show the people list below nearby avatars,
+                            // open or closed, so it can be seen while polishing UI.
+                            closedPeople
                             if let errorMessage {
                                 Text(errorMessage).foregroundStyle(.white).font(.footnote)
                             }
@@ -284,10 +284,10 @@ struct TonightView: View {
 
     private var closedPeople: some View {
         LazyVStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
+            Text(LocalizedStringKey(session?.phase == "open" ? "Who is in tonight" : session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
                 .font(.headline)
                 .foregroundStyle(.white)
-            Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
+            Text(LocalizedStringKey(session?.phase == "open" ? "These peaches are nearby tonight. Hear their voices, then start slapping." : session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.85))
             ForEach(nearbyPeople) { person in
