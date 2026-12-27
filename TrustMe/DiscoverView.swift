@@ -346,24 +346,21 @@ struct DiscoverView: View {
 
     var body: some View {
         ZStack {
-            ScrollView {
+            GeometryReader { geo in
+                // Keep Pass / Kiss above the floating dock. The home
+                // indicator inset alone is shorter than the tab bar.
+                let dockClearance = max(geo.safeAreaInsets.bottom, 88)
+                let visibleHeight = max(0, geo.size.height - dockClearance)
                 discoveryContent
                     .disabled(sendingReaction)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 6)
+                    .frame(width: geo.size.width, height: visibleHeight, alignment: .top)
             }
-            .scrollIndicators(.hidden)
-            .overlayPreferenceValue(CharmAnchor.self) { anchor in
-                if let anchor {
-                    GeometryReader { geometry in
-                        let origin = geometry[anchor]
-                        // Keep a single animator alive across the locked → unlocked transition.
-                        // If the photo has scrolled offscreen, show the tap just below the header.
-                        PeachCharm(trigger: charmTrigger, play: playCharm)
-                            .position(x: origin.midX, y: showingSlap ? max(50, origin.midY) : origin.midY)
-                            .allowsHitTesting(!sendingReaction)
-                    }
-                    .clipped()
-                }
+            .overlay(alignment: .topTrailing) {
+                PeachCharm(trigger: charmTrigger, play: playCharm)
+                    .padding(.top, 2)
+                    .padding(.trailing, 10)
+                    .allowsHitTesting(!sendingReaction)
             }
             .task(id: charmTrigger) {
                 guard charmTrigger > 0 else { return }
@@ -378,7 +375,6 @@ struct DiscoverView: View {
             }
         }
         .task { await load() }
-        .refreshable { if !sendingReaction { await load() } }
         .onChange(of: profiles.first?.id) { player.stop() }
         .onDisappear { player.stop() }
     }
@@ -388,14 +384,17 @@ struct DiscoverView: View {
             if loading {
                 ProgressView("Finding people")
                     .tint(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let profile = profiles.first, profile.age < 18 {
                 Text("This profile is hidden.")
                     .foregroundStyle(.white)
                     .onAppear { profiles.removeAll { $0.id == profile.id } }
             } else if let profile = profiles.first, profile.isLocked {
                 lockedDiscoverCard(profile)
+                    .frame(maxHeight: .infinity, alignment: .top)
             } else if let profile = profiles.first {
                 unlockedDiscoverCard(profile)
+                    .frame(maxHeight: .infinity, alignment: .top)
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
             } else {
@@ -444,7 +443,7 @@ struct DiscoverView: View {
             react(.pass, to: profile)
         }, onUnlock: {
             await unlock(profile)
-        }) {
+        }, fillsAvailableHeight: true) {
             nearbyBanner
         }
         .id(profile.id)
@@ -460,33 +459,24 @@ struct DiscoverView: View {
     }
 
     private func unlockedDiscoverCard(_ profile: Profile) -> some View {
-        VStack(spacing: 8) {
-            ProfileHeroCard(profile: profile)
+        VStack(spacing: 0) {
+            ProfileHeroCard(profile: profile, aspectRatio: 0.78)
                 .id(profile.id)
-                .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 18)
-                        .onChanged { value in
+                .overlay {
+                    HorizontalSwipeCatcher(
+                        onChanged: { width in
                             guard !sendingReaction else { return }
-                            let translation = value.translation
-                            if abs(translation.width) > abs(translation.height) {
-                                drag = CGSize(width: translation.width, height: 0)
-                            }
+                            drag = CGSize(width: width, height: 0)
+                        },
+                        onEnded: { width in
+                            finishUnlockedSwipe(profile, width: width)
                         }
-                        .onEnded { value in
-                            guard !sendingReaction else { return }
-                            let translation = value.translation
-                            if translation.width > 120, translation.width > abs(translation.height) {
-                                react(.like, to: profile, swipe: true)
-                            } else if translation.width < -120, -translation.width > abs(translation.height) {
-                                react(.pass, to: profile, swipe: true)
-                            } else {
-                                withAnimation(.spring) { drag = .zero }
-                            }
-                        }
-                )
+                    )
+                }
+                .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
+                .highPriorityGesture(unlockedSwipe(profile))
                 .overlay(alignment: .topLeading) {
                     if drag.width < -40 {
                         stamp("SLAP AWAY", color: .white)
@@ -503,10 +493,13 @@ struct DiscoverView: View {
                 .padding(.horizontal, 18)
                 .padding(.top, -VoiceBar.overlap - 8)
 
+            Spacer(minLength: 8)
+
             nearbyBanner
                 .padding(.horizontal, 18)
 
             if !profile.bio.isEmpty {
+                Spacer(minLength: 8)
                 Text(profile.bio)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Theme.ink)
@@ -514,10 +507,37 @@ struct DiscoverView: View {
                     .padding(.horizontal, 22)
             }
 
+            Spacer(minLength: 8)
+
             DiscoveryActions(pass: { react(.pass, to: profile) },
                              like: { react(.like, to: profile) })
                 .padding(.horizontal, 18)
-                .padding(.top, 2)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func unlockedSwipe(_ profile: Profile) -> some Gesture {
+        DragGesture(minimumDistance: 18)
+            .onChanged { value in
+                guard !sendingReaction else { return }
+                let translation = value.translation
+                if abs(translation.width) > abs(translation.height) {
+                    drag = CGSize(width: translation.width, height: 0)
+                }
+            }
+            .onEnded { value in
+                finishUnlockedSwipe(profile, width: value.translation.width, vertical: value.translation.height)
+            }
+    }
+
+    private func finishUnlockedSwipe(_ profile: Profile, width: CGFloat, vertical: CGFloat = 0) {
+        guard !sendingReaction else { return }
+        if width > 90, width > abs(vertical) {
+            react(.like, to: profile, swipe: true)
+        } else if width < -90, -width > abs(vertical) {
+            react(.pass, to: profile, swipe: true)
+        } else {
+            withAnimation(.spring) { drag = .zero }
         }
     }
 

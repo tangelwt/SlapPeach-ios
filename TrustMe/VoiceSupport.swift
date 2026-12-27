@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class VoicePlayer: ObservableObject {
@@ -7,36 +8,113 @@ final class VoicePlayer: ObservableObject {
     /// True only after the intro has played to the end.
     /// Starting or pausing playback does not unlock anything.
     @Published var didPlay = false
+    /// Whole seconds left while the intro is playing or paused mid-clip.
+    @Published var remainingSeconds = 0
+    @Published var durationSeconds = 0
+    @Published var loadFailed = false
     private var player: AVPlayer?
     private var currentURL: String?
+    private var localFile: URL?
     private var endObserver: NSObjectProtocol?
+    private var tickTask: Task<Void, Never>?
+    private var loadTask: Task<Void, Never>?
+    private var hintedSeconds = 15
+    private var segmentStarted: Date?
+    private var elapsedBeforePause: TimeInterval = 0
 
-    func toggle(urlString: String?) {
-        guard let urlString, let url = URL(string: urlString) else { return }
+    func displayedSeconds(totalHint: Int) -> Int {
+        let total = max(1, totalHint)
+        if didPlay { return 0 }
+        if isPlaying || elapsedBeforePause > 0 || segmentStarted != nil {
+            return remainingSeconds
+        }
+        return total
+    }
+
+    func toggle(urlString: String?, hintedSeconds: Double? = nil) {
+        if let hintedSeconds, hintedSeconds > 0 {
+            self.hintedSeconds = max(1, Int(hintedSeconds.rounded()))
+        }
+        guard let urlString, !urlString.isEmpty else { return }
         if isPlaying {
             // Pause mid-intro: not finished, stays locked.
             player?.pause()
+            freezeElapsed()
             isPlaying = false
+            refreshRemaining()
             return
         }
-        if let player, currentURL == urlString, !didPlay {
+        if player != nil, currentURL == urlString, !didPlay, localFile != nil {
             // Resume the same intro where it paused.
-            player.play()
+            player?.play()
             isPlaying = true
+            segmentStarted = Date()
+            startTicking()
             return
         }
+        loadTask?.cancel()
+        loadTask = Task { await start(urlString: urlString) }
+    }
+
+    func stop() {
+        loadTask?.cancel()
+        player?.pause()
+        freezeElapsed()
+        isPlaying = false
+        tickTask?.cancel()
+        tickTask = nil
+        refreshRemaining()
+    }
+
+    private func start(urlString: String) async {
+        loadFailed = false
+        remainingSeconds = hintedSeconds
+        durationSeconds = hintedSeconds
+        elapsedBeforePause = 0
+        segmentStarted = nil
+        do {
+            let file = try await downloadIntro(urlString)
+            guard !Task.isCancelled else { return }
+            playLocalFile(file, sourceURL: urlString)
+        } catch {
+            guard !Task.isCancelled else { return }
+            isPlaying = false
+            loadFailed = true
+        }
+    }
+
+    /// Live media needs the signed-in session. AVPlayer's private
+    /// header key is unreliable, so download with URLSession first
+    /// (Bearer plus any `?access=` query) and play the local file.
+    private func downloadIntro(_ urlString: String) async throws -> URL {
+        guard let url = APIConfig.mediaURL(urlString) else {
+            throw APIClientError.invalidResponse
+        }
+        var request = APIClient.shared.authorizedMediaRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode), data.count > 32 else {
+            throw APIClientError.invalidResponse
+        }
+        if data.first == UInt8(ascii: "{") {
+            throw APIClientError.invalidResponse
+        }
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("intro-\(UUID().uuidString).m4a")
+        try data.write(to: file, options: .atomic)
+        if let localFile { try? FileManager.default.removeItem(at: localFile) }
+        localFile = file
+        return file
+    }
+
+    private func playLocalFile(_ file: URL, sourceURL: String) {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let asset = AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": APIClient.shared.mediaHeaders(),
-        ])
-        let item = AVPlayerItem(asset: asset)
+        removeObservers()
+        let item = AVPlayerItem(url: file)
         player = AVPlayer(playerItem: item)
-        currentURL = urlString
+        currentURL = sourceURL
         didPlay = false
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-        }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
@@ -45,15 +123,60 @@ final class VoicePlayer: ObservableObject {
             Task { @MainActor in
                 self?.isPlaying = false
                 self?.didPlay = true
+                self?.remainingSeconds = 0
+                self?.segmentStarted = nil
+                self?.tickTask?.cancel()
+                self?.tickTask = nil
             }
         }
         player?.play()
         isPlaying = true
+        elapsedBeforePause = 0
+        remainingSeconds = hintedSeconds
+        durationSeconds = hintedSeconds
+        segmentStarted = Date()
+        startTicking()
     }
 
-    func stop() {
-        player?.pause()
-        isPlaying = false
+    private func startTicking() {
+        tickTask?.cancel()
+        refreshRemaining()
+        // Wall clock only. Asking AVPlayer for currentTime on the main
+        // thread deadlocks against the media pipeline and freezes the UI.
+        tickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                self?.refreshRemaining()
+                try? await Task.sleep(for: .milliseconds(200))
+                guard let self, self.isPlaying else { break }
+            }
+        }
+    }
+
+    private func refreshRemaining() {
+        let duration = Double(max(1, hintedSeconds))
+        durationSeconds = max(1, hintedSeconds)
+        let played = elapsedBeforePause + (segmentStarted.map { Date().timeIntervalSince($0) } ?? 0)
+        remainingSeconds = max(0, Int(ceil(duration - played)))
+        if didPlay { remainingSeconds = 0 }
+        if isPlaying, remainingSeconds == 0, played + 0.15 < duration {
+            remainingSeconds = 1
+        }
+    }
+
+    private func freezeElapsed() {
+        if let segmentStarted {
+            elapsedBeforePause += Date().timeIntervalSince(segmentStarted)
+        }
+        segmentStarted = nil
+    }
+
+    private func removeObservers() {
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        tickTask?.cancel()
+        tickTask = nil
     }
 }
 
@@ -178,14 +301,15 @@ struct VoiceIntroCard: View {
             VoiceWaveform(isPlaying: player.isPlaying)
 
             Button {
-                player.toggle(urlString: profile.voiceUrl)
+                player.toggle(urlString: profile.voiceUrl, hintedSeconds: profile.voiceSeconds)
             } label: {
                 HStack {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     Text(LocalizedStringKey(player.isPlaying ? "Pause intro" : "Play intro"))
                     Spacer()
-                    Text("\(Int(profile.voiceSeconds ?? 15))s")
+                    Text("\(player.displayedSeconds(totalHint: Int(profile.voiceSeconds ?? 15)))s")
                         .foregroundStyle(Theme.ink.opacity(0.7))
+                        .monospacedDigit()
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
@@ -220,7 +344,7 @@ struct VoiceBar: View {
 
     var body: some View {
         Button {
-            player.toggle(urlString: profile.voiceUrl)
+            player.toggle(urlString: profile.voiceUrl, hintedSeconds: profile.voiceSeconds)
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -233,7 +357,7 @@ struct VoiceBar: View {
                         startPoint: .topTrailing, endPoint: .bottomLeading)))
                     .shadow(color: Theme.peachDeep.opacity(0.17), radius: 3, y: 1)
                 VoiceWaveform(isPlaying: player.isPlaying, barCount: 34)
-                Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
+                Text(verbatim: voiceClock)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .monospacedDigit()
@@ -253,6 +377,19 @@ struct VoiceBar: View {
         .buttonStyle(GelPressStyle())
         .disabled(profile.voiceUrl == nil)
         .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
+        .overlay(alignment: .bottom) {
+            if player.loadFailed {
+                Text("Could not play this intro.")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.peachDeep)
+                    .offset(y: 16)
+            }
+        }
+    }
+
+    private var voiceClock: String {
+        let total = max(1, Int((profile.voiceSeconds ?? 15).rounded()))
+        return "0:\(String(format: "%02d", player.displayedSeconds(totalHint: total)))"
     }
 
     private var milkGlass: some View {
@@ -280,43 +417,111 @@ struct VoiceFirstSquareCard<Banner: View>: View {
     let onLikeAttempt: () -> Void
     let onPass: () -> Void
     let onUnlock: () async -> Void
+    var fillsAvailableHeight = false
     @ViewBuilder var banner: Banner
     @StateObject private var player = VoicePlayer()
     @State private var showHint = false
     @State private var unlocking = false
+    @State private var drag = CGSize.zero
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, introFinished: player.didPlay)
+            ProfileHeroCard(profile: profile, introFinished: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.78 : 1)
                 .animation(.easeInOut(duration: 0.45), value: player.didPlay)
+                .offset(drag)
+                .rotationEffect(.degrees(Double(drag.width / 18)))
+                .overlay {
+                    HorizontalSwipeCatcher(
+                        onChanged: { width in
+                            drag = CGSize(width: width, height: 0)
+                        },
+                        onEnded: { width in
+                            finishSwipe(width)
+                        }
+                    )
+                }
+                .highPriorityGesture(swipeGesture)
+                .overlay(alignment: .topLeading) {
+                    if drag.width < -40 {
+                        swipeStamp("SLAP AWAY", color: .white)
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if drag.width > 40 {
+                        swipeStamp("KISS", color: Theme.accentWarm)
+                    }
+                }
             VoiceBar(player: player, profile: profile)
                 .padding(.top, -VoiceBar.overlap)
-            banner.padding(.top, 8)
+            if fillsAvailableHeight { Spacer(minLength: 8) }
+            banner.padding(.top, fillsAvailableHeight ? 0 : 8)
             if showHint && !player.didPlay {
                 Text("Listen to the intro, then tap again to like.")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .padding(.top, 8)
             }
+            if fillsAvailableHeight { Spacer(minLength: 8) }
             DiscoveryActions(pass: {
                 player.stop()
                 onPass()
             }, like: {
-                onLikeAttempt()
-                if player.didPlay {
-                    unlock()
-                } else {
-                    showHint = true
-                    if !player.isPlaying { player.toggle(urlString: profile.voiceUrl) }
-                }
+                tryLike()
             })
-            .padding(.top, 16)
+            .padding(.top, fillsAvailableHeight ? 0 : 16)
             .disabled(unlocking)
         }
+        .frame(maxHeight: fillsAvailableHeight ? .infinity : nil, alignment: .top)
         .onChange(of: player.didPlay) { _, finished in
             if finished { unlock() }
         }
         .onDisappear { player.stop() }
+    }
+
+    func tryLike() {
+        onLikeAttempt()
+        if player.didPlay {
+            unlock()
+        } else {
+            showHint = true
+            if !player.isPlaying { player.toggle(urlString: profile.voiceUrl, hintedSeconds: profile.voiceSeconds) }
+        }
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 18)
+            .onChanged { value in
+                let translation = value.translation
+                if abs(translation.width) > abs(translation.height) {
+                    drag = CGSize(width: translation.width, height: 0)
+                }
+            }
+            .onEnded { value in
+                finishSwipe(value.translation.width, vertical: value.translation.height)
+            }
+    }
+
+    private func finishSwipe(_ width: CGFloat, vertical: CGFloat = 0) {
+        if width > 90, width > abs(vertical) {
+            withAnimation(.spring) { drag = .zero }
+            tryLike()
+        } else if width < -90, -width > abs(vertical) {
+            player.stop()
+            withAnimation(.spring) { drag = .zero }
+            onPass()
+        } else {
+            withAnimation(.spring) { drag = .zero }
+        }
+    }
+
+    private func swipeStamp(_ text: LocalizedStringKey, color: Color) -> some View {
+        Text(text)
+            .font(.title.bold())
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .foregroundStyle(color)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 3))
+            .padding(24)
     }
 
     private func unlock() {
@@ -325,6 +530,68 @@ struct VoiceFirstSquareCard<Banner: View>: View {
         Task {
             await onUnlock()
             unlocking = false
+        }
+    }
+}
+
+/// Horizontal pans on the photo. UIKit is used because a SwiftUI drag
+/// inside the Discover page was losing to the surrounding scroll views.
+struct HorizontalSwipeCatcher: UIViewRepresentable {
+    var onChanged: (CGFloat) -> Void
+    var onEnded: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onChanged: onChanged, onEnded: onEnded)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+        pan.delegate = context.coordinator
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = false
+        view.addGestureRecognizer(pan)
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onChanged = onChanged
+        context.coordinator.onEnded = onEnded
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onChanged: (CGFloat) -> Void
+        var onEnded: (CGFloat) -> Void
+
+        init(onChanged: @escaping (CGFloat) -> Void, onEnded: @escaping (CGFloat) -> Void) {
+            self.onChanged = onChanged
+            self.onEnded = onEnded
+        }
+
+        @objc func handle(_ pan: UIPanGestureRecognizer) {
+            let width = pan.translation(in: pan.view).x
+            switch pan.state {
+            case .changed:
+                onChanged(width)
+            case .ended, .cancelled, .failed:
+                onEnded(width)
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
     }
 }

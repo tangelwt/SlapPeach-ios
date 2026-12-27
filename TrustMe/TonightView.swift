@@ -407,12 +407,12 @@ private struct TonightReplayRow: View {
                     .buttonStyle(GelPressStyle())
                 } else {
                     Button {
-                        player.toggle(urlString: profile.voiceUrl)
+                        player.toggle(urlString: profile.voiceUrl, hintedSeconds: profile.voiceSeconds)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.caption.bold())
-                            Text(verbatim: "0:\(String(format: "%02d", Int(profile.voiceSeconds ?? 15)))")
+                            Text(verbatim: "0:\(String(format: "%02d", tonightVoiceSeconds(profile)))")
                                 .font(.caption.weight(.semibold))
                                 .monospacedDigit()
                         }
@@ -434,6 +434,10 @@ private struct TonightReplayRow: View {
         .padding(.vertical, 9)
         .jellyGlass(cornerRadius: 18, tone: .clear)
         .onDisappear { player.stop() }
+    }
+
+    private func tonightVoiceSeconds(_ profile: Profile) -> Int {
+        player.displayedSeconds(totalHint: max(1, Int((profile.voiceSeconds ?? 15).rounded())))
     }
 }
 

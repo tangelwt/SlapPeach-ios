@@ -195,14 +195,14 @@ struct PreferenceMatchView: View {
                 Task { await run() }
             }
         } message: {
-            Text(LocalizedStringKey(quote?.message ?? "This uses self-reported adult profile fields. Cancel keeps your diamonds."))
+            Text(PaidMatchCopy.display(quote?.message ?? "This uses self-reported adult profile fields. Cancel keeps your diamonds."))
         }
     }
 
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             EditorHeading("爱好对对碰", icon: "heart.fill")
-            Text(LocalizedStringKey(quote?.message ?? "Loading diamond cost…"))
+            Text(PaidMatchCopy.display(quote?.message ?? "Loading diamond cost…"))
                 .foregroundStyle(Theme.ink.opacity(0.77))
             Text("Recommendations use only fields adults filled in themselves. Photos are not used to guess body type, marital status, or other sensitive traits. Ages stay 18 or older.")
                 .font(.footnote)
@@ -234,13 +234,15 @@ struct PreferenceMatchView: View {
             Text("Interests they listed")
                 .font(.subheadline.weight(.semibold))
             ForEach(wallet?.interestOptions ?? [], id: \.self) { interest in
-                Toggle(interest.capitalized, isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { selectedInterests.contains(interest) },
                     set: { on in
                         if on { selectedInterests.insert(interest) }
                         else { selectedInterests.remove(interest) }
                     }
-                ))
+                )) {
+                    Text(LocalizedStringKey(interest.capitalized))
+                }
             }
         }
         .padding(18)
@@ -291,10 +293,11 @@ struct PreferenceMatchView: View {
 @ViewBuilder
 private func resultList(_ result: PaidMatchResponse) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-        Text(LocalizedStringKey(result.note))
+        Text(PaidMatchCopy.display(result.note))
             .font(.footnote)
             .foregroundStyle(Theme.ink.opacity(0.77))
-        Text("\(result.suggestions.count) adults · charged \(result.cost) diamonds · \(result.diamonds) left")
+        Text(String(format: String(localized: "%lld adults · charged %lld diamonds · %lld left"),
+                    result.suggestions.count, result.cost, result.diamonds))
             .font(.subheadline.weight(.semibold))
         ForEach(result.suggestions) { suggestion in
             PaidSuggestionCard(suggestion: suggestion)
@@ -305,6 +308,7 @@ private func resultList(_ result: PaidMatchResponse) -> some View {
 struct PaidSuggestionCard: View {
     let suggestion: PaidSuggestion
     @State private var profile: Profile
+    @StateObject private var player = VoicePlayer()
 
     init(suggestion: PaidSuggestion) {
         self.suggestion = suggestion
@@ -313,25 +317,9 @@ struct PaidSuggestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if profile.isLocked {
-                VoiceIntroCard(profile: profile) {
-                    Task { await unlock() }
-                }
-            } else {
-                HStack(spacing: 12) {
-                    GlassAvatar(profile: profile, diameter: 70)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(profile.displayName), \(profile.age)")
-                            .font(.headline)
-                        Text(profile.city).foregroundStyle(Theme.ink.opacity(0.77))
-                        if let appearance = profile.appearanceSelf, !appearance.isEmpty {
-                            Text("Describes themselves as \(appearance)")
-                                .font(.footnote)
-                        }
-                    }
-                    Spacer()
-                }
-            }
+            ProfileHeroCard(profile: profile, introFinished: player.didPlay || !profile.isLocked, aspectRatio: 0.78)
+            VoiceBar(player: player, profile: profile)
+                .padding(.top, -VoiceBar.overlap)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     EditorHeading("Why this match", icon: "sparkles")
@@ -347,7 +335,7 @@ struct PaidSuggestionCard: View {
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(Theme.accent)
-                        Text(LocalizedStringKey(reason)).font(.footnote)
+                        Text(PaidMatchCopy.display(reason)).font(.footnote)
                     }
                 }
                 Text("You only pay when you confirm. Cancel keeps your diamonds.")
@@ -357,11 +345,79 @@ struct PaidSuggestionCard: View {
         }
         .padding(16)
         .jellyGlass(cornerRadius: 24)
+        .onChange(of: player.didPlay) { _, finished in
+            if finished { Task { await unlock() } }
+        }
+        .onDisappear { player.stop() }
     }
 
     private func unlock() async {
+        guard profile.isLocked else { return }
         if let unlocked = try? await APIClient.shared.unlock(userId: profile.id, voiceUrl: profile.voiceUrl) {
             profile = unlocked
         }
+    }
+}
+
+enum PaidMatchCopy {
+    static func display(_ text: String) -> String {
+        if text.range(of: #"[\u4e00-\u9fff]"#, options: .regularExpression) != nil {
+            return text
+        }
+        if text == "Recommendations use only adult profile fields people filled in themselves, such as age, interests, and how they describe their own appearance. Photos are not used. Scores weigh common interests, distance, profile completeness, and age closeness." {
+            return "推荐只使用对方自己填写的成人资料，例如年龄、兴趣和外形自述。不使用照片。分数综合共同兴趣、距离、资料完整度和年龄接近程度。"
+        }
+        if text == "This uses self-reported adult profile fields. Cancel keeps your diamonds." {
+            return String(localized: "This uses self-reported adult profile fields. Cancel keeps your diamonds.")
+        }
+        if text == "Loading diamond cost…" {
+            return String(localized: "Loading diamond cost…")
+        }
+        if let translated = translateQuote(text) { return translated }
+        if let translated = translateReason(text) { return translated }
+        return text
+    }
+
+    private static func translateQuote(_ text: String) -> String? {
+        let pattern = #"This action costs (\d+) diamonds\. You have (\d+)\. (Confirm to charge, or cancel to keep your diamonds\.|Not enough diamonds.*)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              match.numberOfRanges >= 4,
+              let costRange = Range(match.range(at: 1), in: text),
+              let haveRange = Range(match.range(at: 2), in: text) else { return nil }
+        let cost = text[costRange]
+        let have = text[haveRange]
+        if text.contains("Confirm to charge") {
+            return "本次需要 \(cost) 颗钻石。你现有 \(have) 颗。确认后扣费，取消则不扣。"
+        }
+        return "本次需要 \(cost) 颗钻石。你现有 \(have) 颗。钻石不足，请先补充。"
+    }
+
+    private static func translateReason(_ text: String) -> String? {
+        let pairs: [(String, String)] = [
+            ("Fit score ", "契合度 "),
+            (" common interests: ", " 个："),
+            ("Common interests: ", "共同兴趣："),
+            ("No interests selected", "未选兴趣，兴趣项按中间分计算"),
+            ("Distance unknown", "距离未知，距离项按中间分计算"),
+            ("Profile completeness ", "资料完整度 "),
+            ("Describes themselves as ", "外形自述："),
+        ]
+        var output = text
+        var changed = false
+        if output.hasPrefix("Fit score ") {
+            output = output.replacingOccurrences(of: "Fit score ", with: "契合度 ")
+            changed = true
+        }
+        if output.contains("common interest") {
+            output = output.replacingOccurrences(of: "common interests", with: "共同兴趣")
+            output = output.replacingOccurrences(of: "common interest", with: "共同兴趣")
+            changed = true
+        }
+        for (english, chinese) in pairs where output.contains(english) {
+            output = output.replacingOccurrences(of: english, with: chinese)
+            changed = true
+        }
+        return changed ? output : nil
     }
 }

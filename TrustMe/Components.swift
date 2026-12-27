@@ -6,6 +6,8 @@ import SwiftUI
 struct ProfileHeroCard: View {
     let profile: Profile
     var introFinished = false
+    /// Width / height. Discover uses a taller portrait than a square.
+    var aspectRatio: CGFloat = 1
     @State private var photoIndex = 0
     private let frameShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
     private var canBrowse: Bool { !profile.isLocked && profile.photos.count > 1 }
@@ -13,7 +15,7 @@ struct ProfileHeroCard: View {
 
     var body: some View {
         Color.clear
-            .aspectRatio(1, contentMode: .fit)
+            .aspectRatio(aspectRatio, contentMode: .fit)
             .overlay {
                 photo
                     .blur(radius: veiled ? 9 : 0)

@@ -524,7 +524,7 @@ struct ProfileEditor: View {
                         .accessibilityLabel(recorder.fileURL == nil ? "Delete voice intro" : "Discard recording")
                         .profileControl()
                     }
-                    Button { player.toggle(urlString: voiceURL) } label: {
+                    Button { player.toggle(urlString: voiceURL, hintedSeconds: draft.voiceSeconds) } label: {
                         Label(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill")
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)

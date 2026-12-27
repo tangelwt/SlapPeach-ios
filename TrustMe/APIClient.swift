@@ -95,7 +95,7 @@ final class APIClient {
 
     /// Loads `voiceUrl` exactly as returned, including any `?access=` query.
     func requestVoiceIntro(_ urlString: String?) async throws {
-        guard let urlString, let url = URL(string: urlString) else {
+        guard let urlString, let url = APIConfig.mediaURL(urlString) else {
             throw APIClientError.message(String(localized: "Listen to their intro before unlocking"))
         }
         var request = authorizedMediaRequest(url: url)

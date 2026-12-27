@@ -520,7 +520,7 @@ final class PhotoDiskCache: @unchecked Sendable {
 
     func image(for urlString: String) async -> UIImage? {
         if let cached = memoryImage(for: urlString) { return cached }
-        guard let url = URL(string: urlString) else { return nil }
+        guard let url = APIConfig.mediaURL(urlString) else { return nil }
         lock.lock()
         if let existing = inFlight[urlString] {
             lock.unlock()

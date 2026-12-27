@@ -254,6 +254,14 @@ enum APIConfig {
         }
         return URL(string: "http://127.0.0.1:8787")!
     }()
+
+    /// Photo and voice payloads may be absolute HTTPS URLs or paths.
+    static func mediaURL(_ raw: String) -> URL? {
+        if let url = URL(string: raw), url.scheme != nil {
+            return url
+        }
+        return URL(string: raw, relativeTo: baseURL)?.absoluteURL
+    }
 }
 
 let appearanceCatalog = [
