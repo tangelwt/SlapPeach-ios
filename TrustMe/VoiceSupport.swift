@@ -442,7 +442,10 @@ enum PassSound {
             let p=Double(i)/Double(frames)
             let freq=520.0-260.0*p
             let env=sin(.pi*p)
-            let sample=Int16(max(-1,min(1,sin(2*.pi*freq*Double(i)/sampleRate)*env*0.35))*32767)
+            let phase: Double = 2.0 * Double.pi * freq * Double(i) / sampleRate
+            let value: Double = sin(phase) * env * 0.35
+            let clamped: Double = max(-1.0, min(1.0, value))
+            let sample = Int16(clamped * 32767.0)
             appendLE(sample)
         }
         player=try? AVAudioPlayer(data:data); player?.volume=0.7; player?.play()
