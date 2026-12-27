@@ -148,7 +148,7 @@ struct MuseDatesView: View {
     private var chattingCard: some View {
         VStack(spacing: 10) {
             HStack(spacing: 5) {
-                participant("Your AI", name: "Nova", mine: true)
+                participant("My AI", name: "Nova", mine: true)
                 ZStack {
                     Capsule().stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [2, 4]))
                         .frame(height: 1)
@@ -157,11 +157,11 @@ struct MuseDatesView: View {
                 .frame(maxWidth: 86)
                 .padding(.bottom, 25)
                 .accessibilityHidden(true)
-                participant("Their AI", name: candidate.museName, mine: false)
+                participant("Your AI", name: candidate.museName, mine: false)
             }
             VStack(spacing: 7) {
                 ForEach(Array(candidate.bubbles.enumerated()), id: \.offset) { pair in
-                    let mine = pair.offset != 0
+                    let mine = pair.offset.isMultiple(of: 2)
                     Text(LocalizedStringKey(pair.element))
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.ink)
@@ -315,7 +315,7 @@ struct MuseDatesView: View {
             }
             ForEach(pastChats.prefix(showingAll ? pastChats.count : 2)) { chat in
                 HStack(spacing: 12) {
-                    MusePortrait(mine: !chat.mint, diameter: 46)
+                    MusePortrait(mine: chat.mint, diameter: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: chat.museName).font(.headline).foregroundStyle(.white)
                         Text(LocalizedStringKey(chat.summary))
@@ -351,7 +351,7 @@ private struct MusePortrait: View {
         Image("MusePair")
             .resizable()
             .frame(width: diameter * 2, height: diameter)
-            .frame(width: diameter, height: diameter, alignment: mine ? .trailing : .leading)
+            .frame(width: diameter, height: diameter, alignment: mine ? .leading : .trailing)
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
