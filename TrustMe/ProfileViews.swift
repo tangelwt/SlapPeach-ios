@@ -267,6 +267,7 @@ struct PreferencesView: View {
     @State private var interestedIn: Set<String> = []
     @State private var errorMessage: String?
     @State private var saving = false
+    @State private var showDeleteAccount = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -324,8 +325,27 @@ struct PreferencesView: View {
                 }
                 .buttonStyle(.plain)
                 .profileCard()
+                VStack(spacing: 8) {
+                    Button {
+                        showDeleteAccount = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            EditorIcon(icon: "trash.fill")
+                            Text("Delete account").font(.headline.bold()).foregroundStyle(.red)
+                            Spacer()
+                        }
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                    }
+                }
+                .buttonStyle(.plain)
+                .profileCard()
+                .accessibilityIdentifier("profile.deleteAccount")
             }
             .disabled(saving)
+            .sheet(isPresented: $showDeleteAccount) {
+                DeleteAccountView()
+            }
             .padding(.horizontal, 17)
             .padding(.top, 6)
             // Clear the floating dock so Save preferences / safety /
@@ -531,5 +551,130 @@ struct SafetyCards: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Theme.ink)
         .background { ProfileCloud() }
+    }
+}
+
+/// In-app account deletion (Apple requires it for apps with account
+/// creation). The profile payload does not say whether the account has a
+/// password, so both confirmations are offered: password accounts type
+/// their password; passwordless Apple/Google accounts use a 6-digit code
+/// emailed for the "delete" purpose. Typing in one clears the other, so
+/// exactly one confirmation is sent. A final alert restates that the
+/// deletion is permanent before anything is submitted.
+struct DeleteAccountView: View {
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var password = ""
+    @State private var code = ""
+    @State private var confirming = false
+    @State private var deleting = false
+    @State private var failure: String?
+
+    private var canSubmit: Bool {
+        !deleting && (!password.isEmpty || code.count == 6)
+    }
+
+    var body: some View {
+        NavigationStack {
+            JellyForm {
+                VStack(alignment: .leading, spacing: 12) {
+                    EditorHeading("Delete account", icon: "trash.fill")
+                    Text("This permanently deletes your account and all of your data, including your profile, photos, voice intro, matches and messages. This cannot be undone and your account cannot be recovered.")
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                    Text("Confirm with your password, or with a code sent to your email if you signed in with Apple or Google.")
+                        .font(.subheadline)
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                        .autocorrectionDisabled()
+                        .jellyField()
+                    HStack(spacing: 10) {
+                        Divider()
+                        Text("or").font(.caption.bold()).foregroundStyle(Theme.tealDeep)
+                        Divider()
+                    }
+                    if let accountEmail = session.me?.email, !accountEmail.isEmpty {
+                        // The code must go to the account email, so it is
+                        // shown read-only (filled into `email` on appear).
+                        Text(verbatim: accountEmail)
+                            .font(.subheadline.bold())
+                    } else {
+                        TextField("Email", text: $email)
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.emailAddress)
+                            .autocorrectionDisabled()
+                            .jellyField()
+                    }
+                    EmailCodeField(email: $email, code: $code, purpose: "delete")
+                    if let failure {
+                        Text(failure).font(.footnote.bold()).foregroundStyle(.red)
+                    } else if let errorMessage = session.errorMessage {
+                        // EmailCodeField reports send failures here.
+                        Text(errorMessage).font(.footnote.bold()).foregroundStyle(.red)
+                    }
+                }
+                .editorCard()
+                Button(role: .destructive) {
+                    confirming = true
+                } label: {
+                    Text(deleting ? LocalizedStringKey("Deleting…") : LocalizedStringKey("Delete my account"))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.jellyPrimary)
+                .disabled(!canSubmit)
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(.jelly)
+                    .disabled(deleting)
+            }
+            .navigationTitle("Delete account")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                    .disabled(deleting)
+                }
+            }
+        }
+        .interactiveDismissDisabled(deleting)
+        .onAppear {
+            session.errorMessage = nil
+            if email.isEmpty { email = session.me?.email ?? "" }
+        }
+        .onChange(of: password) { _, newValue in
+            if !newValue.isEmpty { code = "" }
+        }
+        .onChange(of: code) { _, newValue in
+            if !newValue.isEmpty { password = "" }
+        }
+        .alert("Delete account permanently?", isPresented: $confirming) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task { await deleteAccount() }
+            }
+        } message: {
+            Text("Your account and all of your data will be permanently deleted. This cannot be undone.")
+        }
+    }
+
+    private func deleteAccount() async {
+        guard canSubmit else { return }
+        deleting = true
+        failure = nil
+        defer { deleting = false }
+        do {
+            try await session.deleteAccount(
+                password: password.isEmpty ? nil : password,
+                code: code.isEmpty ? nil : code
+            )
+            // The session is cleared, so the app is back on the welcome
+            // screen; dismiss in case this sheet is still presented.
+            dismiss()
+        } catch {
+            failure = error.localizedDescription
+        }
     }
 }

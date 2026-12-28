@@ -500,3 +500,12 @@
 "Not sent (commitment). Do not arrange or promise a meeting. Rephrase or change the subject." = "请勿让 AI 替你约见。";
 "Not sent (abuse). No harassment, threats or coercion. Rephrase or change the subject." = "请删除骚扰、威胁或胁迫内容。";
 "Not sent (format). Invisible controls are not allowed. Rephrase or change the subject." = "请删除换行或不可见字符。";
+
+"Delete account" = "注销账号";
+"Delete my account" = "注销我的账号";
+"Deleting…" = "正在注销…";
+"or" = "或";
+"This permanently deletes your account and all of your data, including your profile, photos, voice intro, matches and messages. This cannot be undone and your account cannot be recovered." = "注销将永久删除你的账号和全部数据，包括资料、照片、语音介绍、匹配和聊天记录。此操作不可恢复，账号删除后无法找回。";
+"Confirm with your password, or with a code sent to your email if you signed in with Apple or Google." = "请输入密码确认；如果你是用 Apple 或 Google 登录的，请用发送到邮箱的验证码确认。";
+"Delete account permanently?" = "确定永久注销账号？";
+"Your account and all of your data will be permanently deleted. This cannot be undone." = "你的账号和全部数据将被永久删除，此操作不可恢复。";

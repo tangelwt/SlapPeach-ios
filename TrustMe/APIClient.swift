@@ -66,7 +66,7 @@ final class APIClient {
         try await post("/auth/signin", body: ["email": email, "password": password])
     }
 
-    /// Sends a 6-digit verification code ("signup" or "reset" purpose).
+    /// Sends a 6-digit verification code ("signup", "reset" or "delete" purpose).
     func sendEmailCode(email: String, purpose: String) async throws {
         let _: EmptyResponse = try await post("/auth/email-code",
                                               body: ["email": email, "purpose": purpose])
@@ -109,6 +109,17 @@ final class APIClient {
 
     func signOut() async {
         _ = try? await post("/auth/signout", body: [:] as [String: String]) as EmptyResponse
+    }
+
+    /// Permanently deletes the signed-in account (Apple requires an
+    /// in-app deletion flow). Password accounts confirm with `password`;
+    /// passwordless Apple/Google accounts confirm with the 6-digit email
+    /// `code` sent for the "delete" purpose. Exactly one is sent.
+    func deleteAccount(password: String?, code: String?) async throws {
+        var body: [String: String] = [:]
+        if let password, !password.isEmpty { body["password"] = password }
+        if let code, !code.isEmpty { body["code"] = code }
+        let _: EmptyResponse = try await send(path: "/me/account", method: "DELETE", body: body)
     }
 
     func me() async throws -> Profile {

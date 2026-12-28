@@ -282,6 +282,18 @@ final class SessionStore: ObservableObject {
         signOutLocally()
     }
 
+    /// Deletes the account on the server, then clears the local session
+    /// (token, profile, caches) so the app returns to the welcome screen.
+    /// Throws with the server's message when confirmation fails, leaving
+    /// the session untouched.
+    func deleteAccount(password: String?, code: String?) async throws {
+        guard let token else { throw APIClientError.sessionExpired }
+        try await APIClient.shared.deleteAccount(password: password, code: code)
+        guard token == self.token else { return }
+        errorMessage = nil
+        signOutLocally()
+    }
+
     private func authenticate(_ work: () async throws -> AuthResponse) async {
         let generation = beginAuthAttempt()
         isBusy = true
