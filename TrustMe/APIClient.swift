@@ -51,6 +51,25 @@ final class APIClient {
         try await post("/auth/signin", body: ["email": email, "password": password])
     }
 
+    /// Apple/Google identity-token sign-in. A first-time identity returns
+    /// `.needsProfile`; resubmit with the profile fields to create the account.
+    func oauthSignIn(provider: String, identityToken: String,
+                     profile: [String: Any]? = nil) async throws -> OAuthSignInResult {
+        var body: [String: Any] = ["identityToken": identityToken]
+        if let profile { body.merge(profile) { _, new in new } }
+        var request = try makeRequest(path: "/auth/\(provider)", method: "POST")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
+        if http.statusCode == 428,
+           let pending = try? decoder.decode(OAuthNeedsProfile.self, from: data) {
+            return .needsProfile(email: pending.email, displayName: pending.displayName)
+        }
+        try await validate(data, response, request: request)
+        do { return .signedIn(try decoder.decode(AuthResponse.self, from: data)) }
+        catch { throw APIClientError.invalidResponse }
+    }
+
     func signOut() async {
         _ = try? await post("/auth/signout", body: [:] as [String: String]) as EmptyResponse
     }
@@ -277,7 +296,7 @@ final class APIClient {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        if path != "/auth/signin", path != "/auth/signup", let token {
+        if !path.hasPrefix("/auth/"), let token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         return request
@@ -333,3 +352,14 @@ private struct OkResponse: Decodable {
     }
 }
 private struct EmptyResponse: Codable {}
+
+enum OAuthSignInResult {
+    case signedIn(AuthResponse)
+    case needsProfile(email: String, displayName: String)
+}
+
+private struct OAuthNeedsProfile: Decodable {
+    let needsProfile: Bool
+    let email: String
+    let displayName: String
+}
