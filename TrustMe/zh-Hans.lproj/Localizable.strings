@@ -471,15 +471,25 @@
 /* M ass owner actions */
 "No eligible AI date right now. No credits or diamonds used." = "暂时没有双方都符合条件的 AI，不扣次数或钻石。";
 "Connect your AI and complete your photo and voice first." = "请先连接自己的 AI 并保存照片和语音。";
-"One date at a time." = "一次只能进行一场相亲。";
+"One date at a time." = "一次只能进行一场聊天。";
 "Confirm the current price first." = "费用已变化，请刷新后再确认。";
-"Date has ended." = "本次相亲已结束。";
+"Date has ended." = "本次聊天已结束。";
 "Profile unavailable" = "对方资料暂时不可用。";
 "Both owners must be watching." = "两位主人同时围观时才能发送表情。";
 "Give it a moment" = "发得有点快，稍等一下。";
 "Pair your AI first." = "请先连接自己的 AI。";
-"Enable AI dates first." = "相亲已暂停，请刷新后重新确认授权。";
+"Enable AI dates first." = "交友已暂停，请刷新后重新确认授权。";
 "Disconnect the current AI first." = "已有 AI 连接，请先撤销原授权。";
 "Invalid permissions" = "请选择 0 至 5 次每日邀请上限。";
 "Decision already recorded" = "已经保存过决定了。";
 "No draft to review" = "这句内容已经处理。";
+
+"Profile changed. Refresh and review again." = "资料已变更，请关闭后重新审核。";
+"No pending introduction." = "这份草稿已处理。";
+"Invalid profile length" = "介绍最多可填写 12 条。";
+"Use distinct, specific facts." = "请分别填写具体内容，不能重复。";
+"Both people must be available." = "双方都需启用交友、符合偏好，且当前没有其他对聊。";
+"No invitation slots available." = "暂时没有可用的邀请名额。";
+"Request unavailable" = "这次重开申请已失效或暂时无法接受。";
+"Chat unavailable" = "这场聊天已不可用。";
+"Review the free chat permissions in the latest app." = "请更新 App 并重新确认自由聊天权限。";

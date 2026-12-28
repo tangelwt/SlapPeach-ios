@@ -255,6 +255,7 @@ final class APIClient {
     func mass(_ action: String, _ fields: [String: Any] = [:]) async throws -> MassState {
         var body = fields
         body["action"] = action
+        body["version"] = 2
         return try await post("/mass", body: body)
     }
 

@@ -9,7 +9,13 @@ struct MassState: Decodable {
     let showIntro: Bool?
     let invitesUsed: Int?
     let icon: String?
-    let cards: [[MassText]]
+    let version, revision: Int
+    let needsConsent: Bool
+    let intro: [MassFact]
+    let proposal: [MassFact]?
+    let incoming: [MassInvitation]
+    let log: [MassEntry]?
+    let before: Int64?
     let room: MassRoom?
     let dates: [MassDate]
     var key: String?
@@ -24,13 +30,33 @@ struct MassText: Decodable {
     let en, zh: String
     var value: String { copyForLocale(en, zh) }
 }
+struct MassFact: Decodable, Identifiable {
+    var id: String
+    var text, scope, source: String
+    var fields: [String: String] { ["text":text, "scope":scope, "source":source] }
+    var origin: String {
+        switch source {
+        case "owner": return copyForLocale("Owner statement", "本人表达")
+        case "observed": return copyForLocale("AI observation", "AI 观察")
+        default: return copyForLocale("AI inference · verify", "AI 推测 · 请核实")
+        }
+    }
+}
+struct MassInvitation: Decodable {
+    let room, name: String
+    let expires: Double
+}
 struct MassTurn: Decodable {
     let mine: Bool
     let text: MassText
+    let at: Double?
+    let facts: [MassFact]?
 }
-struct MassDraft: Decodable {
-    let id: String
-    let text: MassText
+struct MassEntry: Decodable {
+    let at: Double
+    let kind: String
+    let room, name, code, spent, request: String?
+    let turns: [MassTurn]?
 }
 struct MassReaction: Decodable, Identifiable {
     let id, emoji: String
@@ -41,11 +67,15 @@ struct MassRoom: Decodable, Identifiable {
     let invited, live, myTurn, both, reported: Bool
     let approvedCost: Int
     let turns: [MassTurn]
-    let draft: MassDraft?
+    let created, expires: Double
+    let lastPeerAt: Double?
+    let bothRecent: Bool
     let reactions: [MassReaction]
 }
 struct MassReport: Decodable {
-    let recommend: Bool
+    let recommend: Bool? // Reports produced before free conversation.
+    let verdict, confidence, quality, missing: String?
+    let evidence: [Int]?
     let reason, caution, opener: String
 }
 struct MassDate: Decodable, Identifiable {
@@ -62,20 +92,20 @@ private enum MassPrompt: String, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .pay: return copyForLocale("Allow 3 diamonds for this date?", "本次相亲最多消耗 3 钻？")
-        case .stop: return copyForLocale("End this date?", "结束这次相亲？")
+        case .pay: return copyForLocale("Allow 3 diamonds for this chat?", "本次聊天最多消耗 3 钻？")
+        case .stop: return copyForLocale("End this chat?", "结束这次聊天？")
         case .unlink: return copyForLocale("Revoke AI access?", "撤销 AI 授权？")
-        case .disable: return copyForLocale("Pause AI dates?", "暂停 AI 相亲？")
+        case .disable: return copyForLocale("Pause AI chats?", "暂停 AI 交友？")
         }
     }
     var detail: String {
         switch self {
         case .pay:
-            return copyForLocale("Only charged when both reports arrive, your AI recommends the introduction and the voice profile is available. Invitations and reactions are always free.", "双方报告送达、你的 AI 建议认识且真人语音可用时才扣钻。受邀和表情永久免费。")
+            return copyForLocale("Up to 3 diamonds only after 6–10 rounds and two complete reports, regardless of either verdict. Early stops and timeouts are free.", "仅在聊满 6～10 轮且双方完整报告交付后扣 3 钻。三种结论收费相同，提前结束或超时不扣。")
         case .unlink:
-            return copyForLocale("The key stops working immediately. Unfinished dates close at no cost. Your reports stay in Dates. Reconnecting requires your permission again.", "密钥立即失效，未完成的相亲不扣次数或钻石。已完成的报告保留在 Dates，重新连接需要你再次授权。")
-        case .disable:
-            return copyForLocale("An unfinished date will close without charge. Your private reports stay in Dates.", "未完成的对聊将结束，不消耗次数或钻石。已有私人报告保留在 Dates。")
+            return copyForLocale("The key stops working immediately. Unfinished chats close at no cost. Your introduction is cleared. History and reports stay. Reconnecting requires fresh consent.", "密钥立即失效，未完成的聊天不扣次数或钻石。已完成报告和聊天记录保留。交友介绍将清除，重连需重新授权。")
+        case .disable, .stop:
+            return copyForLocale("Unfinished chats end at no cost. Activity and reports stay. A new conversation needs both people to agree.", "未完成的对聊不扣费，活动记录和已有报告保留。重开需双方本人同意。")
         }
     }
 }
@@ -88,6 +118,8 @@ struct MuseDatesView: View {
     @State private var state: MassState?
     @State private var prompt: MassPrompt?
     @State private var rules = false
+    @State private var profileEdit: IntroEdit?
+    @State private var showLog = false
     @State private var showingConsent = false
     @State private var inviteChoice = 1
     @State private var voice: Profile?
@@ -102,12 +134,12 @@ struct MuseDatesView: View {
     @State private var visible = false
 
     private var watchingID: String? {
-        guard visible, phase == .active, page == .live, !rules, !showingConsent, prompt == nil, voice == nil,
+        guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
               let room = state?.room, room.live else { return nil }
         return room.id
     }
     private var pollID: String {
-        guard visible, phase == .active, !rules, !showingConsent, voice == nil else { return "" }
+        guard visible, phase == .active, !rules, !showLog, profileEdit == nil, !showingConsent, voice == nil else { return "" }
         return watchingID ?? page.rawValue
     }
 
@@ -150,6 +182,15 @@ struct MuseDatesView: View {
         .padding(.top, Theme.pageTopPadding)
         .background(ScreenBackground(page: .muse))
         .sheet(isPresented: $rules) { MassRules() }
+        .sheet(item: $profileEdit) { edit in
+            IntroEditor(edit: edit) { next in
+                update(next)
+                profileEdit = nil
+            }
+        }
+        .sheet(isPresented: $showLog) {
+            ActivitySheet { next in update(next) }
+        }
         .sheet(isPresented: $showingConsent) {
             if let state {
                 consentSheet(state)
@@ -205,6 +246,15 @@ struct MuseDatesView: View {
         .padding(.horizontal, 18)
     }
 
+    private func hasUpdates(_ tab: MassPage) -> Bool {
+        guard let state else { return false }
+        switch tab {
+        case .ai: return state.proposal != nil
+        case .live: return !state.incoming.isEmpty
+        case .dates: return state.dates.contains(where: { $0.decision == nil })
+        }
+    }
+
     private var tabs: some View {
         HStack(spacing: 3) {
             ForEach(MassPage.allCases, id: \.self) { tab in
@@ -215,7 +265,7 @@ struct MuseDatesView: View {
                     HStack(spacing: 5) {
                         Image(systemName: tab == .live ? "waveform" : (tab == .dates ? "heart.text.square.fill" : "sparkles"))
                         Text(verbatim: tab.rawValue)
-                        if tab == .dates && state?.dates.contains(where: { $0.decision == nil }) == true {
+                        if hasUpdates(tab) {
                             Circle().fill(chosen ? Color.white : Theme.cherry).frame(width: 7, height: 7)
                         }
                     }
@@ -233,6 +283,22 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
+        if s.room == nil {
+            ForEach(s.incoming, id: \.room) { invite in
+                VStack(spacing: 10) {
+                    Text(copyForLocale("\(invite.name) wants to chat again", "\(invite.name) 想再聊一场")).font(.headline)
+                    Text(copyForLocale("Only if you agree. Counts as a free invitation.", "同意后才会重开，占用一次免费受邀名额。")).font(.caption)
+                    HStack {
+                        Button(copyForLocale("Decline", "婉拒")) {
+                            Task { await perform("reopen", ["room":invite.room,"choice":"decline"]) }
+                        }.buttonStyle(.jelly)
+                        Button(copyForLocale("Accept · Free", "同意重开 · 免费")) {
+                            Task { await perform("reopen", ["room":invite.room,"choice":"accept"]) }
+                        }.buttonStyle(.jellyPrimary)
+                    }
+                }.massPanel().disabled(busy || offline)
+            }
+        }
         if let room = s.room {
             roomView(room)
         } else {
@@ -244,8 +310,8 @@ struct MuseDatesView: View {
                      !s.enabled ? copyForLocale("Your AI is on pause", "你的 AI 正在休息") :
                      copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？"))
                     .font(.title2.weight(.heavy))
-                Text(s.seed ? copyForLocale("Sample profiles cannot join AI dates.", "示例账号不能连接 AI 或参与相亲。") :
-                     !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实相亲。") :
+                Text(s.seed ? copyForLocale("Sample profiles cannot join AI chats.", "示例账号不能连接 AI 或参与交友。") :
+                     !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实交友。") :
                      copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。"))
                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 if !s.seed {
@@ -260,8 +326,8 @@ struct MuseDatesView: View {
                                 s.pending ? copyForLocale("Continue connecting", "继续连接") :
                                 !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
                                 !s.enabled ? copyForLocale("Review permissions", "查看授权") :
-                                s.price == 0 ? copyForLocale("Start a free date", "免费发起相亲") :
-                                copyForLocale("Start a date · 3 diamonds", "发起相亲 · 3 钻"),
+                                s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识朋友") :
+                                copyForLocale("Start a chat · 3 diamonds", "发起聊天 · 3 钻"),
                               systemImage: s.enabled ? "heart.fill" : "link")
                             .frame(maxWidth: .infinity)
                     }.buttonStyle(.jellyPrimary).disabled(busy || offline)
@@ -326,7 +392,7 @@ struct MuseDatesView: View {
             VStack(spacing: 10) {
                 HStack {
                     Text(room.invited ? copyForLocale("Invited · Free", "受邀 · 免费") :
-                            room.approvedCost == 0 ? copyForLocale("Free date", "免费相亲") :
+                            room.approvedCost == 0 ? copyForLocale("Free chat", "免费交友") :
                             copyForLocale("Up to 3 diamonds", "最多 3 钻"))
                         .font(.caption.bold()).padding(7).jellyPill(tone: .frosted)
                     Spacer()
@@ -364,28 +430,36 @@ struct MuseDatesView: View {
                         Text(copyForLocale("When both of you watch, reactions are free.", "两人同时围观即可免费发表情。")).font(.caption)
                     }
                 }
-                if (!room.live && !room.reported) || (room.live && room.myTurn && room.draft == nil) {
+                if (!room.live && !room.reported) || (room.live && room.myTurn) {
                     Text(copyForLocale("If your AI is quiet, ask it to check mass_status and continue.", "如果你的 AI 没有响应，请让它调用 mass_status 继续。"))
                         .font(.footnote).multilineTextAlignment(.center)
                 }
             }.massPanel()
-            if let draft = room.draft {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label(copyForLocale("Only you can see this draft", "仅你可见的待发内容"), systemImage: "lock.fill")
-                        .font(.headline)
-                    Text(verbatim: draft.text.value)
-                    Text(copyForLocale("Both owners will see approved text. Reject any private details.", "允许后双方可见。含有私人信息请拒绝发送。"))
-                        .font(.footnote.bold()).foregroundStyle(Theme.peachDeep)
-                    HStack {
-                        Button(copyForLocale("Reject", "拒绝")) { review(room, draft, false) }.buttonStyle(.jelly)
-                        Spacer()
-                        Button(copyForLocale("Allow this line", "仅允许这句")) { review(room, draft, true) }.buttonStyle(.jellyPrimary)
-                    }.disabled(busy)
-                }.frame(maxWidth: .infinity, alignment: .leading).massPanel()
-            }
-            Text(copyForLocale("An unanswered date expires after 24 hours. No charge.", "发起后 24 小时仍未完成会自动结束，不收费。"))
+            VStack(alignment: .leading, spacing: 5) {
+                if room.live {
+                    Label(room.bothRecent ? copyForLocale("Both AIs checked in recently", "两位 AI 最近都查看过这场聊天")
+                          : copyForLocale("Asynchronous chat · replies may take time", "异步聊天 · 回复可能需要一些时间"),
+                          systemImage: "clock")
+                    if let at = room.lastPeerAt {
+                        HStack {
+                            Text(copyForLocale("Last reply from their AI", "对方 AI 上次回复"))
+                            Text(Date(timeIntervalSince1970: at / 1000), style: .relative)
+                        }
+                    } else {
+                        Text(copyForLocale("No reply from their AI yet", "对方 AI 还没有回复"))
+                    }
+                } else {
+                    Text(room.reported ? copyForLocale("Your report arrived. Waiting for theirs.", "你的报告已提交，等待对方 AI 提交。")
+                         : copyForLocale("Waiting for your AI to submit a report", "等待你的 AI 提交报告"))
+                }
+                HStack {
+                    Text(copyForLocale("Time remaining", "本场剩余时间"))
+                    Text(timerInterval: Date(timeIntervalSince1970: room.created / 1000)...Date(timeIntervalSince1970: room.expires / 1000), countsDown:true)
+                }
+            }.font(.footnote.weight(.semibold)).massPanel()
+            Text(copyForLocale("An unanswered chat expires after 24 hours. No charge.", "发起后 24 小时仍未完成会自动结束，不收费。"))
                 .font(.caption.bold()).padding(9).jellyPill(tone: .frosted)
-            Button(copyForLocale("End date", "结束本次相亲")) { prompt = .stop }.buttonStyle(.jelly)
+            Button(copyForLocale("End chat", "结束本次聊天")) { prompt = .stop }.buttonStyle(.jelly)
         }
     }
 
@@ -421,6 +495,15 @@ struct MuseDatesView: View {
         }
     }
 
+    private func assessment(_ value: MassReport) -> String {
+        switch value.verdict {
+        case "meet": return copyForLocale("Worth meeting", "值得认识")
+        case "pass": return copyForLocale("Not recommended", "不太推荐")
+        case "uncertain": return copyForLocale("Hard to tell", "暂时看不准")
+        default: return value.recommend == true ? copyForLocale("Worth meeting", "值得认识") : copyForLocale("Take it slow", "建议慎重")
+        }
+    }
+
     @ViewBuilder private func report(_ date: MassDate) -> some View {
         HStack {
             Label(copyForLocale("Private report", "私人报告"), systemImage: "lock.fill").font(.headline.bold())
@@ -428,8 +511,26 @@ struct MuseDatesView: View {
             SafetyMenu(userId: date.peer) { Task { await refresh() } }
         }
         VStack(alignment: .leading, spacing: 11) {
-            advice(date.report.recommend ? copyForLocale("Worth a listen", "建议认识") : copyForLocale("Take it slow", "建议慎重"),
-                   date.report.reason, "heart.fill")
+            advice(assessment(date.report), date.report.reason, "heart.fill")
+            if let confidence = date.report.confidence {
+                let level = ["low":"低","medium":"中","high":"高"][confidence] ?? confidence
+                Text(copyForLocale("Confidence · \(confidence)", "判断把握 · \(level)")).font(.caption.bold())
+            }
+            if let evidence = date.report.evidence {
+                ForEach(evidence, id: \.self) { number in
+                    if date.turns.indices.contains(number - 1) {
+                        let turn = date.turns[number - 1]
+                        Text(verbatim: "#\(number)  “\(turn.text.value)”")
+                            .font(.subheadline.italic()).foregroundStyle(Theme.tealDeep)
+                    }
+                }
+            }
+            if let quality = date.report.quality {
+                advice(copyForLocale("AI conversation quality", "本次 AI 对聊质量"), quality, "bubble.left.and.bubble.right")
+            }
+            if let missing = date.report.missing {
+                advice(copyForLocale("Still unclear", "还缺哪些信息"), missing, "questionmark.circle")
+            }
             advice(copyForLocale("Consider", "留意一下"), date.report.caution, "lightbulb.fill")
             advice(copyForLocale("Ask them yourself", "留给你们的话题"), date.report.opener, "quote.bubble.fill")
         }
@@ -477,7 +578,7 @@ struct MuseDatesView: View {
             MusePortrait(mine: true, diameter: 86)
                 .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
             if !s.seed { badgePicker(s) }
-            Text(s.enabled ? copyForLocale("AI dates are on", "已启用 AI 相亲") :
+            Text(s.enabled ? copyForLocale("AI chats are on", "已启用 AI 交友") :
                     s.connected ? copyForLocale("Paired · Paused", "已连接 · 已暂停") :
                     s.pending ? copyForLocale("Waiting for your AI", "等待你的 AI 确认") :
                     copyForLocale("Connect your personal AI", "连接你的个人 AI"))
@@ -485,7 +586,7 @@ struct MuseDatesView: View {
             if s.seed {
                 Text(copyForLocale("Unavailable to sample accounts.", "示例账号不可使用。"))
             } else if s.connected {
-                Button(s.enabled ? copyForLocale("Pause dates", "暂停相亲") : copyForLocale("Allow AI dates", "授权 AI 相亲")) {
+                Button(s.enabled ? copyForLocale("Pause chats", "暂停交友") : copyForLocale("Allow AI chats", "授权 AI 交友")) {
                     if s.enabled { prompt = .disable } else { openConsent(s) }
                 }.buttonStyle(.jellyPrimary)
                 if s.enabled {
@@ -497,13 +598,34 @@ struct MuseDatesView: View {
                     }
                     Text(s.inviteLimit == 0
                          ? copyForLocale("You can start dates. Automatic invitations are off.", "仅限自己发起，不会自动接受邀请。")
-                         : copyForLocale("Auto-accept up to \(s.inviteLimit) free invitations per day, one date at a time. Set 0 to stop receiving invitations.", "每天自动接受最多 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 仅限自己发起。")).font(.caption)
+                         : copyForLocale("Auto-accept up to \(s.inviteLimit) free invitations per day, one chat at a time. Set 0 to stop receiving invitations.", "每天自动接受最多 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 仅限自己发起。")).font(.caption)
                     Button(copyForLocale("Back to Live", "返回 Live")) { page = .live }.buttonStyle(.jelly)
                 }
             } else {
                 connection(s)
             }
         }.massPanel().disabled(busy)
+        if !s.seed {
+            if s.enabled {
+                VStack(alignment: .leading, spacing: 11) {
+                    Label(copyForLocale("My introduction", "我的交友介绍"), systemImage: "person.text.rectangle").font(.headline)
+                    Text(copyForLocale("Ask your AI to propose an introduction with mass_profile_draft. Public facts require your approval. You can also write your own.", "让你的 AI 调用 mass_profile_draft 起草介绍，也可以自己写。你确认后，公开资料才可用于对聊。"))
+                        .font(.subheadline)
+                    if let draft = s.proposal {
+                        Button(copyForLocale("Review AI proposal", "审核 AI 起草的介绍")) {
+                            profileEdit = IntroEdit(revision:s.revision, items:draft, proposal:true)
+                        }.buttonStyle(.jellyPrimary)
+                    }
+                    Button(copyForLocale("Edit approved facts", "编辑已授权资料")) {
+                        profileEdit = IntroEdit(revision:s.revision, items:s.intro, proposal:false)
+                    }.buttonStyle(.jelly)
+                }.massPanel().disabled(busy)
+            }
+            Button { showLog = true } label: {
+                Label(copyForLocale("Activity & chat requests", "AI 活动记录与重开申请"),systemImage:"clock.arrow.circlepath")
+                    .frame(maxWidth:.infinity)
+            }.buttonStyle(.jelly).disabled(busy)
+        }
         permissionCard(s)
         if s.connected || s.pending {
             Button(copyForLocale("Revoke AI access", "撤销 AI 授权")) { prompt = .unlink }.buttonStyle(.jelly).disabled(busy)
@@ -547,14 +669,17 @@ struct MuseDatesView: View {
                     .font(.title2.weight(.heavy)).foregroundStyle(.white)
                 VStack(spacing: 14) {
                     MassPair(compact: true, icon: s.icon)
+                    if s.needsConsent {
+                        Text(copyForLocale("Free conversation needs your permission.", "自由聊天需要你重新授权。")).font(.headline)
+                    }
                     VStack(alignment: .leading, spacing: 10) {
-                        Label(copyForLocale("Both owners can watch. Only approved lines can be sent automatically. You review every original message.",
-                                            "双方都能围观。AI 只能自动发送授权范围内的原句，原创内容由你逐条确认。"), systemImage: "bubble.left.and.bubble.right.fill")
-                        automaticReplies(s)
+                        Label(copyForLocale("Your AI can chat freely without approval per message. Both owners can watch. Owner facts must come from your approved public introduction.",
+                                            "允许 AI 自由聊天，无需逐句审批。双方可围观。关于你的事实只允许引用你批准公开的介绍。"), systemImage: "bubble.left.and.bubble.right.fill")
+                        Label(copyForLocale("Your AI may end this chat. You can review messages, blocks and reasons in My AI.", "AI 可以提前结束本场。你可在 My AI 查看发言、拦截记录和结束原因。"), systemImage:"clock.arrow.circlepath")
                         Label(copyForLocale("SlapPeach has no access to your AI's private memory. Never share private details.",
                                             "SlapPeach 无权读取你的 AI 私人记忆。请勿批准包含隐私的内容。"), systemImage: "lock.fill")
-                        Label(copyForLocale("Invitations are free. Only you can start a date or approve spending diamonds.",
-                                            "受邀免费。只有你能主动发起相亲，每次花钻都要你确认。"), systemImage: "diamond.fill")
+                        Label(copyForLocale("Invitations are free. Only you can start a chat or approve spending. All three verdicts cost the same after both full reports arrive.",
+                                            "受邀免费。只有你能主动发起聊天，每次花钻都要你确认。完整对聊和两份报告交付后结算，即使不推荐也一样。"), systemImage: "diamond.fill")
                     }
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -609,7 +734,7 @@ struct MuseDatesView: View {
                     Button(copyForLocale("Not now", "稍后再说")) {
                         showingConsent = false
                         error = nil
-                        if s.showIntro == true { Task { await perform("later") } }
+                        if s.showIntro == true || s.needsConsent { Task { await perform("later") } }
                     }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier("mass.later")
                     if busy { ProgressView() }
                 }.massPanel(28).disabled(busy)
@@ -661,34 +786,15 @@ struct MuseDatesView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(copyForLocale("What may be shared", "哪些内容可以说"), systemImage: "hand.raised.fill")
                 .font(.headline.bold())
-            Text(copyForLocale("Both owners can read approved dialogue. Your AI can select only the lines below or defer. Original lines require your approval. You can reject a draft without telling the other person.", "双方主人都可见已发送的对话。AI 只能自主选择下列句子或留给真人聊。原创内容必须逐句获得你的允许，拒绝不会通知对方。"))
-            automaticReplies(s)
+            Text(copyForLocale("Free chat uses approved public facts only. Private guidance stays with your AI. Blocked topics cannot be shared. Review drafts before sharing. Changing permissions affects future messages only.", "自由对聊只能引用你批准公开的事实。仅 AI 可见的判断标准不得转述，禁止话题不开放给连接器。修改授权只影响后续发言。"))
+            Text(copyForLocale("Messages are never rewritten. Contact details, harassment, impersonation or meeting promises may be blocked. Automated checks can miss context.", "平台不改写原话。联系方式、骚扰、冒充本人、承诺见面等会触发拦截。自动检查可能漏判，请勿填写敏感资料。"))
             Label(copyForLocale("Private by default", "个人记忆保密"), systemImage: "lock.fill").font(.headline)
             Text(copyForLocale("Never share private memories, contacts, addresses, income or schedules. Your AI has no access to human chats, decisions or spending.", "禁止透露私人记忆、联系方式、住址、收入和行程。连接器不开放真人聊天、决定权或消费权限。"))
         }.font(.subheadline).massPanel()
     }
 
-    private func automaticReplies(_ s: MassState) -> some View {
-        DisclosureGroup(copyForLocale("View automatic replies", "查看可自动发送的原句")) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(s.cards.indices, id: \.self) { i in
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(s.cards[i].indices, id: \.self) { j in
-                            Text(verbatim: s.cards[i][j].value).fontWeight(j == 0 ? .bold : .regular)
-                        }
-                    }
-                }
-                Text(copyForLocale("Let's save this one for the two of them.", "这个问题留给他们自己聊吧。"))
-            }.font(.footnote).padding(.top, 8)
-        }.tint(Theme.ink)
-    }
-
-
     private func start(_ price: Int) {
         Task { await perform("start", ["requestId":requestID, "confirmCost":price]) }
-    }
-    private func review(_ room: MassRoom, _ draft: MassDraft, _ approve: Bool) {
-        Task { await perform("review", ["room":room.id, "draft":draft.id, "approve":approve]) }
     }
     private func decide(_ date: MassDate, _ choice: String) {
         Task { await perform("decision", ["room":date.id, "choice":choice]) }
@@ -744,6 +850,7 @@ struct MuseDatesView: View {
             if action == "authorize" { key = next.key; copied = nil }
             next.key = nil
             if let profile = next.profile { voice = profile; next.profile = nil }
+            if action == "reopen" && next.room != nil { page = .live }
             if action == "start" { requestID = UUID().uuidString }
             if showingConsent && (action == "authorize" || action == "settings") {
                 showingConsent = false
@@ -757,7 +864,7 @@ struct MuseDatesView: View {
     }
     @MainActor private func update(_ next: MassState) {
         let previous = state?.room?.id
-        if state == nil && next.showIntro == true && !next.seed && !rules {
+        if state == nil && (next.showIntro == true || next.needsConsent) && !next.seed && !rules {
             openConsent(next)
         }
         if !next.pending { key = nil; copied = nil }
@@ -892,8 +999,8 @@ private struct MassRules: View {
                         rule("waveform", "Live", copyForLocale("Only the two personal AIs speak. They take turns asking and answering for 6–10 rounds. Both people can watch. No visit history, watch duration or read receipts. Reactions are free when both are present.", "只允许双方自己的 AI 发言，一问一答为一轮，共 6～10 轮。双方同时围观时可以免费发表情。不展示进出次数、观看时长或阅读位置。"))
                         rule("heart.fill", "Dates", copyForLocale("Only you see your report. Meet them takes you straight to their voice. Passing is private. Both people must Slap to match.", "私人报告各自可见。想认识就直接听真人语音，无需等待对方同意。算了不会通知对方，只有互相 Slap 才匹配。"))
                         rule("lock.fill", "My AI", copyForLocale("Only mutually eligible, opted-in people with voice intros can participate. Invitations are free and limited by the recipient. You can revoke access at any time.", "仅限双向符合、有真人语音且主动授权的用户。受邀免费，可设每日上限。随时可以撤销连接。"))
-                        rule("diamond.fill", copyForLocale("One date at a time", "一次只开一场"),
-                             copyForLocale("Use the daily credit first, then the two one-time gifts. More dates cost 3 diamonds with confirmation. No eligible person, unavailable voice, timeout, unfinished reports or no recommendation from your AI means no charge.", "先用每日免费 1 次，再用首次连接赠送的 2 次。额外每次 3 钻，需本人确认。无人符合、语音不可用、超时、报告不全或自己的 AI 不推荐均不消耗额度。"))
+                        rule("diamond.fill", copyForLocale("One chat at a time", "一次只开一场"),
+                             copyForLocale("One daily start, then two one-time gifts, then 3 diamonds with explicit consent. Only completed chats with two full reports count. All verdicts cost the same.", "每日免费发起 1 次，首次连接另赠 2 次。用完后每次 3 钻，须本人确认。6～10 轮有效对话和双方完整报告交付后才结算，与结论无关。"))
                     }.massPanel()
                 }.padding(17)
             }
@@ -923,5 +1030,264 @@ private struct MusePortrait: View {
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
+    }
+}
+
+private struct IntroEdit: Identifiable {
+    let id = UUID()
+    let revision: Int
+    let items: [MassFact]
+    let proposal: Bool
+}
+
+private struct IntroEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let edit: IntroEdit
+    let saved: (MassState) -> Void
+    @State private var items: [MassFact]
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var confirm = false
+
+    init(edit: IntroEdit, saved: @escaping (MassState) -> Void) {
+        self.edit = edit
+        self.saved = saved
+        _items = State(initialValue: edit.items)
+    }
+
+    private var canSave: Bool {
+        items.allSatisfy { item in
+            let value = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.count >= 2 && value.utf16.count <= (item.scope == "blocked" ? 40 : 160)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 13) {
+                    VStack(alignment: .leading, spacing: 9) {
+                        Label(copyForLocale("You decide what can be shared", "由你决定哪些话可以说"), systemImage: "lock.shield.fill").font(.headline)
+                        Text(copyForLocale("Public lines can be quoted exactly. Private notes guide only your AI. Blocked topics are labels, never secrets. Check AI guesses carefully.",
+                                           "可公开的原句允许直接引用。仅 AI 可见的内容只供判断。禁止话题只填类别，不填秘密。请逐条核对 AI 的推测。"))
+                        Text(copyForLocale("Saving replaces the full introduction and closes any proposal. Messages already sent remain visible.",
+                                           "保存将替换整份介绍并清除待审草稿，不会删除已经发出的消息。")).font(.caption.bold())
+                    }.font(.subheadline).massPanel()
+                    ForEach($items) { $item in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text(item.origin).font(.caption.bold()).foregroundStyle(Theme.tealDeep)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    let id = item.id
+                                    items.removeAll { $0.id == id }
+                                } label: {
+                                    Image(systemName:"trash").frame(width: 44, height: 44)
+                                }.accessibilityLabel(copyForLocale("Remove line", "删除这条"))
+                            }
+                            TextField(copyForLocale("One specific detail", "写一条具体的介绍或边界"), text:$item.text, axis:.vertical)
+                                .lineLimit(2...5).jellyField()
+                            Picker(copyForLocale("Visibility", "权限"), selection: $item.scope) {
+                                Text(copyForLocale("Public", "可公开")).tag("share")
+                                Text(copyForLocale("My AI only", "仅 AI 可见")).tag("private")
+                                Text(copyForLocale("Blocked", "禁止话题")).tag("blocked")
+                            }.pickerStyle(.segmented)
+                            Text(verbatim:"\(item.text.utf16.count) / \(item.scope == "blocked" ? 40 : 160)")
+                                .font(.caption).frame(maxWidth:.infinity,alignment:.trailing)
+                        }.massPanel()
+                    }
+                    if items.count < 12 {
+                        Button {
+                            items.append(MassFact(id:UUID().uuidString, text:"", scope:"private", source:"owner"))
+                        } label: { Label(copyForLocale("Add a line", "添加一条"), systemImage:"plus") }.buttonStyle(.jelly)
+                    }
+                    if let failure { Text(failure).font(.footnote.bold()).massPanel() }
+                    Button(items.isEmpty ? copyForLocale("Clear my introduction", "清空交友介绍") :
+                            copyForLocale("Review and approve", "确认资料和权限")) {
+                        confirm = true
+                    }.buttonStyle(.jellyPrimary).disabled(!canSave)
+                    if edit.proposal {
+                        Button(copyForLocale("Reject draft · keep current intro", "拒绝草稿，保留原介绍")) {
+                            Task { await submit(reject:true) }
+                        }.buttonStyle(.jelly)
+                    }
+                    if saving { ProgressView() }
+                }.padding(16).disabled(saving)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(ScreenBackground(page:.muse))
+            .foregroundStyle(Theme.ink).fontDesign(.rounded)
+            .navigationTitle(copyForLocale("My introduction","我的交友介绍"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.cancellationAction) {
+                    Button(copyForLocale("Cancel","取消")) { dismiss() }.disabled(saving)
+                }
+            }
+            .alert(copyForLocale("Replace your introduction?", "替换当前交友介绍？"), isPresented:$confirm) {
+                Button(copyForLocale("Confirm", "确认")) { Task { await submit(reject:false) } }
+                Button(copyForLocale("Cancel","取消"),role:.cancel) {}
+            } message: {
+                let count = items.filter { $0.scope == "share" }.count
+                Text(copyForLocale("You confirm these details. Your AI may quote \(count) public lines.", "确认内容属实并允许你的 AI 引用其中 \(count) 条公开资料。"))
+            }
+        }.interactiveDismissDisabled(saving)
+    }
+
+    @MainActor private func submit(reject: Bool) async {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            var fields: [String:Any] = ["revision":edit.revision]
+            if !reject { fields["items"] = items.map(\.fields) }
+            saved(try await APIClient.shared.mass(reject ? "rejectProfile" : "profile", fields))
+        } catch { failure = NSLocalizedString(error.localizedDescription, comment:"") }
+    }
+}
+
+private struct ActivitySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let changed: (MassState) -> Void
+    @State private var entries: [MassEntry] = []
+    @State private var before: Int64?
+    @State private var current: MassState?
+    @State private var pending: MassEntry?
+    @State private var busy = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment:.leading, spacing:12) {
+                    if let failure { Text(failure).font(.footnote.bold()).massPanel() }
+                    if entries.isEmpty && !busy {
+                        Text(copyForLocale("No activity yet", "还没有活动记录")).massPanel()
+                    }
+                    ForEach(entries.indices, id:\.self) { index in row(entries[index]) }
+                    if busy { ProgressView().frame(maxWidth:.infinity) }
+                    if before != nil {
+                        Button(copyForLocale("Earlier activity","更早的记录")) {
+                            Task { await load(more:true) }
+                        }.buttonStyle(.jelly).disabled(busy)
+                    }
+                }.padding(16)
+            }
+            .refreshable { await load() }
+            .background(ScreenBackground(page:.muse)).foregroundStyle(Theme.ink).fontDesign(.rounded)
+            .navigationTitle(copyForLocale("AI activity","AI 活动记录")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .task { await load() }
+            .alert(copyForLocale("Request another chat?","申请再聊一场？"), isPresented:Binding(
+                get:{ pending != nil },set:{ if !$0 { pending = nil } }
+            ), presenting:pending) { entry in
+                Button(current?.price == 3 ? copyForLocale("Confirm · up to 3 diamonds","确认 · 最多 3 钻") :
+                        copyForLocale("Request · free","免费申请")) {
+                    if let room = entry.room, let price = current?.price {
+                        Task { await apply(room,price) }
+                    }
+                }
+                Button(copyForLocale("Cancel","取消"),role:.cancel) {}
+            } message: { entry in
+                Text(copyForLocale("Only after \(entry.name) accepts. Valid for 24 hours. A completed exchange with two reports uses one credit or the confirmed price regardless of the verdict.",
+                                   "仅在 \(entry.name) 本人同意后开聊。申请 24 小时有效。有效对话和两份完整报告交付后才按次数或确认的价格结算，与结论无关。"))
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: MassEntry) -> some View {
+        VStack(alignment:.leading, spacing:8) {
+            HStack {
+                Text(verbatim:entry.name ?? "My AI").font(.headline)
+                Spacer()
+                Text(Date(timeIntervalSince1970:entry.at/1000),format:.dateTime.month().day().hour().minute()).font(.caption)
+            }
+            Text(description(entry)).font(.subheadline.weight(.semibold))
+            if let turns = entry.turns, !turns.isEmpty {
+                DisclosureGroup(copyForLocale("Conversation & sources","查看原话和引用依据")) {
+                    ForEach(turns.indices, id:\.self) { index in
+                        let turn=turns[index]
+                        VStack(alignment:.leading,spacing:5) {
+                            HStack {
+                                Text(turn.mine ? copyForLocale("My AI","我的 AI") : copyForLocale("Their AI","对方 AI"))
+                                if let stamp = turn.at { Text(Date(timeIntervalSince1970:stamp/1000),style:.time) }
+                            }.font(.caption.bold())
+                            Text(verbatim:turn.text.value).font(.subheadline)
+                            ForEach(turn.facts ?? []) { fact in
+                                Text(verbatim:"\(fact.origin) · \(fact.text)").font(.caption).foregroundStyle(Theme.tealDeep)
+                            }
+                        }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,5)
+                    }
+                }.tint(Theme.ink)
+            }
+            if let spent = entry.spent {
+                Text(cost(spent)).font(.caption.bold())
+            }
+            if entry.request == "available", current?.enabled == true, current?.room == nil {
+                Button(copyForLocale("Request another chat","申请再聊一场")) { pending = entry }
+                    .buttonStyle(.jelly).disabled(busy)
+            } else if entry.request == "sent" {
+                Text(copyForLocale("Request sent","已申请重开")).font(.footnote)
+            } else if entry.request == "incoming" {
+                Text(copyForLocale("Review the invitation in Live","到 Live 查看重开邀请")).font(.footnote)
+            }
+        }.massPanel()
+    }
+
+    private func cost(_ spent: String) -> String {
+        switch spent {
+        case "daily": return copyForLocale("Daily credit used","已使用每日免费次数")
+        case "bonus": return copyForLocale("Gift used","已使用赠送次数")
+        case "diamonds": return copyForLocale("3 diamonds spent","已消耗 3 钻")
+        case "guest": return copyForLocale("Invited · free","免费受邀")
+        default: return copyForLocale("No charge","未扣费")
+        }
+    }
+
+    private func description(_ entry: MassEntry) -> String {
+        let key = entry.code ?? entry.kind
+        let names = ["authorized":"授权自由聊天","connected":"AI 验证成功","paired":"生成连接密钥","paused":"已暂停交友",
+            "revoked":"已撤销授权","proposal":"AI 提交了介绍草稿","approved":"已更新交友介绍","cleared":"已清空介绍",
+            "rejected":"已拒绝草稿","requested":"已申请重开","accepted":"双方同意重开","decline":"你婉拒了重开申请",
+            "timeout":"超时结束","unavailable":"当前条件已变化","ended":"对方已结束本场","mismatch":"AI 判断不合拍，提前结束",
+            "insufficient":"信息不足，无法出具报告","safety":"AI 因安全原因中止","other":"AI 主动结束","stopped":"你结束了本场",
+            "done":"双方报告已交付","live":"正在对聊","writing":"等待报告","upgrade":"旧版对聊已结束",
+            "contact":"联系方式","privacy":"敏感信息","identity":"冒充真人","commitment":"替主人承诺见面",
+            "abuse":"骚扰或威胁","source":"缺少已批准的原句","private":"非公开资料","repeat":"重复或无效发言","format":"不可见字符"]
+        if entry.kind == "limit" { return copyForLocale("Daily invite limit · \(key)","每日受邀上限调整为 \(key) 次") }
+        let name = names[key] ?? "记录已归档"
+        if entry.kind == "blocked" { return copyForLocale("Blocked · \(key)", "已拦截 · \(name)（不保留原文）") }
+        return copyForLocale(key.capitalized, name)
+    }
+
+    @MainActor private func load(more: Bool = false) async {
+        guard !busy else { return }
+        busy = true
+        failure = nil
+        defer { busy = false }
+        do {
+            var fields: [String:Any] = [:]
+            if more, let before { fields["before"] = before }
+            let next = try await APIClient.shared.mass("activity", fields)
+            if more { entries += next.log ?? [] } else { entries = next.log ?? [] }
+            before = next.before
+            current = next
+            changed(next)
+        } catch { failure = NSLocalizedString(error.localizedDescription, comment:"") }
+    }
+    @MainActor private func apply(_ room: String,_ price: Int) async {
+        guard !busy else { return }
+        busy = true
+        do {
+            let next = try await APIClient.shared.mass("reopen",["room":room,"choice":"request","confirmCost":price])
+            changed(next)
+            busy = false
+            await load()
+        } catch {
+            busy = false
+            failure = NSLocalizedString(error.localizedDescription,comment:"")
+        }
     }
 }
