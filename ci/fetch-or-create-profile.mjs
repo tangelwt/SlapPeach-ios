@@ -64,6 +64,15 @@ if (!bundle) {
   process.exit(1);
 }
 
+// Ensure Sign in with Apple capability on the App ID
+try {
+  const caps = await api(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=100`);
+  if (!caps.data.some(c=>c.attributes.capabilityType==='APPLE_ID_AUTH')) {
+    await api('/v1/bundleIdCapabilities',{method:'POST',body:JSON.stringify({data:{type:'bundleIdCapabilities',attributes:{capabilityType:'APPLE_ID_AUTH',settings:[{key:'APPLE_ID_AUTH_APP_CONSENT',options:[{key:'PRIMARY_APP_CONSENT'}]}]},relationships:{bundleId:{data:{type:'bundleIds',id:bundle.id}}}}})});
+    console.log('Enabled Sign in with Apple capability.');
+  }
+} catch(e){ console.log('Capability check: '+e.message); }
+
 const certificates = await api('/v1/certificates?filter[certificateType]=DISTRIBUTION&limit=50');
 const now = new Date();
 const certificate = certificates.data
@@ -85,14 +94,22 @@ const existing = profiles.data.find((profile) => {
 
 let profile = existing;
 if (profile) {
-  console.log(`Using existing App Store profile ${profile.attributes.name} (${profile.id}).`);
-} else {
+  const content = Buffer.from(profile.attributes.profileContent,'base64').toString('latin1');
+  if (!content.includes('applesignin')) {
+    console.log('Existing profile lacks Sign in with Apple, recreating.');
+    await api(`/v1/profiles/${profile.id}`,{method:'DELETE'});
+    profile = null;
+  } else {
+    console.log(`Using existing App Store profile ${profile.attributes.name} (${profile.id}).`);
+  }
+}
+if (!profile) {
   const created = await api('/v1/profiles', {
     method: 'POST',
     body: JSON.stringify({
       data: {
         type: 'profiles',
-        attributes: { name: 'TrustMe App Store CI', profileType: 'IOS_APP_STORE' },
+        attributes: { name: 'TrustMe App Store CI ' + Date.now(), profileType: 'IOS_APP_STORE' },
         relationships: {
           bundleId: { data: { type: 'bundleIds', id: bundle.id } },
           certificates: { data: [{ type: 'certificates', id: certificate.id }] },
