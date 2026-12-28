@@ -9,6 +9,10 @@ final class VoicePlayer: ObservableObject {
     /// True only after the intro has played to the end.
     /// Starting or pausing playback does not unlock anything.
     @Published var didPlay = false
+    /// Seconds actually played (pauses excluded). Slap unlocks at 3s,
+    /// or at the end for clips shorter than that.
+    @Published var playedSeconds: TimeInterval = 0
+    var canSlap: Bool { didPlay || playedSeconds >= 3 }
     /// Whole seconds left while the intro is playing or paused mid-clip.
     @Published var remainingSeconds = 0
     @Published var durationSeconds = 0
@@ -72,6 +76,7 @@ final class VoicePlayer: ObservableObject {
         remainingSeconds = hintedSeconds
         durationSeconds = hintedSeconds
         elapsedBeforePause = 0
+        playedSeconds = 0
         segmentStarted = nil
         do {
             let file: URL
@@ -134,6 +139,7 @@ final class VoicePlayer: ObservableObject {
             Task { @MainActor in
                 self?.isPlaying = false
                 self?.didPlay = true
+                self?.playedSeconds = max(self?.playedSeconds ?? 0, Double(max(1, self?.hintedSeconds ?? 1)))
                 self?.remainingSeconds = 0
                 self?.segmentStarted = nil
                 self?.tickTask?.cancel()
@@ -143,6 +149,7 @@ final class VoicePlayer: ObservableObject {
         player?.play()
         isPlaying = true
         elapsedBeforePause = 0
+        playedSeconds = 0
         remainingSeconds = hintedSeconds
         durationSeconds = hintedSeconds
         segmentStarted = Date()
@@ -167,6 +174,7 @@ final class VoicePlayer: ObservableObject {
         let duration = Double(max(1, hintedSeconds))
         durationSeconds = max(1, hintedSeconds)
         let played = elapsedBeforePause + (segmentStarted.map { Date().timeIntervalSince($0) } ?? 0)
+        playedSeconds = played
         remainingSeconds = max(0, Int(ceil(duration - played)))
         if didPlay { remainingSeconds = 0 }
         if isPlaying, remainingSeconds == 0, played + 0.15 < duration {
@@ -421,9 +429,9 @@ struct VoiceBar: View {
     }
 }
 
-/// Pass is immediately available and leaves the veil on. Finishing
-/// the intro does not reveal the photo; only tapping Slap after a
-/// finished listen lifts the veil.
+/// Pass is immediately available and leaves the veil on. Listening
+/// does not reveal the photo; only tapping Slap after at least 3
+/// seconds of playback lifts the veil.
 
 /// Short synthesized "oops" fall for Pass. Generated in code, no
 /// bundled or third-party audio asset.
@@ -466,8 +474,8 @@ struct VoiceFirstSquareCard<Banner: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, introFinished: false, slapReady: player.didPlay, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
-                .animation(.easeInOut(duration: 0.45), value: player.didPlay)
+            ProfileHeroCard(profile: profile, introFinished: false, slapReady: player.canSlap, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
+                .animation(.easeInOut(duration: 0.45), value: player.canSlap)
                 .offset(drag)
                 .rotationEffect(.degrees(Double(drag.width / 18)))
                 .overlay {
@@ -495,8 +503,8 @@ struct VoiceFirstSquareCard<Banner: View>: View {
                 .padding(.top, -VoiceBar.overlap)
             if fillsAvailableHeight { Spacer(minLength: 8) }
             banner.padding(.top, fillsAvailableHeight ? 0 : 8)
-            if showHint && !player.didPlay {
-                Text("Listen to the intro, then Slap to reveal.")
+            if showHint && !player.canSlap {
+                Text("Listen a little longer, then Slap to reveal.")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .padding(.top, 8)
@@ -516,7 +524,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
     }
 
     func tryLike() {
-        if player.didPlay {
+        if player.canSlap {
             // Slap is the reveal: hand-slaps-peach animation, haptic,
             // then lift the veil. Pass never triggers any of these.
             onLikeAttempt()
@@ -565,7 +573,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
     }
 
     private func unlock() {
-        guard player.didPlay, !unlocking else { return }
+        guard player.canSlap, !unlocking else { return }
         unlocking = true
         Task {
             await onUnlock()
