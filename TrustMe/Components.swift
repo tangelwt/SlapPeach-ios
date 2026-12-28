@@ -317,6 +317,7 @@ struct SafetyMenu: View {
 
 struct MatchBanner: View {
     let profile: Profile
+    var onChat: (() -> Void)? = nil
     var onClose: () -> Void
 
     var body: some View {
@@ -328,8 +329,15 @@ struct MatchBanner: View {
             Text("You and \(profile.displayName) liked each other.")
                 .foregroundStyle(Theme.ink.opacity(0.7))
             GlassAvatar(profile: profile, diameter: 124)
-            Button("Keep browsing") { onClose() }
-                .buttonStyle(.jellyPrimary)
+            if let onChat {
+                Button("Start chatting") { onChat() }
+                    .buttonStyle(.jellyPrimary)
+                Button("Keep browsing") { onClose() }
+                    .buttonStyle(.jelly)
+            } else {
+                Button("Keep browsing") { onClose() }
+                    .buttonStyle(.jellyPrimary)
+            }
         }
         .padding(28)
         .jellyGlass(cornerRadius: 32)
