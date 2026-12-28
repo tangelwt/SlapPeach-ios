@@ -16,6 +16,13 @@ enum APIClientError: LocalizedError {
     }
 }
 
+struct PhotoUpdate: Decodable {
+    let photos: [Photo]
+    // Older versions of the upload endpoint only return photos.
+    let profileComplete: Bool?
+    let onboardingComplete: Bool?
+}
+
 final class APIClient {
     static let shared = APIClient()
     private let tokenLock = NSLock()
@@ -83,13 +90,19 @@ final class APIClient {
         ])
     }
 
-    func uploadPhoto(data: Data, mime: String) async throws -> [Photo] {
-        struct PhotoUploadResponse: Codable { let photos: [Photo] }
-        let response: PhotoUploadResponse = try await post("/me/photos", body: [
+    func uploadPhoto(data: Data, mime: String) async throws -> PhotoUpdate {
+        try await post("/me/photos", body: [
             "data": data.base64EncodedString(),
             "mime": mime,
         ])
-        return response.photos
+    }
+
+    func deletePhoto(id: String) async throws -> PhotoUpdate {
+        let update: PhotoUpdate = try await send(path: "/me/photos/\(id)", method: "DELETE", body: nil)
+        guard !update.photos.contains(where: { $0.id == id }) else {
+            throw APIClientError.invalidResponse
+        }
+        return update
     }
 
     func uploadVoice(data: Data, seconds: Double) async throws -> Profile {

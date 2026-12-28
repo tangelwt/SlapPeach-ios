@@ -45,6 +45,7 @@ struct ProfileHeroCard: View {
     private var photo: some View {
         if profile.photos.indices.contains(photoIndex) {
             RemotePhoto(url: profile.photos[photoIndex].url, softenTopTrailing: true)
+                .id(profile.photos[photoIndex].id)
         } else {
             LinearGradient(colors: [Theme.tealLight, Theme.tealMid, Theme.glass],
                            startPoint: .topLeading, endPoint: .bottomTrailing)

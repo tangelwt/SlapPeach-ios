@@ -55,7 +55,7 @@ struct MatchesListView: View {
                         }
 
                         if !session.canParticipate {
-                            Text("体验模式下保留已有聊天。请在「我的」录制语音并保存，开启新匹配。")
+                            Text("体验模式下保留已有聊天。请在「我的」补齐照片和语音，开启新匹配。")
                                 .font(.footnote).profileCard()
                         }
                         VStack(alignment: .leading, spacing: 10) {

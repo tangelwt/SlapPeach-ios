@@ -378,6 +378,7 @@ private final class SampleIntro: NSObject, ObservableObject, AVSpeechSynthesizer
 }
 
 private struct VoicePreview: View {
+    @EnvironmentObject private var session: SessionStore
     let showTonight: () -> Void
     let record: () -> Void
     @StateObject private var sample = SampleIntro()
@@ -406,9 +407,10 @@ private struct VoicePreview: View {
                 }
                 .buttonStyle(.jelly)
             }.profileCard()
-            Text("这里是系统朗读的示例。录制并保存你的语音前，你不会出现在别人的推荐中，也不能查看真实推荐、Slap 或匹配。")
+            Text("这里是系统朗读的示例。照片和语音都保存后，你才能进入推荐、Slap 和匹配。")
                 .font(.subheadline).profileCard()
-            Button("去录语音，开启匹配", action: record).buttonStyle(.jellyPrimary)
+            Button(session.me?.photos.isEmpty == true ? "去添加照片" : "去录语音，开启匹配", action: record)
+                .buttonStyle(.jellyPrimary)
             Button("看看今晚的倒计时", action: showTonight).buttonStyle(.jelly)
         }
         .onDisappear { sample.stop() }

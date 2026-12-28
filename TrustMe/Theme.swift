@@ -521,6 +521,14 @@ final class PhotoDiskCache: @unchecked Sendable {
         }
     }
 
+    func removePhoto(at urlString: String) {
+        lock.withLock {
+            inFlight.removeValue(forKey: urlString)?.cancel()
+            memory.removeObject(forKey: urlString as NSString)
+            try? FileManager.default.removeItem(at: diskURL(for: urlString))
+        }
+    }
+
     func memoryImage(for urlString: String) -> UIImage? {
         memory.object(forKey: urlString as NSString)
     }

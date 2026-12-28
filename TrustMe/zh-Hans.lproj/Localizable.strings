@@ -237,6 +237,12 @@
 "Add photos" = "添加照片";
 "%lld of %lld added" = "已添加 %lld/%lld";
 "View photo %lld" = "查看第 %lld 张照片";
+"Delete photo %lld" = "删除第 %lld 张照片";
+"Delete photo" = "删除照片";
+"Delete this photo?" = "删除这张照片？";
+"Could not update photos" = "照片更新失败";
+"Could not delete this photo. Please try again." = "照片删除失败，请重试。";
+"Photo not found" = "找不到这张照片，请刷新后重试。";
 "Add photo" = "添加照片";
 "Tip: Photos with you smiling get more slaps." = "试试放一张笑起来的照片。";
 "Could not open this photo." = "无法打开这张照片。";

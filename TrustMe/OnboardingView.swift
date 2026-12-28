@@ -40,7 +40,10 @@ struct ProfileEditor: View {
     @State private var interests: Set<String>
     @State private var appearance: String
     @State private var showBasics: Bool
-    @State private var pickerItem: PhotosPickerItem?
+    @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var photoToDelete: Photo?
+    @State private var confirmPhotoDeletion = false
+    @State private var updatingPhotos = false
     @State private var showPhotoSources = false
     @State private var showLibrary = false
     @State private var showCamera = false
@@ -136,7 +139,7 @@ struct ProfileEditor: View {
                 if onboarding {
                     photosCard
                     voiceCard
-                    Text("请先添加一张照片。可以稍后录音，先看今晚倒计时、听示例。录好并保存前，你不会被推荐，也不能浏览真实推荐、Slap 或匹配。")
+                    Text("至少添加 1 张照片，最多 5 张。你可以稍后录音，先看今晚倒计时、听示例。保存语音后才能进入推荐、Slap 和匹配。")
                         .font(.footnote.weight(.medium)).profileCard()
                 } else {
                     if completionPercent < 100 && session.me?.canParticipate == true {
@@ -146,7 +149,8 @@ struct ProfileEditor: View {
                         }.font(.subheadline.bold()).profileCard()
                     }
                     if session.me?.canParticipate != true {
-                        Text("体验中 · 录制语音并保存后即可参与匹配。").font(.subheadline.bold()).profileCard()
+                        Text(draft.photos.isEmpty ? "体验中 · 至少需要一张照片和一段语音才能匹配。" : "体验中 · 录制语音并保存后即可参与匹配。")
+                            .font(.subheadline.bold()).profileCard()
                         voiceCard
                         if recorder.fileURL != nil && !recorder.isRecording && !draft.photos.isEmpty {
                             Button("保存语音，开启匹配") { Task { await save() } }
@@ -208,24 +212,48 @@ struct ProfileEditor: View {
         .gesture(DismissKeyboardOnBackgroundTap())
         .fontDesign(.rounded)
         .environment(\.colorScheme, .light)
-        .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
-        .onChange(of: pickerItem) { _, item in
-            if let item { Task { await addPhoto(from: item) } }
+        .photosPicker(isPresented: $showLibrary, selection: $pickerItems,
+                      maxSelectionCount: max(1, photoLimit - draft.photos.count),
+                      selectionBehavior: .ordered, matching: .images)
+        .onChange(of: pickerItems) { _, items in
+            guard !items.isEmpty else { return }
+            pickerItems = []
+            Task { await addPhotos(items) }
         }
         .fullScreenCover(isPresented: $showCamera) {
             PhotoCamera { image in
                 showCamera = false
-                if let image { Task { await addPhoto(cameraImage: image) } }
+                if let image { Task { await addPhotos([], cameraImage: image) } }
             }
             .ignoresSafeArea()
         }
-        .alert("Add a photo", isPresented: Binding(
+        .alert("Delete this photo?", isPresented: $confirmPhotoDeletion, presenting: photoToDelete) { photo in
+            Button("Delete", role: .destructive) {
+                photoToDelete = nil
+                Task { await deletePhoto(photo) }
+            }
+            Button("Cancel", role: .cancel) { photoToDelete = nil }
+        } message: { photo in
+            if draft.photos.count == 1 {
+                Text(onboarding ? "删除后，需要重新添加至少 1 张照片才能完成注册。" : "删除最后一张照片将暂停匹配。语音和已有聊天会保留。")
+            } else if draft.photos.first?.id == photo.id {
+                Text("删除后，下一张照片将成为主图。")
+            } else {
+                Text("这张照片会立即从你的资料中删除。")
+            }
+        }
+        .alert("Could not update photos", isPresented: Binding(
             get: { photoError != nil }, set: { if !$0 { photoError = nil } }
         )) {
             Button("OK", role: .cancel) {}
         } message: { Text(photoError ?? "") }
-        .fullScreenCover(item: $preview) { photo in
-            FullScreenPhotoViewer(photo: photo) { preview = nil }
+        .fullScreenCover(item: $preview, onDismiss: {
+            if photoToDelete != nil { confirmPhotoDeletion = true }
+        }) { photo in
+            FullScreenPhotoViewer(photo: photo, onClose: { preview = nil }, onRemove: {
+                photoToDelete = photo
+                preview = nil
+            })
         }
         .onDisappear {
             requestingMic = false
@@ -338,7 +366,8 @@ struct ProfileEditor: View {
             HStack {
                 EditorHeading("Add photos", icon: "camera.fill")
                 Spacer()
-                Text("\(draft.photos.count) of \(max(onboarding ? 1 : photoLimit, draft.photos.count)) added")
+                if updatingPhotos { ProgressView().controlSize(.small) }
+                Text("\(draft.photos.count) of \(max(photoLimit, draft.photos.count)) added")
                     .font(.caption2.bold())
                     .foregroundStyle(Theme.peachDeep)
                     .padding(.horizontal, 8)
@@ -348,27 +377,26 @@ struct ProfileEditor: View {
             }
             HStack(spacing: 8) {
                 photoSlot(0)
-                if !onboarding {
-                    VStack(spacing: 8) {
-                        HStack(spacing: 8) {
-                            photoSlot(1)
-                            photoSlot(2)
-                        }
-                        HStack(spacing: 8) {
-                            photoSlot(3)
-                            photoSlot(4)
-                        }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        photoSlot(1)
+                        photoSlot(2)
                     }
-                    .frame(maxWidth: .infinity)
+                    HStack(spacing: 8) {
+                        photoSlot(3)
+                        photoSlot(4)
+                    }
                 }
+                .frame(maxWidth: .infinity)
             }
             .frame(height: 144)
             HStack(spacing: 5) {
                 Image(systemName: "lightbulb.fill").foregroundStyle(Theme.apricot)
                 Text("Tip: Photos with you smiling get more slaps.")
                 Spacer(minLength: 0)
+                // A legacy sixth image is removable, never a new upload slot.
                 if draft.photos.count > photoLimit {
-                    photoSlot(5).frame(width: 54, height: 46)
+                    photoSlot(photoLimit).frame(width: 54, height: 46)
                 }
             }
             .font(.caption2.weight(.medium))
@@ -389,7 +417,7 @@ struct ProfileEditor: View {
             let photo = draft.photos[index]
             Button { preview = photo } label: {
                 Color.clear
-                    .overlay { RemotePhoto(url: photo.url) }
+                    .overlay { RemotePhoto(url: photo.url).id(photo.id) }
                     .clipShape(shape)
                     .contentShape(shape)
                     .overlay { shape.strokeBorder(.white.opacity(0.96), lineWidth: index == 0 ? 2.8 : 1.6) }
@@ -403,19 +431,27 @@ struct ProfileEditor: View {
                                 .padding(8)
                         }
                     }
-                    .overlay(alignment: .bottomTrailing) {
-                        if index == 0 {
-                            Image(systemName: "ellipsis")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(Theme.ink)
-                                .frame(width: 26, height: 26)
-                                .profileControl()
-                                .padding(8)
-                        }
-                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("View photo \(index + 1)")
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    photoToDelete = photo
+                    confirmPhotoDeletion = true
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.bold())
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 22, height: 22)
+                        .profileControl()
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .offset(x: 6, y: -6)
+                .accessibilityLabel("Delete photo \(index + 1)")
+            }
+            .disabled(recorder.isRecording || requestingMic)
         } else {
             Button { showPhotoSources = true } label: {
                 shape.fill(LinearGradient(colors: [Color(hex: 0xDFF1ED), Color(hex: 0xC3E6DF)],
@@ -434,7 +470,7 @@ struct ProfileEditor: View {
                                     GlassRim(shape: Circle(), width: 2)
                                 }
                                 .shadow(color: Theme.peachDeep.opacity(0.18), radius: 3, y: 2)
-                            if index < 5 {
+                            if index < photoLimit {
                                 Text("Add photo")
                                     .font(.caption2.bold())
                                     .lineLimit(1)
@@ -446,7 +482,7 @@ struct ProfileEditor: View {
             }
             .buttonStyle(GelPressStyle())
             .accessibilityLabel("Add a photo")
-            .disabled(recorder.isRecording || requestingMic)
+            .disabled(recorder.isRecording || requestingMic || draft.photos.count >= photoLimit)
         }
     }
 
@@ -679,27 +715,71 @@ struct ProfileEditor: View {
         }
     }
 
-    private func addPhoto(from item: PhotosPickerItem? = nil, cameraImage: UIImage? = nil) async {
+    // Keep unsaved profile fields and recordings intact when the album changes.
+    private func applyPhotos(_ update: PhotoUpdate) {
+        guard var me = session.me, me.id == draft.id else { return }
+        for old in draft.photos where !update.photos.contains(where: { $0.url == old.url }) {
+            PhotoDiskCache.shared.removePhoto(at: old.url)
+        }
+        draft.photos = update.photos
+        me.photos = update.photos
+        if let complete = update.profileComplete { me.profileComplete = complete }
+        if let onboarded = update.onboardingComplete { me.onboardingComplete = onboarded }
+        session.me = me
+    }
+
+    private func syncPhotosAfterError() async {
+        // A lost response can follow a successful write. Re-read before retrying.
+        guard let me = try? await APIClient.shared.me(), me.id == draft.id else { return }
+        applyPhotos(PhotoUpdate(photos: me.photos, profileComplete: me.profileComplete,
+                                onboardingComplete: me.onboardingComplete))
+    }
+
+    private func uploadPhoto(_ image: UIImage) async throws {
+        guard session.me?.id == draft.id else { throw CancellationError() }
+        let jpeg = PhotoCamera.jpeg(from: image)
+        let update = try await APIClient.shared.uploadPhoto(data: jpeg, mime: "image/jpeg")
+        applyPhotos(update)
+    }
+
+    private func addPhotos(_ items: [PhotosPickerItem], cameraImage: UIImage? = nil) async {
         guard !busy, draft.photos.count < photoLimit else { return }
         busy = true
-        defer {
-            busy = false
-            pickerItem = nil
-        }
+        updatingPhotos = true
+        status = nil
+        defer { busy = false; updatingPhotos = false }
         do {
-            var image = cameraImage
-            if let item, let data = try await item.loadTransferable(type: Data.self) {
-                image = UIImage(data: data)
+            if let cameraImage {
+                try await uploadPhoto(cameraImage)
+                return
             }
-            guard let image else {
-                throw APIClientError.message("Could not open this photo.")
+            // Decode and send one at a time, preserving the order chosen in Photos.
+            for item in items {
+                guard draft.photos.count < photoLimit else { break }
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data) else {
+                    throw APIClientError.message("Could not open this photo.")
+                }
+                try await uploadPhoto(image)
             }
-            let jpeg = PhotoCamera.jpeg(from: image)
-            let photos = try await APIClient.shared.uploadPhoto(data: jpeg, mime: "image/jpeg")
-            draft.photos = photos
-            session.me?.photos = photos
         } catch {
+            await syncPhotosAfterError()
             photoError = error.localizedDescription
+        }
+    }
+
+    private func deletePhoto(_ photo: Photo) async {
+        guard !busy, session.me?.id == draft.id, draft.photos.contains(where: { $0.id == photo.id }) else { return }
+        busy = true
+        updatingPhotos = true
+        status = nil
+        defer { busy = false; updatingPhotos = false }
+        do {
+            let update = try await APIClient.shared.deletePhoto(id: photo.id)
+            applyPhotos(update)
+        } catch {
+            await syncPhotosAfterError()
+            if draft.photos.contains(where: { $0.id == photo.id }) { photoError = error.localizedDescription }
         }
     }
 
@@ -801,6 +881,7 @@ struct ProfileEditor: View {
 struct FullScreenPhotoViewer: View {
     let photo: Photo
     let onClose: () -> Void
+    let onRemove: () -> Void
 
     @State private var scale: CGFloat = 1
     @State private var lastScale: CGFloat = 1
@@ -823,6 +904,15 @@ struct FullScreenPhotoViewer: View {
 
             VStack {
                 HStack {
+                    Button(action: onRemove) {
+                        Image(systemName: "trash")
+                            .font(.headline.bold())
+                            .foregroundStyle(Theme.peachDeep)
+                            .frame(width: 44, height: 44)
+                            .jellyPill(tone: .frosted)
+                            .contentShape(Circle())
+                    }
+                    .accessibilityLabel("Delete photo")
                     Spacer()
                     Button(action: onClose) {
                         Image(systemName: "xmark")

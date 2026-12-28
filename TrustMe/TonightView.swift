@@ -38,9 +38,10 @@ struct TonightView: View {
                             } else {
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("体验模式").font(.headline)
-                                    Text("可以查看倒计时和开启提醒。录好语音前不会向你推荐真人，你的资料也不会出现在推荐中。")
+                                    Text("可以查看倒计时和开启提醒。照片和语音都保存后，你的资料才会进入推荐。")
                                         .font(.subheadline)
-                                    Button("去录语音", action: onRecord).buttonStyle(.jellyPrimary)
+                                    Button(account.me?.photos.isEmpty == true ? "去添加照片" : "去录语音", action: onRecord)
+                                        .buttonStyle(.jellyPrimary)
                                     Button("听示例语音", action: onStartSlapping).buttonStyle(.jelly)
                                 }.profileCard()
                             }
@@ -128,7 +129,7 @@ struct TonightView: View {
                             if expired && !loading { Task { await load() } }
                         }
                 }
-                Text(LocalizedStringKey(account.canParticipate ? (session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts.") : "录制语音后即可参与匹配。"))
+                Text(LocalizedStringKey(account.canParticipate ? (session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts.") : "保存照片和语音后即可参与匹配。"))
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
                     .shadow(color: Theme.lagoon.opacity(0.44), radius: 1, y: 1)
