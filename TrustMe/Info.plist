@@ -54,15 +54,15 @@
 	<key>TRUSTME_API_BASE_URL</key>
 	<string>http://127.0.0.1:8787</string>
 	<key>GOOGLE_IOS_CLIENT_ID</key>
-	<string>REPLACE_WITH_GOOGLE_IOS_CLIENT_ID</string>
+	<string>830405922429-l59ag64gvg5amn6u30gqq68bvcil3fjh.apps.googleusercontent.com</string>
 	<key>GOOGLE_REVERSED_CLIENT_ID</key>
-	<string>REPLACE_WITH_GOOGLE_REVERSED_CLIENT_ID</string>
+	<string>com.googleusercontent.apps.830405922429-l59ag64gvg5amn6u30gqq68bvcil3fjh</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>REPLACE_WITH_GOOGLE_REVERSED_CLIENT_ID</string>
+				<string>com.googleusercontent.apps.830405922429-l59ag64gvg5amn6u30gqq68bvcil3fjh</string>
 			</array>
 		</dict>
 	</array>
