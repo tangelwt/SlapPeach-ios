@@ -11,6 +11,16 @@ final class SessionStore: ObservableObject {
     @Published var bootstrapped = false
 
     @Published var restoreError: String?
+    /// Set when Apple/Google verified a new identity that still needs the
+    /// birthdate/gender/preference steps before the account is created.
+    @Published var pendingOAuth: PendingOAuth?
+
+    struct PendingOAuth {
+        let provider: String
+        let identityToken: String
+        let email: String
+        let displayName: String
+    }
     private let tokenKey = "trustme.token"
 
     var isSignedIn: Bool { token != nil && me != nil }
@@ -77,6 +87,54 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    func oauthSignIn(provider: String, identityToken: String) async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            switch try await APIClient.shared.oauthSignIn(provider: provider, identityToken: identityToken) {
+            case .signedIn(let response):
+                try applyAuth(response)
+            case .needsProfile(let email, let displayName):
+                pendingOAuth = PendingOAuth(provider: provider, identityToken: identityToken,
+                                            email: email, displayName: displayName)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func completeOAuthSignUp(displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
+        guard let pending = pendingOAuth else { return }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let result = try await APIClient.shared.oauthSignIn(
+                provider: pending.provider, identityToken: pending.identityToken,
+                profile: ["displayName": displayName,
+                          "birthdate": formatter.string(from: birthdate),
+                          "gender": gender, "interestedIn": interestedIn])
+            if case .signedIn(let response) = result {
+                pendingOAuth = nil
+                try applyAuth(response)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applyAuth(_ response: AuthResponse) throws {
+        try LoginKeychain.write(response.token)
+        token = response.token
+        me = response.user
+        APIClient.shared.token = response.token
+    }
+
     func refreshMe() async {
         do {
             me = try await APIClient.shared.me()
@@ -95,17 +153,14 @@ final class SessionStore: ObservableObject {
         errorMessage = nil
         defer { isBusy = false }
         do {
-            let response = try await work()
-            try LoginKeychain.write(response.token)
-            token = response.token
-            me = response.user
-            APIClient.shared.token = response.token
+            try applyAuth(try await work())
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     private func signOutLocally() {
+        pendingOAuth = nil
         token = nil
         me = nil
         APIClient.shared.token = nil
