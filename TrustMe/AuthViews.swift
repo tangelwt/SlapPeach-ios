@@ -63,20 +63,13 @@ struct WelcomeView: View {
 struct SignInView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var showSignUp = false
-    @State private var email = "jordan@trustme.app"
-    @State private var password = "TrustMe123!"
+    @State private var email = ""
+    @State private var password = ""
 
     var body: some View {
         JellyForm {
             SlapPeachWordmark(style: .profile)
             SocialSignInButtons()
-            VStack(alignment: .leading, spacing: 6) {
-                EditorHeading("Demo account", icon: "person.crop.circle")
-                Text("jordan@trustme.app")
-                Text("TrustMe123!")
-                    .foregroundStyle(.secondary)
-            }
-            .editorCard()
             VStack(alignment: .leading, spacing: 12) {
                 EditorHeading("Sign in", icon: "key.fill")
                 TextField("Email", text: $email)
