@@ -323,7 +323,7 @@ struct SocialSignInButtons: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Text("G").font(.headline.weight(.heavy)).foregroundStyle(Color(red: 0.26, green: 0.52, blue: 0.96))
+                    Image("GoogleG").resizable().scaledToFit().frame(width: 20, height: 20)
                     Text("使用 Google 登录").font(.body.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
