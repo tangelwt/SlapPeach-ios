@@ -56,6 +56,7 @@
 		D31E542256059AB5CD14D187 /* ProfileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViews.swift; sourceTree = "<group>"; };
 		DBB9BB69906AEE5B1CF7565F /* TrustMe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TrustMe.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E635E6AB500A4FE5335E71FB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		AA51C0DE2026122800000001 /* TrustMe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TrustMe.entitlements; sourceTree = "<group>"; };
 		EEB6ED93AB54CB16014C1904 /* VoiceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSupport.swift; sourceTree = "<group>"; };
 		F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF05 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -108,6 +109,7 @@
 				8877F919E6F3DABCF73064DE /* DiscoverView.swift */,
 				2E65E3B10E6E4B66594ADA50 /* Haptics.swift */,
 				E635E6AB500A4FE5335E71FB /* Info.plist */,
+				AA51C0DE2026122800000001 /* TrustMe.entitlements */,
 				AA11BB22CC33DD44EE55FF02 /* Localizable.strings */,
 				AA11BB22CC33DD44EE55FF04 /* InfoPlist.strings */,
 				1DC72B0250B3F42116936CD8 /* LikesYouView.swift */,
@@ -294,6 +296,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = TrustMe/TrustMe.entitlements;
 				INFOPLIST_FILE = TrustMe/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -315,6 +318,7 @@
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
 				GENERATE_INFOPLIST_FILE = NO;
+				CODE_SIGN_ENTITLEMENTS = TrustMe/TrustMe.entitlements;
 				INFOPLIST_FILE = TrustMe/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
