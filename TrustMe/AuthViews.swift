@@ -70,7 +70,7 @@ struct WelcomeView: View {
                         Text("Slap Peach")
                             .font(.system(size: 42, weight: .heavy, design: .rounded))
                             .foregroundStyle(.white)
-                        Text("Swipe less, slap more. Tonight, only one hour.")
+                        Text(authCopy("Hear the vibe. Reveal the face.", "先听感觉，再见真容。"))
                             .font(.body)
                             .foregroundStyle(.white.opacity(0.88))
                             .multilineTextAlignment(.center)
