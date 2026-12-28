@@ -12,7 +12,15 @@ final class VoicePlayer: ObservableObject {
     /// Seconds actually played (pauses excluded). Slap unlocks at 3s,
     /// or at the end for clips shorter than that.
     @Published var playedSeconds: TimeInterval = 0
-    var canSlap: Bool { didPlay || playedSeconds >= 3 }
+    private static let slapThreshold: TimeInterval = 3
+    var canSlap: Bool { didPlay || playedSeconds >= Self.slapThreshold }
+    var secondsUntilSlap: Int {
+        canSlap ? 0 : Int(ceil(Self.slapThreshold - playedSeconds))
+    }
+    static func isShortIntro(_ duration: TimeInterval?) -> Bool {
+        guard let duration, duration > 0 else { return false }
+        return duration < slapThreshold
+    }
     /// Whole seconds left while the intro is playing or paused mid-clip.
     @Published var remainingSeconds = 0
     @Published var durationSeconds = 0
@@ -521,6 +529,9 @@ struct DiscoveryProfileCard<Banner: View>: View {
             .disabled(unlocking)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: player.canSlap) {
+            if player.canSlap { showHint = false }
+        }
         .onChange(of: profile.isLocked) {
             player.stop()
             showHint = false
@@ -530,14 +541,21 @@ struct DiscoveryProfileCard<Banner: View>: View {
     }
 
     @ViewBuilder private var listeningHint: some View {
-        if profile.isLocked && showHint && !player.canSlap {
-            Text("Listen 3s, then Slap to reveal.")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.regularMaterial, in: Capsule())
-                .allowsHitTesting(false)
+        if profile.isLocked && showHint && !player.canSlap && !player.loadFailed {
+            Group {
+                if VoicePlayer.isShortIntro(profile.voiceSeconds) {
+                    Text("Finish listening to Slap")
+                } else {
+                    Text("Just \(player.secondsUntilSlap)s more to Slap")
+                        .monospacedDigit()
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.regularMaterial, in: Capsule())
+            .allowsHitTesting(false)
         }
     }
 

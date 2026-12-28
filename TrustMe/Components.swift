@@ -6,7 +6,8 @@ import SwiftUI
 struct ProfileHeroCard: View {
     let profile: Profile
     var introFinished = false
-    var slapReady = false
+    // Only Discover has a Slap step. Other photo cards unlock on playback.
+    var slapReady: Bool? = nil
     /// Width / height. Discover uses a taller portrait than a square.
     var aspectRatio: CGFloat = 1
     var keepIntroCrop = false
@@ -119,14 +120,22 @@ struct ProfileHeroCard: View {
         }
     }
 
+    private var listeningTitle: LocalizedStringKey {
+        guard let slapReady else { return "Listen to unlock the photo" }
+        if slapReady { return "Feeling it? Slap to see" }
+        if VoicePlayer.isShortIntro(profile.voiceSeconds) { return "Listen to their voice" }
+        return "Listen for three seconds"
+    }
+
     @ViewBuilder
     private var badge: some View {
         if profile.isLocked {
             HStack(spacing: 5) {
-                Image(systemName: slapReady ? "hand.tap.fill" : "lock.fill")
+                Image(systemName: slapReady == true ? "hand.tap.fill" : "lock.fill")
                     .font(.caption2.bold())
-                Text(LocalizedStringKey(slapReady ? "Slap to reveal the photo" : "Listen 3s, then Slap to reveal"))
+                Text(listeningTitle)
                     .font(.caption2.weight(.bold))
+                    .contentTransition(.opacity)
             }
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 10)
