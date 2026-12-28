@@ -36,7 +36,7 @@ struct MainTabView: View {
             case .muse: MuseDatesView(onRecord: { selection = .profile })
             case .discover:
                 if session.canParticipate {
-                    DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight })
+                    DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight }, onOpenMatches: { selection = .matches })
                 } else {
                     VoicePreview(showTonight: { selection = .tonight }, record: { selection = .profile })
                 }
