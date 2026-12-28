@@ -117,6 +117,7 @@ private enum MassPrompt: String, Identifiable {
 
 struct MuseDatesView: View {
     let onRecord: () -> Void
+    let onOpenMatches: () -> Void
     @EnvironmentObject private var session: SessionStore
     @Environment(\.scenePhase) private var phase
     @State private var page = MassPage.live
@@ -210,7 +211,10 @@ struct MuseDatesView: View {
                     Spacer()
                     PeachMark(size: 34)
                 }.padding(.horizontal, 16).foregroundStyle(.white)
-                DiscoverView(tonightPeople: .constant(nil), showTonight: {}, introduction: profile)
+                DiscoverView(tonightPeople: .constant(nil), showTonight: {}, onOpenMatches: {
+                    voice = nil
+                    onOpenMatches()
+                }, introduction: profile)
             }.background(ScreenBackground(page: .discover))
         }
         .alert(item: $prompt) { item in

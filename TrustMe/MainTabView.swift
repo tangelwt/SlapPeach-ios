@@ -33,7 +33,8 @@ struct MainTabView: View {
                 TonightView(onStartSlapping: { selection = .discover },
                             onNearbyLoaded: { tonightPeople = $0 },
                             onRecord: { selection = .profile })
-            case .muse: MuseDatesView(onRecord: { selection = .profile })
+            case .muse:
+                MuseDatesView(onRecord: { selection = .profile }, onOpenMatches: { selection = .matches })
             case .discover:
                 if session.canParticipate {
                     DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight }, onOpenMatches: { selection = .matches })
