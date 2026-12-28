@@ -3,6 +3,7 @@ import SwiftUI
 struct DiscoverHubView: View {
     @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
+    var onOpenMatches: () -> Void = {}
     @EnvironmentObject private var session: SessionStore
     @State private var showPrompts = false
 
@@ -35,7 +36,7 @@ struct DiscoverHubView: View {
                     if showPrompts {
                         PromptsDiscoverView()
                     } else {
-                        DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight)
+                        DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight, onOpenMatches: onOpenMatches)
                     }
                 }
                 .id(session.me?.preferences)
@@ -341,6 +342,7 @@ struct DiscoverView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
+    var onOpenMatches: () -> Void = {}
     var introduction: Profile? = nil
     @State private var profiles: [Profile] = []
     @State private var charmTrigger = 0
@@ -348,6 +350,7 @@ struct DiscoverView: View {
     @State private var sendingReaction = false
     @State private var errorMessage: String?
     @State private var matched: Profile?
+    @State private var slapSentName: String?
     @State private var loading = true
 
     var body: some View {
@@ -377,11 +380,34 @@ struct DiscoverView: View {
 
             if let matched {
                 Color.black.opacity(0.28).ignoresSafeArea()
-                MatchBanner(profile: matched) {
+                MatchBanner(profile: matched, onChat: {
+                    self.matched = nil
+                    if introduction != nil { dismiss() }
+                    onOpenMatches()
+                }) {
                     self.matched = nil
                     if introduction != nil { dismiss() }
                 }
             }
+        }
+        .overlay(alignment: .top) {
+            if let slapSentName {
+                Text("Slap sent to \(slapSentName) — waiting for them to Slap back")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .task(id: slapSentName) {
+            guard slapSentName != nil else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { slapSentName = nil }
         }
         .task { await load() }
     }
@@ -550,6 +576,11 @@ struct DiscoverView: View {
                 if let newMatch {
                     Haptics.matchSucceeded()
                     matched = newMatch
+                } else if reaction == .like {
+                    // A Slap that is not mutual yet must still visibly land;
+                    // silently advancing read as "nothing happened".
+                    withAnimation(.spring) { slapSentName = profile.displayName }
+                    if introduction != nil { dismiss() }
                 } else if introduction != nil {
                     dismiss()
                 }
