@@ -457,9 +457,8 @@
 "Recommendations use only adult profile fields people filled in themselves, such as age, interests, and how they describe their own appearance. Photos are not used. Scores weigh common interests, distance, profile completeness, and age closeness." = "推荐只使用对方自己填写的成人资料，例如年龄、兴趣和外形自述。不使用照片。分数综合共同兴趣、距离、资料完整度和年龄接近程度。";
 "Could not play this intro." = "语音播放失败，请再试一次。";
 "Slap to reveal the photo" = "拍一下揭开照片";
-"Listen, then Slap to reveal" = "听满3秒，拍一下揭开";
-"Listen to the intro, then Slap to reveal." = "先听满3秒，再拍一下揭开。";
-"Listen a little longer, then Slap to reveal." = "再听一下，满3秒就能拍开。";
+"Listen 3s, then Slap to reveal" = "听3秒，拍一下揭开";
+"Listen 3s, then Slap to reveal." = "听3秒，拍一下揭开。";
 
 /* M ass owner actions */
 "No eligible AI date right now. No credits or diamonds used." = "暂时没有双方都符合条件的 AI，不扣次数或钻石。";

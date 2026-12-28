@@ -122,7 +122,7 @@ struct ProfileHeroCard: View {
             HStack(spacing: 5) {
                 Image(systemName: slapReady ? "hand.tap.fill" : "lock.fill")
                     .font(.caption2.bold())
-                Text(LocalizedStringKey(slapReady ? "Slap to reveal the photo" : "Listen, then Slap to reveal"))
+                Text(LocalizedStringKey(slapReady ? "Slap to reveal the photo" : "Listen 3s, then Slap to reveal"))
                     .font(.caption2.weight(.bold))
             }
             .foregroundStyle(Theme.ink)

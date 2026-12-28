@@ -504,7 +504,7 @@ struct VoiceFirstSquareCard<Banner: View>: View {
             if fillsAvailableHeight { Spacer(minLength: 8) }
             banner.padding(.top, fillsAvailableHeight ? 0 : 8)
             if showHint && !player.canSlap {
-                Text("Listen a little longer, then Slap to reveal.")
+                Text("Listen 3s, then Slap to reveal.")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .padding(.top, 8)
