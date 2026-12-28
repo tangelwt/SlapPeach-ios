@@ -306,6 +306,7 @@ struct PreferencesView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     EditorHeading("Safety center", icon: "checkmark.shield.fill")
                     SafetyCards()
+                    LegalSettings().profileCard()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 8) {

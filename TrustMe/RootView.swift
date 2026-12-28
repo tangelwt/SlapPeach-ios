@@ -27,6 +27,8 @@ struct RootView: View {
                 }
             } else if !session.isSignedIn {
                 WelcomeView()
+            } else if session.me?.legal?.accepted != true {
+                LegalReviewScreen().id(session.me?.id)
             } else if session.needsOnboarding, let profile = session.me {
                 ProfileEditor(profile: profile, onboarding: true)
             } else {

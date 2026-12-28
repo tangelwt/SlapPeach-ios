@@ -51,6 +51,10 @@ final class SessionStore: ObservableObject {
     var needsOnboarding: Bool { (me?.onboardingComplete ?? me?.profileComplete) != true }
 
     init() {
+        APIClient.shared.onReviewRequired = { [weak self] credential in
+            guard let self, self.token == credential else { return }
+            self.me?.legal = nil
+        }
         APIClient.shared.onSessionExpired = { [weak self] expired in
             guard let self, self.token == expired else { return }
             self.signOutLocally()
@@ -116,7 +120,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
+    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: Date, gender: String, interestedIn: [String], legal: LegalChoice) async {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -129,7 +133,7 @@ final class SessionStore: ObservableObject {
                 displayName: displayName,
                 birthdate: formatter.string(from: birthdate),
                 gender: gender,
-                interestedIn: interestedIn
+                interestedIn: interestedIn, legal: legal
             )
         }
     }
@@ -203,7 +207,7 @@ final class SessionStore: ObservableObject {
         isBusy = false
     }
 
-    func completeOAuthSignUp(displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
+    func completeOAuthSignUp(displayName: String, birthdate: Date, gender: String, interestedIn: [String], legal: LegalChoice) async {
         guard let pending = pendingOAuth else { return }
         let generation = beginAuthAttempt()
         let formatter = DateFormatter()
@@ -218,7 +222,7 @@ final class SessionStore: ObservableObject {
                 provider: pending.provider, identityToken: pending.identityToken,
                 profile: ["displayName": displayName,
                           "birthdate": formatter.string(from: birthdate),
-                          "gender": gender, "interestedIn": interestedIn])
+                          "gender": gender, "interestedIn": interestedIn, "legal": legal.payload])
             // Backed out while the create request was in flight: drop the
             // late result instead of completing sign-in after cancellation.
             guard isCurrentAttempt(generation) else { return }
@@ -240,9 +244,34 @@ final class SessionStore: ObservableObject {
         APIClient.shared.token = response.token
     }
 
+    func updateLegal(_ choice: LegalChoice) async {
+        guard let token, !isBusy, choice.agreed, choice.matching else { return }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let receipt = try await APIClient.shared.submitLegal(choice)
+            guard token == self.token else { return }
+            me?.legal = receipt.legal
+        } catch {
+            if token == self.token { errorMessage = error.localizedDescription }
+        }
+    }
+
+    func withdrawMatching() async throws {
+        guard let token else { throw APIClientError.sessionExpired }
+        let receipt = try await APIClient.shared.withdrawMatching()
+        guard token == self.token else { return }
+        LocationManager.shared.reset()
+        errorMessage = nil
+        me?.legal = receipt.legal
+    }
+
     func refreshMe() async {
         do {
-            me = try await APIClient.shared.me()
+            let currentToken = token
+            let profile = try await APIClient.shared.me()
+            if token == currentToken { me = profile }
         } catch {
             errorMessage = error.localizedDescription
         }

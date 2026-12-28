@@ -32,12 +32,26 @@ final class APIClient {
         set { tokenLock.withLock { credential = newValue } }
     }
     @MainActor var onSessionExpired: ((String) -> Void)?
+    @MainActor var onReviewRequired: ((String) -> Void)?
 
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: String, gender: String, interestedIn: [String]) async throws -> AuthResponse {
+    func legalRelease() async throws -> LegalRelease {
+        try await get("/legal")
+    }
+
+    func submitLegal(_ choice: LegalChoice) async throws -> LegalReceipt {
+        try await post("/me/legal", body: choice.payload)
+    }
+
+    func withdrawMatching() async throws -> LegalReceipt {
+        try await post("/me/legal/withdraw", body: ["confirm": true])
+    }
+
+    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: String, gender: String, interestedIn: [String], legal: LegalChoice) async throws -> AuthResponse {
         try await post("/auth/signup", body: [
+            "legal": legal.payload,
             "email": email,
             "password": password,
             "emailCode": emailCode,
@@ -332,6 +346,11 @@ final class APIClient {
         guard let http = response as? HTTPURLResponse else { throw APIClientError.invalidResponse }
         if !(200...299).contains(http.statusCode) {
             if let apiError = try? decoder.decode(APIErrorBody.self, from: data) {
+                if http.statusCode == 428, request.url?.path != "/me",
+                   let auth = request.value(forHTTPHeaderField: "Authorization"), auth.hasPrefix("Bearer ") {
+                    let token = String(auth.dropFirst(7))
+                    await MainActor.run { self.onReviewRequired?(token) }
+                }
                 // An expired authenticated request, never a proxy/network error
                 // or a failed login attempt. Discard stale responses after a switch.
                 if http.statusCode == 401, apiError.error == "Sign in required",

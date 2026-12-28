@@ -59,45 +59,10 @@ struct WelcomeView: View {
         NavigationStack {
             ZStack {
                 ScreenBackground()
-                VStack(spacing: 28) {
-                    Spacer()
-                    Image("PeachButton")
-                        .resizable()
-                        .frame(width: 110, height: 110)
-                        .shadow(color: Theme.lagoon.opacity(0.18), radius: 9, y: 7)
-                        .accessibilityHidden(true)
-                    VStack(spacing: 10) {
-                        Text("Slap Peach")
-                            .font(.system(size: 42, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text(authCopy("Hear the vibe. Reveal the face.", "先听感觉，再见真容。"))
-                            .font(.body)
-                            .foregroundStyle(.white.opacity(0.88))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 28)
+                GeometryReader { bounds in
+                    ScrollView(showsIndicators: false) {
+                        welcomeContent.frame(minHeight: bounds.size.height)
                     }
-                    Text("18+ only")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .jellyPill(tone: .frosted)
-                    Spacer()
-                    VStack(spacing: 12) {
-                        SocialSignInButtons()
-                        Button { showSignUp = true } label: {
-                            Text("Create account").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.jellyPrimary)
-                        Button { showSignIn = true } label: {
-                            Text("Sign in").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.jelly)
-                    }
-                    .padding(19)
-                    .jellyGlass(cornerRadius: 30, tone: .clear, rim: 3)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 28)
                 }
             }
             .navigationDestination(isPresented: $showSignIn) { SignInView() }
@@ -105,6 +70,50 @@ struct WelcomeView: View {
             .onChange(of: session.pendingOAuth != nil) { _, pending in
                 if pending { showSignUp = true }
             }
+        }
+    }
+
+    private var welcomeContent: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Image("PeachButton")
+                .resizable()
+                .frame(width: 110, height: 110)
+                .shadow(color: Theme.lagoon.opacity(0.18), radius: 9, y: 7)
+                .accessibilityHidden(true)
+            VStack(spacing: 10) {
+                Text("Slap Peach")
+                    .font(.system(size: 42, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(authCopy("Hear the vibe. Reveal the face.", "先听感觉，再见真容。"))
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.88))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+            }
+            Text("18+ only")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .jellyPill(tone: .frosted)
+            Spacer()
+            VStack(spacing: 12) {
+                SocialSignInButtons()
+                Button { showSignUp = true } label: {
+                    Text("Create account").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.jellyPrimary)
+                Button { showSignIn = true } label: {
+                    Text("Sign in").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.jelly)
+                LegalLinks()
+            }
+            .padding(19)
+            .jellyGlass(cornerRadius: 30, tone: .clear, rim: 3)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 28)
         }
     }
 }
@@ -142,6 +151,7 @@ struct SignInView: View {
             .disabled(session.isBusy)
             Button(authCopy("Forgot password?", "忘记密码？")) { showForgotPassword = true }
                 .buttonStyle(.jelly)
+            LegalLinks()
         }
         .navigationTitle("Sign in")
         .navigationBarTitleDisplayMode(.inline)
@@ -167,7 +177,7 @@ struct ForgotPasswordView: View {
         NavigationStack {
             JellyForm {
                 VStack(alignment: .leading, spacing: 12) {
-                    EditorHeading(authCopy("Reset password", "重置密码"), icon: "key.fill")
+                    EditorHeading(LocalizedStringKey(authCopy("Reset password", "重置密码")), icon: "key.fill")
                     TextField("Email", text: $email)
                         .textInputAutocapitalization(.never).keyboardType(.emailAddress)
                         .autocorrectionDisabled().jellyField()
@@ -241,6 +251,7 @@ struct SignUpView: View {
     @State private var gender: String?
     @State private var interestedIn: Set<String> = []
     @State private var confirmedAdult = false
+    @State private var review = ReviewInput()
     @State private var choosingPreferences = false
     private let calendar = Calendar(identifier: .gregorian)
 
@@ -293,6 +304,7 @@ struct SignUpView: View {
                 gender = nil
                 interestedIn = []
                 confirmedAdult = false
+                review = ReviewInput()
                 choosingPreferences = false
             }
         }
@@ -351,6 +363,7 @@ struct SignUpView: View {
                 EmailCodeField(email: $email, code: $emailCode, purpose: "signup")
             }
             Toggle("I confirm I am 18 or older", isOn: $confirmedAdult).disabled(!adult)
+            LegalLinks()
         }
         .editorCard()
         Button("下一步") {
@@ -382,20 +395,21 @@ struct SignUpView: View {
             }
         }.editorCard()
         MeetingChoices(selection: $interestedIn).editorCard()
+        ReviewFields(input: $review)
         Button(session.isBusy ? "Creating…" : "下一步") {
-            guard let birthdate, let gender, validAccount, !interestedIn.isEmpty else { return }
+            guard let birthdate, let gender, validAccount, !interestedIn.isEmpty, let legal = review.choice else { return }
             Task {
                 if oauth {
                     await session.completeOAuthSignUp(displayName: displayName, birthdate: birthdate,
-                                                      gender: gender, interestedIn: interestedIn.sorted())
+                                                      gender: gender, interestedIn: interestedIn.sorted(), legal: legal)
                 } else {
                     await session.signUp(email: email, password: password, emailCode: emailCode, displayName: displayName,
-                                         birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted())
+                                         birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted(), legal: legal)
                 }
             }
         }
         .buttonStyle(.jellyPrimary)
-        .disabled(session.isBusy || gender == nil || interestedIn.isEmpty)
+        .disabled(session.isBusy || gender == nil || interestedIn.isEmpty || review.choice == nil)
         Button("上一步") { choosingPreferences = false }.buttonStyle(.jelly).disabled(session.isBusy)
     }
 }
@@ -591,5 +605,168 @@ private extension Data {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+}
+
+// Public pages use the same host as the API and never include credentials.
+struct LegalLinks: View {
+    var version: String? = nil
+
+    static func url(_ path: String, version: String? = nil, section: String? = nil) -> URL {
+        var url = APIConfig.baseURL.appendingPathComponent(path)
+        url.append(queryItems: [URLQueryItem(name: "lang", value: authCopy("en", "zh"))])
+        if let version { url.append(queryItems: [URLQueryItem(name: "v", value: version)]) }
+        guard let section, var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url }
+        parts.fragment = section
+        return parts.url ?? url
+    }
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Link(destination: Self.url("terms", version: version)) {
+                Text(authCopy("Terms of Use", "用户协议")).underline()
+            }
+            Link(destination: Self.url("privacy", version: version)) {
+                Text(authCopy("Privacy Policy", "隐私政策")).underline()
+            }
+        }
+        .font(.subheadline.bold())
+        .foregroundStyle(Theme.ink)
+        .tint(Theme.ink)
+        .frame(minHeight: 40)
+    }
+}
+
+private struct ReviewInput {
+    var version: String?
+    var agreed = false
+    var matching = false
+    var choice: LegalChoice? {
+        guard let version, agreed, matching else { return nil }
+        return LegalChoice(version: version, agreed: agreed, matching: matching)
+    }
+}
+
+private struct ReviewFields: View {
+    @EnvironmentObject private var session: SessionStore
+    @Binding var input: ReviewInput
+    @State private var failed = false
+    @State private var loading = false
+
+    private func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let release = try await APIClient.shared.legalRelease()
+            if release.version != input.version { input = ReviewInput(version: release.version) }
+            failed = false
+        } catch {
+            input = ReviewInput()
+            failed = true
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LegalLinks(version: input.version)
+            if let version = input.version {
+                Text(authCopy("Version \(version) · Save a copy on either page.", "版本 \(version) · 打开任一文件即可保存副本。"))
+                    .font(.caption)
+                Toggle(isOn: $input.agreed) {
+                    Text(authCopy("I agree to the Terms of Use and acknowledge that I have read the Privacy Policy.",
+                                  "我同意《用户协议》，并确认已阅读《隐私政策》。"))
+                }
+                Divider()
+                Toggle(isOn: $input.matching) {
+                    Text(authCopy("I explicitly consent to using my gender and who I want to meet for mutual matching.",
+                                  "我明确同意使用我的性别和「想认识谁」进行双向匹配。"))
+                }
+                Text(authCopy("These choices may reveal sexual orientation. Your gender is visible. Your preference list stays private. Withdraw in Preferences. Connecting a personal AI needs separate permission.",
+                              "这些选择可能透露性取向。性别会展示，偏好列表保密。可在偏好设置撤回。连接个人 AI 需另外授权。"))
+                    .font(.footnote)
+            } else if failed {
+                Button(authCopy("Couldn’t load terms. Retry", "未能获取协议版本，点此重试")) {
+                    Task { await load() }
+                }.buttonStyle(.jelly)
+            } else {
+                ProgressView()
+            }
+        }
+        .font(.subheadline)
+        .editorCard()
+        .disabled(session.isBusy || loading)
+        .task { await load() }
+        .onChange(of: session.errorMessage) { _, message in
+            if message != nil { Task { await load() } }
+        }
+    }
+}
+
+struct LegalReviewScreen: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var input = ReviewInput()
+
+    var body: some View {
+        JellyForm {
+            SlapPeachWordmark(style: .profile)
+            Text(authCopy("Review before continuing", "继续前，请确认以下事项"))
+                .font(.title2.bold())
+            ReviewFields(input: $input)
+            if let error = session.errorMessage {
+                Text(error).font(.footnote.bold()).editorCard()
+            }
+            Button(authCopy("Agree and continue", "同意并继续")) {
+                guard let choice = input.choice else { return }
+                Task { await session.updateLegal(choice) }
+            }.buttonStyle(.jellyPrimary).disabled(session.isBusy || input.choice == nil)
+            Button(authCopy("Decline and sign out", "不同意并退出登录")) {
+                Task { await session.signOut() }
+            }.buttonStyle(.jelly).disabled(session.isBusy)
+            LegalContact()
+        }
+    }
+}
+
+private struct LegalContact: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(authCopy("Privacy requests or account deletion", "隐私请求或申请注销账号"))
+            Link("slappeach.app@gmail.com", destination: URL(string: "mailto:slappeach.app@gmail.com")!)
+                .underline().tint(Theme.ink)
+        }.font(.subheadline).editorCard()
+    }
+}
+
+struct LegalSettings: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var confirming = false
+    @State private var submitting = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            LegalLinks(version: session.me?.legal?.version)
+            Link(authCopy("Safer dating tips", "安全交友指南"), destination: LegalLinks.url("terms", section: "section-4"))
+                .font(.subheadline.bold()).tint(Theme.ink)
+            Button(authCopy("Withdraw matching consent", "撤回匹配授权")) { confirming = true }
+                .buttonStyle(.jelly).disabled(submitting)
+            if let failure { Text(failure).font(.footnote) }
+            LegalContact()
+        }
+        .alert(authCopy("Withdraw consent?", "撤回匹配授权？"), isPresented: $confirming) {
+            Button(authCopy("Cancel", "取消"), role: .cancel) {}
+            Button(authCopy("Withdraw", "确认撤回"), role: .destructive) {
+                submitting = true
+                Task {
+                    defer { submitting = false }
+                    do { try await session.withdrawMatching() }
+                    catch { failure = error.localizedDescription }
+                }
+            }
+        } message: {
+            Text(authCopy("New matching will stop. Saved coordinates, the AI key and introduction will be cleared. Existing records remain. You’ll have to consent again to continue.",
+                          "将停止新匹配，清除保存的坐标、AI 密钥和介绍，结束未完成的 AI 对聊。账号和既有记录保留，继续使用需要重新同意。"))
+        }
     }
 }

@@ -23,8 +23,32 @@ struct Preferences: Codable, Hashable {
     var interestedIn: [String]
 }
 
+struct LegalRelease: Decodable {
+    let version: String
+}
+
+struct LegalStatus: Codable, Hashable {
+    let version: String
+    let accepted: Bool
+}
+
+struct LegalReceipt: Decodable {
+    let legal: LegalStatus
+}
+
+struct LegalChoice {
+    let version: String
+    let agreed: Bool
+    let matching: Bool
+    var payload: [String: Any] {
+        ["version": version, "termsAccepted": agreed, "privacyAcknowledged": agreed,
+         "matchingConsent": matching]
+    }
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     let id: String
+    var legal: LegalStatus?
     var displayName: String
     var age: Int
     var gender: String

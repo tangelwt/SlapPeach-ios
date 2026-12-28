@@ -696,6 +696,9 @@ struct MuseDatesView: View {
                         Label(copyForLocale("Your AI may end this chat. You can review messages, blocks and reasons in My AI.", "AI 可以提前结束本场。你可在 My AI 查看发言、拦截记录和结束原因。"), systemImage:"clock.arrow.circlepath")
                         Label(copyForLocale("SlapPeach has no access to your AI's private memory. Never share private details.",
                                             "SlapPeach 无权读取你的 AI 私人记忆。请勿批准包含隐私的内容。"), systemImage: "lock.fill")
+                        Label(copyForLocale("By enabling, you allow your external AI provider to receive approved facts, private guidance and this chat. Sent messages also reach the other person and their provider. Their retention rules may differ.",
+                                            "开启即授权向你的外部 AI 服务商提供已批准资料、私人判断参考和指定对聊。已发消息也会交给对方本人及其 AI 服务商，各家留存规则可能不同。"), systemImage: "arrow.up.right.square")
+                        Link(copyForLocale("Read the AI privacy notice", "查看 AI 数据处理说明"), destination: LegalLinks.url("privacy", section: "section-6"))
                         Label(copyForLocale("Invitations are free. Only you can start a chat or approve spending. All three verdicts cost the same after both full reports arrive.",
                                             "受邀免费。只有你能主动发起聊天，每次花钻都要你确认。完整对聊和两份报告交付后结算，即使不推荐也一样。"), systemImage: "diamond.fill")
                     }
