@@ -460,24 +460,28 @@ enum PassSound {
     }
 }
 
-struct VoiceFirstSquareCard<Banner: View>: View {
+/// Keep one photo, one voice bar and the same layout for the entire profile.
+/// Only switching to another person creates a new card.
+struct DiscoveryProfileCard<Banner: View>: View {
     let profile: Profile
     let onLikeAttempt: () -> Void
     let onPass: () -> Void
+    let onLike: (_ swiped: Bool) -> Void
     let onUnlock: () async -> Void
-    var fillsAvailableHeight = false
     @ViewBuilder var banner: Banner
     @StateObject private var player = VoicePlayer()
     @State private var showHint = false
     @State private var unlocking = false
     @State private var drag = CGSize.zero
+    @State private var showBio = false
+    @ScaledMetric(relativeTo: .subheadline) private var bioHeight: CGFloat = 32
+    private var hasBio: Bool { !profile.isLocked && !profile.bio.isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, introFinished: false, slapReady: player.canSlap, aspectRatio: fillsAvailableHeight ? 0.84 : 1)
+            ProfileHeroCard(profile: profile, slapReady: player.canSlap, aspectRatio: 0.84,
+                            keepIntroCrop: true, captionInset: hasBio ? bioHeight : 0)
                 .animation(.easeInOut(duration: 0.45), value: player.canSlap)
-                .offset(drag)
-                .rotationEffect(.degrees(Double(drag.width / 18)))
                 .overlay {
                     HorizontalSwipeCatcher(
                         onChanged: { width in
@@ -488,6 +492,10 @@ struct VoiceFirstSquareCard<Banner: View>: View {
                         }
                     )
                 }
+                .overlay(alignment: .bottomLeading) { bioPreview }
+                .overlay { listeningHint }
+                .offset(drag)
+                .rotationEffect(.degrees(Double(drag.width / 18)))
                 .highPriorityGesture(swipeGesture)
                 .overlay(alignment: .topLeading) {
                     if drag.width < -40 {
@@ -501,30 +509,74 @@ struct VoiceFirstSquareCard<Banner: View>: View {
                 }
             VoiceBar(player: player, profile: profile)
                 .padding(.top, -VoiceBar.overlap)
-            if fillsAvailableHeight { Spacer(minLength: 8) }
-            banner.padding(.top, fillsAvailableHeight ? 0 : 8)
-            if showHint && !player.canSlap {
-                Text("Listen 3s, then Slap to reveal.")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.top, 8)
-            }
-            if fillsAvailableHeight { Spacer(minLength: 8) }
+            Spacer(minLength: 8)
+            banner
+            Spacer(minLength: 8)
             DiscoveryActions(pass: {
                 player.stop()
                 onPass()
             }, like: {
-                tryLike()
+                tryLike(swiped: false)
             })
-            .padding(.top, fillsAvailableHeight ? 0 : 16)
             .disabled(unlocking)
         }
-        .frame(maxHeight: fillsAvailableHeight ? .infinity : nil, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onChange(of: profile.isLocked) {
+            player.stop()
+            showHint = false
+            drag = .zero
+        }
         .onDisappear { player.stop() }
     }
 
-    func tryLike() {
-        if player.canSlap {
+    @ViewBuilder private var listeningHint: some View {
+        if profile.isLocked && showHint && !player.canSlap {
+            Text("Listen 3s, then Slap to reveal.")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+                .allowsHitTesting(false)
+        }
+    }
+
+    // The server only sends the bio after reveal. Overlay its preview in the
+    // caption instead of inserting a new row that compresses the photo.
+    @ViewBuilder private var bioPreview: some View {
+        if hasBio {
+            Button { showBio = true } label: {
+                HStack {
+                    Text(profile.bio).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.bold())
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(height: bioHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.bottom, VoiceBar.overlap + 9)
+            .sheet(isPresented: $showBio) {
+                ScrollView {
+                    Text(profile.bio)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(24)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private func tryLike(swiped: Bool) {
+        guard !unlocking else { return }
+        if !profile.isLocked {
+            player.stop()
+            onLike(swiped)
+        } else if player.canSlap {
             // Slap is the reveal: hand-slaps-peach animation, haptic,
             // then lift the veil. Pass never triggers any of these.
             onLikeAttempt()
@@ -550,9 +602,10 @@ struct VoiceFirstSquareCard<Banner: View>: View {
     }
 
     private func finishSwipe(_ width: CGFloat, vertical: CGFloat = 0) {
+        guard !unlocking else { drag = .zero; return }
         if width > 90, width > abs(vertical) {
             withAnimation(.spring) { drag = .zero }
-            tryLike()
+            tryLike(swiped: true)
         } else if width < -90, -width > abs(vertical) {
             player.stop()
             withAnimation(.spring) { drag = .zero }

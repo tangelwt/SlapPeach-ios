@@ -9,6 +9,8 @@ struct ProfileHeroCard: View {
     var slapReady = false
     /// Width / height. Discover uses a taller portrait than a square.
     var aspectRatio: CGFloat = 1
+    var keepIntroCrop = false
+    var captionInset: CGFloat = 0
     @State private var photoIndex = 0
     private let frameShape = RoundedRectangle(cornerRadius: 26, style: .continuous)
     private var canBrowse: Bool { !profile.isLocked && profile.photos.count > 1 }
@@ -23,7 +25,8 @@ struct ProfileHeroCard: View {
             .overlay {
                 photo
                     .blur(radius: veiled ? 9 : 0)
-                    .scaleEffect(veiled ? 1.05 : 1)
+                    // Preserve the same overscan on Discover when the blur is removed.
+                    .scaleEffect(keepIntroCrop || veiled ? 1.05 : 1)
             }
             .overlay(alignment: .bottomLeading) { caption }
             .clipShape(frameShape)
@@ -103,7 +106,7 @@ struct ProfileHeroCard: View {
         .foregroundStyle(Theme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.bottom, VoiceBar.overlap + 9)
+        .padding(.bottom, VoiceBar.overlap + 9 + captionInset)
         .background {
             // A soft pool of light beneath the text, fading into the photo.
             ZStack {

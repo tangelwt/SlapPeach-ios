@@ -343,14 +343,12 @@ struct DiscoverView: View {
     let showTonight: () -> Void
     var introduction: Profile? = nil
     @State private var profiles: [Profile] = []
-    @State private var drag = CGSize.zero
     @State private var charmTrigger = 0
     @State private var showingSlap = false
     @State private var sendingReaction = false
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var loading = true
-    @StateObject private var player = VoicePlayer()
 
     var body: some View {
         ZStack {
@@ -386,8 +384,6 @@ struct DiscoverView: View {
             }
         }
         .task { await load() }
-        .onChange(of: profiles.first?.id) { player.stop() }
-        .onDisappear { player.stop() }
     }
 
     private var discoveryContent: some View {
@@ -400,12 +396,8 @@ struct DiscoverView: View {
                 Text("This profile is hidden.")
                     .foregroundStyle(.white)
                     .onAppear { profiles.removeAll { $0.id == profile.id } }
-            } else if let profile = profiles.first, profile.isLocked {
-                lockedDiscoverCard(profile)
-                    .frame(maxHeight: .infinity, alignment: .top)
             } else if let profile = profiles.first {
-                unlockedDiscoverCard(profile)
-                    .frame(maxHeight: .infinity, alignment: .top)
+                discoverCard(profile)
             } else if introduction != nil {
                 Button("Close") { dismiss() }.buttonStyle(.jelly)
             } else if let errorMessage {
@@ -452,12 +444,14 @@ struct DiscoverView: View {
         }
     }
 
-    private func lockedDiscoverCard(_ profile: Profile) -> some View {
-        VoiceFirstSquareCard(profile: profile, onLikeAttempt: playCharm, onPass: {
+    private func discoverCard(_ profile: Profile) -> some View {
+        DiscoveryProfileCard(profile: profile, onLikeAttempt: playCharm, onPass: {
             react(.pass, to: profile)
+        }, onLike: { swiped in
+            react(.like, to: profile, swipe: swiped)
         }, onUnlock: {
             await unlock(profile)
-        }, fillsAvailableHeight: true) {
+        }) {
             nearbyBanner
         }
         .id(profile.id)
@@ -472,99 +466,6 @@ struct DiscoverView: View {
             }
             .buttonStyle(GelPressStyle())
         }
-    }
-
-    private func unlockedDiscoverCard(_ profile: Profile) -> some View {
-        VStack(spacing: 0) {
-            ProfileHeroCard(profile: profile, aspectRatio: 0.84)
-                .id(profile.id)
-                .offset(drag)
-                .rotationEffect(.degrees(Double(drag.width / 18)))
-                .overlay {
-                    HorizontalSwipeCatcher(
-                        onChanged: { width in
-                            guard !sendingReaction else { return }
-                            drag = CGSize(width: width, height: 0)
-                        },
-                        onEnded: { width in
-                            finishUnlockedSwipe(profile, width: width)
-                        }
-                    )
-                }
-                .overlay(alignment: .topTrailing) { photoAccessories(for: profile) }
-                .highPriorityGesture(unlockedSwipe(profile))
-                .overlay(alignment: .topLeading) {
-                    if drag.width < -40 {
-                        stamp("Pass", color: .white)
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if drag.width > 40 {
-                        stamp("Slap", color: Theme.accentWarm)
-                    }
-                }
-                .padding(.horizontal, 18)
-
-            VoiceBar(player: player, profile: profile)
-                .padding(.horizontal, 18)
-                .padding(.top, -VoiceBar.overlap - 8)
-
-            Spacer(minLength: 8)
-
-            nearbyBanner
-                .padding(.horizontal, 18)
-
-            if !profile.bio.isEmpty {
-                Spacer(minLength: 8)
-                Text(profile.bio)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 22)
-            }
-
-            Spacer(minLength: 8)
-
-            DiscoveryActions(pass: { react(.pass, to: profile) },
-                             like: { react(.like, to: profile) })
-                .padding(.horizontal, 18)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private func unlockedSwipe(_ profile: Profile) -> some Gesture {
-        DragGesture(minimumDistance: 18)
-            .onChanged { value in
-                guard !sendingReaction else { return }
-                let translation = value.translation
-                if abs(translation.width) > abs(translation.height) {
-                    drag = CGSize(width: translation.width, height: 0)
-                }
-            }
-            .onEnded { value in
-                finishUnlockedSwipe(profile, width: value.translation.width, vertical: value.translation.height)
-            }
-    }
-
-    private func finishUnlockedSwipe(_ profile: Profile, width: CGFloat, vertical: CGFloat = 0) {
-        guard !sendingReaction else { return }
-        if width > 90, width > abs(vertical) {
-            react(.like, to: profile, swipe: true)
-        } else if width < -90, -width > abs(vertical) {
-            react(.pass, to: profile, swipe: true)
-        } else {
-            withAnimation(.spring) { drag = .zero }
-        }
-    }
-
-    private func stamp(_ text: String, color: Color) -> some View {
-        Text(verbatim: text)
-            .font(.title.bold())
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .foregroundStyle(color)
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(color, lineWidth: 3))
-            .padding(24)
     }
 
     private func load() async {
@@ -621,7 +522,6 @@ struct DiscoverView: View {
         guard reaction == .pass || !profile.isLocked else { return }
         sendingReaction = true
         errorMessage = nil
-        player.stop()
         // Hand-slaps-peach animation and haptic are Slap-only.
         // Pass gets a soft synthesized "oops" and no vibration.
         if reaction == .like { playCharm(); Haptics.peachSlap() }
@@ -645,7 +545,6 @@ struct DiscoverView: View {
                 try await clock.sleep(until: finish)
                 guard profiles.first?.id == profile.id else { return }
                 withAnimation(.spring) {
-                    drag = .zero
                     profiles.removeAll { $0.id == profile.id }
                 }
                 if let newMatch {
@@ -656,7 +555,6 @@ struct DiscoverView: View {
                 }
             } catch {
                 errorMessage = error.localizedDescription
-                drag = .zero
             }
         }
     }
