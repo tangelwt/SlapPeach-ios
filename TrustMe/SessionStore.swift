@@ -14,12 +14,21 @@ final class SessionStore: ObservableObject {
     /// Set when Apple/Google verified a new identity that still needs the
     /// birthdate/gender/preference steps before the account is created.
     @Published var pendingOAuth: PendingOAuth?
+    /// Set when the verified Apple/Google email already owns a password
+    /// account; linking needs the original password as ownership proof.
+    @Published var pendingLink: PendingLink?
 
     struct PendingOAuth {
         let provider: String
         let identityToken: String
         let email: String
         let displayName: String
+    }
+
+    struct PendingLink {
+        let provider: String
+        let identityToken: String
+        let email: String
     }
     private let tokenKey = "trustme.token"
 
@@ -87,21 +96,56 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func oauthSignIn(provider: String, identityToken: String) async {
+    func oauthSignIn(provider: String, identityToken: String, displayName: String? = nil) async {
+        // A fresh attempt supersedes any abandoned one.
+        pendingOAuth = nil
+        pendingLink = nil
         isBusy = true
         errorMessage = nil
         defer { isBusy = false }
         do {
-            switch try await APIClient.shared.oauthSignIn(provider: provider, identityToken: identityToken) {
+            switch try await APIClient.shared.oauthSignIn(
+                provider: provider, identityToken: identityToken, displayName: displayName) {
             case .signedIn(let response):
                 try applyAuth(response)
-            case .needsProfile(let email, let displayName):
+            case .needsProfile(let email, let name):
                 pendingOAuth = PendingOAuth(provider: provider, identityToken: identityToken,
-                                            email: email, displayName: displayName)
+                                            email: email, displayName: name)
+            case .needsLink(let email):
+                pendingLink = PendingLink(provider: provider, identityToken: identityToken,
+                                          email: email)
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func linkOAuth(password: String) async {
+        guard let pending = pendingLink else { return }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let result = try await APIClient.shared.oauthSignIn(
+                provider: pending.provider, identityToken: pending.identityToken,
+                profile: ["linkPassword": password])
+            if case .signedIn(let response) = result {
+                pendingLink = nil
+                try applyAuth(response)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Leaving the third-party sign-up flow abandons the pending identity;
+    /// re-entering registration must start clean, not reuse a stale token.
+    func cancelPendingOAuth() {
+        pendingOAuth = nil
+    }
+
+    func cancelPendingLink() {
+        pendingLink = nil
     }
 
     func completeOAuthSignUp(displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
@@ -161,6 +205,7 @@ final class SessionStore: ObservableObject {
 
     private func signOutLocally() {
         pendingOAuth = nil
+        pendingLink = nil
         token = nil
         me = nil
         APIClient.shared.token = nil

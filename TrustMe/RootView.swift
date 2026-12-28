@@ -36,5 +36,14 @@ struct RootView: View {
         .fontDesign(.rounded)
         .environment(\.locale, Locale(identifier: "zh-Hans"))
         .task { await session.bootstrap() }
+        // Presented once here, above the welcome/sign-in navigation stack,
+        // so the two SocialSignInButtons instances cannot double-present.
+        // Swipe-down abandons the pending link.
+        .sheet(isPresented: Binding(
+            get: { session.pendingLink != nil },
+            set: { if !$0 { session.cancelPendingLink() } }
+        )) {
+            OAuthLinkSheet()
+        }
     }
 }

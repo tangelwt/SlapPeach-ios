@@ -175,6 +175,24 @@ struct SignUpView: View {
                 email = pending.email
             }
         }
+        .onDisappear {
+            // Backing out abandons a pending Apple/Google identity (its
+            // token may expire anyway); a later registration starts clean
+            // instead of silently reusing the old authorization. After a
+            // successful sign-up pendingOAuth is already nil and the local
+            // reset is harmless.
+            if session.pendingOAuth != nil {
+                session.cancelPendingOAuth()
+                displayName = ""
+                email = ""
+                password = ""
+                birthdate = nil
+                gender = nil
+                interestedIn = []
+                confirmedAdult = false
+                choosingPreferences = false
+            }
+        }
         .sheet(isPresented: $choosingDate) {
             NavigationStack {
                 DatePicker("Birthdate", selection: $dateSelection, in: ...Date(), displayedComponents: .date)
@@ -193,7 +211,7 @@ struct SignUpView: View {
                         }
                     }
             }
-            .presentationDetents([.height(330)])
+            .presentationDetents([.medium])
         }
     }
 
@@ -300,7 +318,17 @@ struct SocialSignInButtons: View {
                         session.errorMessage = "Apple 登录失败，请重试。"
                         return
                     }
-                    Task { await session.oauthSignIn(provider: "apple", identityToken: token) }
+                    // Apple returns fullName only on first authorization and
+                    // the id_token carries no name claim; capture it now or
+                    // it is gone and the user has to type it again.
+                    let name = [credential.fullName?.givenName, credential.fullName?.familyName]
+                        .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+                        .filter { !$0.isEmpty }
+                        .joined(separator: " ")
+                    Task {
+                        await session.oauthSignIn(provider: "apple", identityToken: token,
+                                                  displayName: name.isEmpty ? nil : name)
+                    }
                 case .failure(let error):
                     if (error as? ASAuthorizationError)?.code != .canceled {
                         session.errorMessage = "Apple 登录失败，请重试。"
@@ -337,6 +365,43 @@ struct SocialSignInButtons: View {
                 Text(errorMessage).font(.footnote.bold())
             }
         }
+    }
+}
+
+/// Verified email already owns a password account: prove ownership with the
+/// original password instead of merging on email alone. Presented once from
+/// RootView; a wrong password keeps the form open for retry.
+struct OAuthLinkSheet: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var linkPassword = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("绑定已有账号").font(.title2.bold())
+            Text("\(session.pendingLink?.email ?? "") 已有账号。输入原账号密码后，今后可直接用此方式登录，无需重新填写资料。")
+                .font(.body)
+            SecureField("原账号密码", text: $linkPassword)
+                .textContentType(.password)
+                .jellyField()
+            if let errorMessage = session.errorMessage {
+                Text(errorMessage).font(.footnote.bold()).foregroundStyle(.red)
+            }
+            Button(session.isBusy ? "绑定中…" : "绑定并登录") {
+                let password = linkPassword
+                linkPassword = ""
+                Task { await session.linkOAuth(password: password) }
+            }
+            .buttonStyle(.jellyPrimary)
+            .disabled(linkPassword.isEmpty || session.isBusy)
+            Button("取消") {
+                linkPassword = ""
+                session.cancelPendingLink()
+            }
+            .buttonStyle(.jelly)
+            Spacer()
+        }
+        .padding(24)
+        .presentationDetents([.medium])
     }
 }
 
