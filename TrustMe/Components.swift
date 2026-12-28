@@ -170,8 +170,7 @@ struct ProfileHeroCard: View {
                     }
                 }
                 .padding(.top, 11)
-                .padding(.leading, 22)
-                .padding(.trailing, 75)
+                .padding(.horizontal, 22)
                 .allowsHitTesting(false)
             }
         }
