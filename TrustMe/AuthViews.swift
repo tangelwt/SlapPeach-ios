@@ -1,6 +1,8 @@
 import SwiftUI
+import AuthenticationServices
 
 struct WelcomeView: View {
+    @EnvironmentObject private var session: SessionStore
     @State private var showSignIn = false
     @State private var showSignUp = false
 
@@ -33,6 +35,7 @@ struct WelcomeView: View {
                         .jellyPill(tone: .frosted)
                     Spacer()
                     VStack(spacing: 12) {
+                        SocialSignInButtons()
                         Button { showSignUp = true } label: {
                             Text("Create account").frame(maxWidth: .infinity)
                         }
@@ -50,18 +53,23 @@ struct WelcomeView: View {
             }
             .navigationDestination(isPresented: $showSignIn) { SignInView() }
             .navigationDestination(isPresented: $showSignUp) { SignUpView() }
+            .onChange(of: session.pendingOAuth != nil) { _, pending in
+                if pending { showSignUp = true }
+            }
         }
     }
 }
 
 struct SignInView: View {
     @EnvironmentObject private var session: SessionStore
+    @State private var showSignUp = false
     @State private var email = "jordan@trustme.app"
     @State private var password = "TrustMe123!"
 
     var body: some View {
         JellyForm {
             SlapPeachWordmark(style: .profile)
+            SocialSignInButtons()
             VStack(alignment: .leading, spacing: 6) {
                 EditorHeading("Demo account", icon: "person.crop.circle")
                 Text("jordan@trustme.app")
@@ -92,6 +100,10 @@ struct SignInView: View {
         }
         .navigationTitle("Sign in")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showSignUp) { SignUpView() }
+        .onChange(of: session.pendingOAuth != nil) { _, pending in
+            if pending { showSignUp = true }
+        }
     }
 }
 
@@ -140,9 +152,11 @@ struct SignUpView: View {
         return (calendar.dateComponents([.year], from: birthdate, to: Date()).year ?? 0) >= 18
     }
 
+    private var oauth: Bool { session.pendingOAuth != nil }
+
     private var validAccount: Bool {
         displayName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
-        email.contains("@") && password.count >= 8 && adult && confirmedAdult
+        (oauth || (email.contains("@") && password.count >= 8)) && adult && confirmedAdult
     }
 
     var body: some View {
@@ -161,6 +175,12 @@ struct SignUpView: View {
         }
         .navigationTitle("Join Slap Peach")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            if displayName.isEmpty, let pending = session.pendingOAuth {
+                displayName = pending.displayName
+                email = pending.email
+            }
+        }
         .sheet(isPresented: $choosingDate) {
             NavigationStack {
                 DatePicker("Birthdate", selection: $dateSelection, in: ...Date(), displayedComponents: .date)
@@ -203,11 +223,17 @@ struct SignUpView: View {
             if birthdate != nil && !adult {
                 Text("Slap Peach is only for adults 18 and older.").foregroundStyle(.red)
             }
-            TextField("Email", text: $email)
-                .textInputAutocapitalization(.never).keyboardType(.emailAddress)
-                .autocorrectionDisabled().jellyField()
-            SecureField("Password (8+ characters)", text: $password)
-                .textContentType(.newPassword).jellyField()
+            if oauth {
+                Label(session.pendingOAuth?.provider == "apple" ? "已用 Apple 验证" : "已用 Google 验证",
+                      systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(Theme.tealDeep)
+            } else {
+                TextField("Email", text: $email)
+                    .textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                    .autocorrectionDisabled().jellyField()
+                SecureField("Password (8+ characters)", text: $password)
+                    .textContentType(.newPassword).jellyField()
+            }
             Toggle("I confirm I am 18 or older", isOn: $confirmedAdult).disabled(!adult)
         }
         .editorCard()
@@ -243,12 +269,133 @@ struct SignUpView: View {
         Button(session.isBusy ? "Creating…" : "下一步") {
             guard let birthdate, let gender, validAccount, !interestedIn.isEmpty else { return }
             Task {
-                await session.signUp(email: email, password: password, displayName: displayName,
-                                     birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted())
+                if oauth {
+                    await session.completeOAuthSignUp(displayName: displayName, birthdate: birthdate,
+                                                      gender: gender, interestedIn: interestedIn.sorted())
+                } else {
+                    await session.signUp(email: email, password: password, displayName: displayName,
+                                         birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted())
+                }
             }
         }
         .buttonStyle(.jellyPrimary)
         .disabled(session.isBusy || gender == nil || interestedIn.isEmpty)
         Button("上一步") { choosingPreferences = false }.buttonStyle(.jelly).disabled(session.isBusy)
+    }
+}
+
+
+/// Apple + Google sign-in. Apple uses the system button; Google uses a web
+/// auth session (no third-party SDK). Google needs GOOGLE_IOS_CLIENT_ID and
+/// GOOGLE_REVERSED_CLIENT_ID in Info.plist, from the Google Cloud console
+/// iOS OAuth client for app.trustme.TrustMe; until then it reports 待配置.
+struct SocialSignInButtons: View {
+    @EnvironmentObject private var session: SessionStore
+    @State private var google = GoogleSignIn()
+
+    var body: some View {
+        VStack(spacing: 12) {
+            SignInWithAppleButton(.signIn) { request in
+                request.requestedScopes = [.fullName, .email]
+            } onCompletion: { result in
+                switch result {
+                case .success(let authorization):
+                    guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+                          let tokenData = credential.identityToken,
+                          let token = String(data: tokenData, encoding: .utf8) else {
+                        session.errorMessage = "Apple 登录失败，请重试。"
+                        return
+                    }
+                    Task { await session.oauthSignIn(provider: "apple", identityToken: token) }
+                case .failure(let error):
+                    if (error as? ASAuthorizationError)?.code != .canceled {
+                        session.errorMessage = "Apple 登录失败，请重试。"
+                    }
+                }
+            }
+            .signInWithAppleButtonStyle(.black)
+            .frame(height: 50)
+            .clipShape(Capsule())
+            .disabled(session.isBusy)
+
+            Button {
+                google.signIn { result in
+                    switch result {
+                    case .success(let idToken):
+                        Task { await session.oauthSignIn(provider: "google", identityToken: idToken) }
+                    case .failure(let error):
+                        session.errorMessage = error.localizedDescription
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("G").font(.headline.weight(.heavy)).foregroundStyle(Color(red: 0.26, green: 0.52, blue: 0.96))
+                    Text("使用 Google 登录").font(.body.weight(.semibold))
+                }
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(Capsule().fill(Color.white))
+                .foregroundStyle(.black)
+            }
+            .buttonStyle(.plain)
+            .disabled(session.isBusy)
+
+            if let errorMessage = session.errorMessage {
+                Text(errorMessage).font(.footnote.bold())
+            }
+        }
+    }
+}
+
+final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+
+    func signIn(completion: @escaping (Result<String, Error>) -> Void) {
+        let info = Bundle.main.infoDictionary
+        let clientId = (info?["GOOGLE_IOS_CLIENT_ID"] as? String ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        let reversed = (info?["GOOGLE_REVERSED_CLIENT_ID"] as? String ?? "")
+            .trimmingCharacters(in: .whitespaces)
+        guard !clientId.isEmpty, !reversed.isEmpty, !clientId.hasPrefix("REPLACE") else {
+            completion(.failure(APIClientError.message("Google 登录尚未配置，请先用 Apple 或邮箱登录。")))
+            return
+        }
+        let nonce = UUID().uuidString
+        var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: clientId),
+            URLQueryItem(name: "redirect_uri", value: "\(reversed):/oauth2redirect"),
+            URLQueryItem(name: "response_type", value: "id_token"),
+            URLQueryItem(name: "scope", value: "openid email profile"),
+            URLQueryItem(name: "nonce", value: nonce),
+        ]
+        let auth = ASWebAuthenticationSession(url: components.url!, callbackURLScheme: reversed) { url, error in
+            if let error {
+                if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { return }
+                completion(.failure(APIClientError.message("Google 登录失败，请重试。")))
+                return
+            }
+            // id_token comes back in the URL fragment.
+            let fragment = url?.fragment ?? ""
+            let token = fragment.split(separator: "&")
+                .first { $0.hasPrefix("id_token=") }
+                .map { String($0.dropFirst("id_token=".count)) }
+                .flatMap { $0.removingPercentEncoding }
+            if let token, !token.isEmpty {
+                completion(.success(token))
+            } else {
+                completion(.failure(APIClientError.message("Google 登录失败，请重试。")))
+            }
+        }
+        auth.presentationContextProvider = self
+        auth.prefersEphemeralWebBrowserSession = false
+        session = auth
+        auth.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 }
