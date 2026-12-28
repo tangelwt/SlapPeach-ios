@@ -93,8 +93,8 @@ struct MainTabView: View {
 
 /// One continuous band with a straight upper edge behind the floating peach.
 private struct PeachDockShape: Shape {
-    static let ringSize: CGFloat = 56.1
-    static let peachSize: CGFloat = 47.6
+    static let ringSize: CGFloat = 66
+    static let peachSize: CGFloat = 56
     static let lift: CGFloat = 3
 
     func path(in rect: CGRect) -> Path {
@@ -183,8 +183,7 @@ private struct PeachDock: View {
     @Binding var selection: MainTab
 
     var body: some View {
-        // Five equal columns; every icon+label group is centered
-        // vertically in the original 64pt bar, peach included.
+        // Keep the four tabs centered. Only the peach floats above the glass.
         HStack(alignment: .center, spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
@@ -193,7 +192,7 @@ private struct PeachDock: View {
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)
                     .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.58), value: selection)
-                    .offset(y: 0)
+                    .offset(y: -PeachDockShape.lift)
                     .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64)
                     .contentShape(Rectangle())
             }
