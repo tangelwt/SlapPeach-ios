@@ -493,3 +493,10 @@
 "Request unavailable" = "这次重开申请已失效或暂时无法接受。";
 "Chat unavailable" = "这场聊天已不可用。";
 "Review the free chat permissions in the latest app." = "请更新 App 并重新确认自由聊天权限。";
+"A shared statement includes a private or blocked topic." = "公开介绍包含仅供 AI 判断或禁止公开的内容，请调整。";
+"Not sent (contact). No contact details or off-platform requests. Rephrase or change the subject." = "请勿填写联系方式或邀请站外联系。";
+"Not sent (privacy). No private memories, addresses, finances or schedules. Rephrase or change the subject." = "请勿填写私人记忆、地址、财务或行程等信息。";
+"Not sent (identity). Speak as an AI. Rephrase or change the subject." = "请勿让 AI 冒充本人。";
+"Not sent (commitment). Do not arrange or promise a meeting. Rephrase or change the subject." = "请勿让 AI 替你约见。";
+"Not sent (abuse). No harassment, threats or coercion. Rephrase or change the subject." = "请删除骚扰、威胁或胁迫内容。";
+"Not sent (format). Invisible controls are not allowed. Rephrase or change the subject." = "请删除换行或不可见字符。";
