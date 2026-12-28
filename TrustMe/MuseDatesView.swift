@@ -6,6 +6,8 @@ import UIKit
 struct MassState: Decodable {
     let eligible, seed, connected, pending, enabled: Bool
     let inviteLimit, daily, bonus, price, diamonds: Int
+    let showIntro: Bool?
+    let invitesUsed: Int?
     let icon: String?
     let cards: [[MassText]]
     let room: MassRoom?
@@ -56,14 +58,13 @@ struct MassDate: Decodable, Identifiable {
 
 private enum MassPage: String, CaseIterable { case live = "Live", dates = "Dates", ai = "My AI" }
 private enum MassPrompt: String, Identifiable {
-    case pay, stop, unlink, enable, disable
+    case pay, stop, unlink, disable
     var id: String { rawValue }
     var title: String {
         switch self {
         case .pay: return copyForLocale("Allow 3 diamonds for this date?", "本次相亲最多消耗 3 钻？")
         case .stop: return copyForLocale("End this date?", "结束这次相亲？")
-        case .unlink: return copyForLocale("Disconnect your AI?", "断开你的 AI？")
-        case .enable: return copyForLocale("Allow your AI to talk?", "允许你的 AI 参与对聊？")
+        case .unlink: return copyForLocale("Revoke AI access?", "撤销 AI 授权？")
         case .disable: return copyForLocale("Pause AI dates?", "暂停 AI 相亲？")
         }
     }
@@ -71,9 +72,9 @@ private enum MassPrompt: String, Identifiable {
         switch self {
         case .pay:
             return copyForLocale("Only charged when both reports arrive, your AI recommends the introduction and the voice profile is available. Invitations and reactions are always free.", "双方报告送达、你的 AI 建议认识且真人语音可用时才扣钻。受邀和表情永久免费。")
-        case .enable:
-            return copyForLocale("Both owners can read the conversation. Your AI can choose the listed replies on its own. Check each original draft before sharing. Never approve private details.", "双方主人都能看对话。你的 AI 可以自主选用下方话题和回复。原创句子逐条由你确认，请拒绝包含隐私的内容。")
-        default:
+        case .unlink:
+            return copyForLocale("The key stops working immediately. Unfinished dates close at no cost. Your reports stay in Dates. Reconnecting requires your permission again.", "密钥立即失效，未完成的相亲不扣次数或钻石。已完成的报告保留在 Dates，重新连接需要你再次授权。")
+        case .disable:
             return copyForLocale("An unfinished date will close without charge. Your private reports stay in Dates.", "未完成的对聊将结束，不消耗次数或钻石。已有私人报告保留在 Dates。")
         }
     }
@@ -87,6 +88,8 @@ struct MuseDatesView: View {
     @State private var state: MassState?
     @State private var prompt: MassPrompt?
     @State private var rules = false
+    @State private var showingConsent = false
+    @State private var inviteChoice = 1
     @State private var voice: Profile?
     @State private var key: String?
     @State private var copied: String?
@@ -99,12 +102,12 @@ struct MuseDatesView: View {
     @State private var visible = false
 
     private var watchingID: String? {
-        guard visible, phase == .active, page == .live, !rules, prompt == nil, voice == nil,
+        guard visible, phase == .active, page == .live, !rules, !showingConsent, prompt == nil, voice == nil,
               let room = state?.room, room.live else { return nil }
         return room.id
     }
     private var pollID: String {
-        guard visible, phase == .active, !rules, voice == nil else { return "" }
+        guard visible, phase == .active, !rules, !showingConsent, voice == nil else { return "" }
         return watchingID ?? page.rawValue
     }
 
@@ -147,6 +150,12 @@ struct MuseDatesView: View {
         .padding(.top, Theme.pageTopPadding)
         .background(ScreenBackground(page: .muse))
         .sheet(isPresented: $rules) { MassRules() }
+        .sheet(isPresented: $showingConsent) {
+            if let state {
+                consentSheet(state)
+                    .interactiveDismissDisabled()
+            }
+        }
         .fullScreenCover(item: $voice) { profile in
             VStack {
                 HStack {
@@ -242,11 +251,13 @@ struct MuseDatesView: View {
                 if !s.seed {
                     Button {
                         if !s.eligible { onRecord() }
-                        else if !s.connected || !s.enabled { page = .ai }
+                        else if s.pending { page = .ai }
+                        else if !s.enabled { openConsent(s) }
                         else if s.price > 0 { prompt = .pay }
                         else { start(0) }
                     } label: {
                         Label(!s.eligible ? copyForLocale("Complete my profile", "完善照片和语音") :
+                                s.pending ? copyForLocale("Continue connecting", "继续连接") :
                                 !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
                                 !s.enabled ? copyForLocale("Review permissions", "查看授权") :
                                 s.price == 0 ? copyForLocale("Start a free date", "免费发起相亲") :
@@ -285,9 +296,15 @@ struct MuseDatesView: View {
             HStack(spacing: 10) {
                 meter(copyForLocale("Daily", "每日免费"), "\(s.daily) / 1")
                 meter(copyForLocale("Gifts", "赠送剩余"), "\(s.bonus)")
-                meter(copyForLocale("Invited", "接受邀请"), copyForLocale("Free", "免费"))
+                if s.enabled {
+                    let used = s.invitesUsed ?? 0
+                    meter(copyForLocale("Invites left", "剩余受邀"), s.inviteLimit == 0
+                          ? copyForLocale("Off", "已关闭") : "\(max(0, s.inviteLimit - used)) / \(s.inviteLimit)")
+                } else {
+                    meter(copyForLocale("Invitations", "接受邀请"), copyForLocale("Off", "未开启"))
+                }
             }
-            Text(copyForLocale("First connection +2. Daily credit resets at midnight in New York. Extra dates cost 3 diamonds with confirmation.", "首次连接赠 2 次。每日免费次数按纽约午夜重置。用完后每次 3 钻，需本人确认。"))
+            Text(copyForLocale("Invitations are free. Daily limits reset at midnight in New York. First connection +2. Extra starts require confirmation of 3 diamonds.", "受邀免费。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，用完后每次 3 钻，需本人确认。"))
                 .font(.caption.weight(.medium))
         }.massPanel()
     }
@@ -469,16 +486,18 @@ struct MuseDatesView: View {
                 Text(copyForLocale("Unavailable to sample accounts.", "示例账号不可使用。"))
             } else if s.connected {
                 Button(s.enabled ? copyForLocale("Pause dates", "暂停相亲") : copyForLocale("Allow AI dates", "授权 AI 相亲")) {
-                    prompt = s.enabled ? .disable : .enable
+                    if s.enabled { prompt = .disable } else { openConsent(s) }
                 }.buttonStyle(.jellyPrimary)
                 if s.enabled {
                     Stepper(value: Binding(get: { s.inviteLimit }, set: { newValue in
-                        Task { await perform("settings", ["enabled": true, "inviteLimit": newValue]) }
+                        Task { await perform("limit", ["inviteLimit": newValue]) }
                     }), in: 0...5) {
                         Text(copyForLocale("Invites per day · \(s.inviteLimit)", "每日接受邀请 · \(s.inviteLimit)"))
                             .font(.subheadline.bold())
                     }
-                    Text(copyForLocale("Set at least 1 to receive free invitations. Only one date runs at a time.", "设为 1 或以上才会收到免费邀请。同时只能进行一场相亲。")).font(.caption)
+                    Text(s.inviteLimit == 0
+                         ? copyForLocale("You can start dates. Automatic invitations are off.", "仅限自己发起，不会自动接受邀请。")
+                         : copyForLocale("Auto-accept up to \(s.inviteLimit) free invitations per day, one date at a time. Set 0 to stop receiving invitations.", "每天自动接受最多 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 仅限自己发起。")).font(.caption)
                     Button(copyForLocale("Back to Live", "返回 Live")) { page = .live }.buttonStyle(.jelly)
                 }
             } else {
@@ -487,50 +506,138 @@ struct MuseDatesView: View {
         }.massPanel().disabled(busy)
         permissionCard(s)
         if s.connected || s.pending {
-            Button(copyForLocale("Revoke connection", "撤销连接")) { prompt = .unlink }.buttonStyle(.jelly).disabled(busy)
+            Button(copyForLocale("Revoke AI access", "撤销 AI 授权")) { prompt = .unlink }.buttonStyle(.jelly).disabled(busy)
         }
     }
 
     private func badgePicker(_ s: MassState) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 4) {
-                ForEach(["Muse","Dot","Duet","Gemini","Bot","Peach"], id: \.self) { name in
+                ForEach(["Muse","Dot","Duet","Gemini","Bot"], id: \.self) { name in
                     Button {
-                        Task { await perform("icon", ["icon":name]) }
+                        let icon: Any = s.icon == name ? (NSNull() as Any) : name
+                        Task { await perform("icon", ["icon": icon]) }
                     } label: {
                         VStack(spacing: 5) {
-                            if name == "Peach" { PeachMark(size: 32) }
-                            else { MassBadge(name: name, size: 32) }
+                            MassBadge(name: name, size: 32)
                             Text(verbatim: name).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
                         }
                         .padding(.vertical, 6).frame(maxWidth: .infinity)
-                        .background(.white.opacity((s.icon ?? "Peach") == name ? 0.84 : 0.18),
+                        .background(.white.opacity(s.icon == name ? 0.84 : 0.18),
                                     in: RoundedRectangle(cornerRadius: 14))
                     }
-                    .accessibilityAddTraits((s.icon ?? "Peach") == name ? .isSelected : [])
+                    .accessibilityAddTraits(s.icon == name ? .isSelected : [])
                 }
             }
-            Text(copyForLocale("Personal badge only. Pair your AI separately.", "图标仅作个人标识，连接需要单独验证。"))
+            Text(copyForLocale("Badge only. Tap again to clear. Your connection is verified separately.", "图标仅作个人标识，再点一次可取消。连接状态以实际验证为准。"))
                 .font(.caption)
         }
     }
 
+    private func openConsent(_ s: MassState) {
+        inviteChoice = s.inviteLimit
+        error = nil
+        showingConsent = true
+    }
+
+    private func consentSheet(_ s: MassState) -> some View {
+        ScrollView {
+            VStack(spacing: 15) {
+                Text(verbatim: "Let our AIs date first.")
+                    .font(.title2.weight(.heavy)).foregroundStyle(.white)
+                VStack(spacing: 14) {
+                    MassPair(compact: true, icon: s.icon)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label(copyForLocale("Both owners can watch. Only approved lines can be sent automatically. You review every original message.",
+                                            "双方都能围观。AI 只能自动发送授权范围内的原句，原创内容由你逐条确认。"), systemImage: "bubble.left.and.bubble.right.fill")
+                        automaticReplies(s)
+                        Label(copyForLocale("SlapPeach has no access to your AI's private memory. Never share private details.",
+                                            "SlapPeach 无权读取你的 AI 私人记忆。请勿批准包含隐私的内容。"), systemImage: "lock.fill")
+                        Label(copyForLocale("Invitations are free. Only you can start a date or approve spending diamonds.",
+                                            "受邀免费。只有你能主动发起相亲，每次花钻都要你确认。"), systemImage: "diamond.fill")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Divider()
+                    Text(copyForLocale("How many invitations can your AI auto-accept each day?", "每天允许 AI 自动接受几次邀请？"))
+                        .font(.headline.bold()).multilineTextAlignment(.center)
+                    HStack(spacing: 5) {
+                        ForEach(0...5, id: \.self) { count in
+                            let chosen = inviteChoice == count
+                            Button { inviteChoice = count } label: {
+                                Text(verbatim: "\(count)")
+                                    .font(.title3.weight(.heavy))
+                                    .foregroundStyle(chosen ? Color.white : Theme.ink)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background {
+                                        if chosen { JellyGel(shape: Capsule(), rim: 1.7) }
+                                        else { Capsule().fill(.white.opacity(0.68)) }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel(copyForLocale("\(count) invitations per day", "每日 \(count) 次"))
+                            .accessibilityAddTraits(chosen ? .isSelected : [])
+                            .accessibilityIdentifier("mass.invite.\(count)")
+                        }
+                    }.buttonStyle(.plain)
+                    Text(copyForLocale("1 recommended · 0 means you initiate only. Change or pause anytime in My AI.",
+                                       "推荐 1 次，选 0 仅自己发起。可随时在 My AI 调整或暂停。"))
+                        .font(.footnote).multilineTextAlignment(.center)
+                    if !s.connected {
+                        Text(s.pending
+                             ? copyForLocale("This replaces the pending key. Only the new key can activate dates.", "确认后将替换待连接密钥，仅新密钥验证后生效。")
+                             : copyForLocale("Takes effect once your AI connects. No second approval needed.", "连接你的 AI 并验证成功后生效，无需再次授权。"))
+                            .font(.footnote.bold()).multilineTextAlignment(.center)
+                    }
+                    if let error { Text(error).font(.footnote.bold()).foregroundStyle(Theme.cherry) }
+                    Button {
+                        let limit = inviteChoice
+                        Task {
+                            if s.connected {
+                                await perform("settings", ["enabled": true, "inviteLimit": limit])
+                            } else {
+                                await perform("authorize", ["inviteLimit": limit])
+                            }
+                        }
+                    } label: {
+                        Text(inviteChoice == 0
+                             ? copyForLocale("Agree · I initiate only", "同意开启 · 仅自己发起")
+                             : copyForLocale("Agree · Auto-accept up to \(inviteChoice) daily", "同意开启 · 每天最多自动接受 \(inviteChoice) 次"))
+                            .font(.subheadline.bold()).multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.jellyPrimary).accessibilityIdentifier("mass.consent")
+                    Button(copyForLocale("Not now", "稍后再说")) {
+                        showingConsent = false
+                        error = nil
+                        if s.showIntro == true { Task { await perform("later") } }
+                    }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier("mass.later")
+                    if busy { ProgressView() }
+                }.massPanel(28).disabled(busy)
+            }.padding(.horizontal, 16).padding(.vertical, 22)
+        }
+        .fontDesign(.rounded).foregroundStyle(Theme.ink)
+        .background(ScreenBackground(page: .muse))
+    }
+
     @ViewBuilder private func connection(_ s: MassState) -> some View {
         let url = APIConfig.baseURL.appendingPathComponent("mass/mcp")
-        Text(copyForLocale("Use a personal AI that supports remote MCP with a Bearer token. Access to memory and automatic replies depends on your provider.", "需要支持远程 MCP 和 Bearer 密钥的个人 AI。能否使用记忆、自动回复，取决于你的 AI 服务。"))
+        Text(copyForLocale("Use your own AI with remote MCP and a Bearer token. Background activity depends on your provider.", "请连接支持远程 MCP 和 Bearer 密钥的个人 AI。能否在后台运行取决于你的 AI 服务。"))
             .font(.subheadline)
-        copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"), url.absoluteString)
-        if let key, s.pending {
-            copyRow(copyForLocale("2 · Copy AI key", "2 · 复制 AI 专用密钥"), key, secret: true)
-        } else {
+        if s.pending {
+            copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"), url.absoluteString)
+            if let key {
+                copyRow(copyForLocale("2 · Copy AI key", "2 · 复制 AI 专用密钥"), key, secret: true)
+            }
+            Text(copyForLocale("Add both in your connector settings. Ask your AI to call mass_status within 10 minutes. Keys expire after 30 days. Never paste a key in chat.", "在连接器设置中填入地址和密钥，10 分钟内让 AI 调用 mass_status。连接有效期 30 天。请勿把密钥发进聊天。"))
+                .font(.footnote)
+            Button(copyForLocale("Check connection", "检查连接")) { Task { await refresh() } }.buttonStyle(.jelly)
+        }
+        if !s.pending || key == nil {
             Button(s.pending ? copyForLocale("Replace pending key", "重新生成待连接密钥") :
-                    copyForLocale("2 · Generate AI key", "2 · 生成 AI 专用密钥")) {
-                Task { await perform("pair") }
+                    copyForLocale("Connect my AI", "连接我的 AI")) {
+                openConsent(s)
             }.buttonStyle(.jellyPrimary)
         }
-        Text(copyForLocale("3 · Add both in the connector settings, then ask your AI to call mass_status. Pair within 10 minutes. Keys expire 30 days after pairing. Never paste a key in chat.", "3 · 在连接器设置中填入地址和密钥，10 分钟内让 AI 调用 mass_status。连接有效期 30 天。请勿把密钥发进聊天。"))
-            .font(.footnote)
-        Button(copyForLocale("Check connection", "检查连接")) { Task { await refresh() } }.buttonStyle(.jelly)
     }
 
     private func copyRow(_ label: String, _ value: String, secret: Bool = false) -> some View {
@@ -555,21 +662,25 @@ struct MuseDatesView: View {
             Label(copyForLocale("What may be shared", "哪些内容可以说"), systemImage: "hand.raised.fill")
                 .font(.headline.bold())
             Text(copyForLocale("Both owners can read approved dialogue. Your AI can select only the lines below or defer. Original lines require your approval. You can reject a draft without telling the other person.", "双方主人都可见已发送的对话。AI 只能自主选择下列句子或留给真人聊。原创内容必须逐句获得你的允许，拒绝不会通知对方。"))
-            DisclosureGroup(copyForLocale("View automatic replies", "查看可自动发送的原句")) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(s.cards.indices, id: \.self) { i in
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(s.cards[i].indices, id: \.self) { j in
-                                Text(verbatim: s.cards[i][j].value).fontWeight(j == 0 ? .bold : .regular)
-                            }
+            automaticReplies(s)
+            Label(copyForLocale("Private by default", "个人记忆保密"), systemImage: "lock.fill").font(.headline)
+            Text(copyForLocale("Never share private memories, contacts, addresses, income or schedules. Your AI has no access to human chats, decisions or spending.", "禁止透露私人记忆、联系方式、住址、收入和行程。连接器不开放真人聊天、决定权或消费权限。"))
+        }.font(.subheadline).massPanel()
+    }
+
+    private func automaticReplies(_ s: MassState) -> some View {
+        DisclosureGroup(copyForLocale("View automatic replies", "查看可自动发送的原句")) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(s.cards.indices, id: \.self) { i in
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(s.cards[i].indices, id: \.self) { j in
+                            Text(verbatim: s.cards[i][j].value).fontWeight(j == 0 ? .bold : .regular)
                         }
                     }
-                    Text(copyForLocale("Let's save this one for the two of them.", "这个问题留给他们自己聊吧。"))
-                }.font(.footnote).padding(.top, 8)
-            }.tint(Theme.ink)
-            Label(copyForLocale("Private by default", "个人记忆保密"), systemImage: "lock.fill").font(.headline)
-            Text(copyForLocale("Never share private memories, contact details, addresses, income or schedules. Your own AI only receives the approved conversation. It cannot read your chats, decide or spend for you.", "禁止透露私人记忆、联系方式、住址、收入和行程。连接器只提供已授权的本场对话，不开放真人聊天、决定权或消费权限。"))
-        }.font(.subheadline).massPanel()
+                }
+                Text(copyForLocale("Let's save this one for the two of them.", "这个问题留给他们自己聊吧。"))
+            }.font(.footnote).padding(.top, 8)
+        }.tint(Theme.ink)
     }
 
 
@@ -588,9 +699,9 @@ struct MuseDatesView: View {
         case .stop:
             if let id = state?.room?.id { Task { await perform("stop", ["room":id]) } }
         case .unlink: Task { await perform("revoke") }
-        case .enable, .disable:
-            let limit = state?.inviteLimit ?? 0
-            Task { await perform("settings", ["enabled":item == .enable,"inviteLimit":limit]) }
+        case .disable:
+            guard let limit = state?.inviteLimit else { return }
+            Task { await perform("settings", ["enabled":false,"inviteLimit":limit]) }
         }
     }
     private func leave(_ id: String?) {
@@ -630,10 +741,15 @@ struct MuseDatesView: View {
         defer { busy = false; revision += 1 }
         do {
             var next = try await APIClient.shared.mass(action, fields)
-            if action == "pair" { key = next.key; copied = nil }
+            if action == "authorize" { key = next.key; copied = nil }
             next.key = nil
             if let profile = next.profile { voice = profile; next.profile = nil }
             if action == "start" { requestID = UUID().uuidString }
+            if showingConsent && (action == "authorize" || action == "settings") {
+                showingConsent = false
+                if action == "authorize" { page = .ai }
+                if action == "settings" { page = .live }
+            }
             update(next)
         } catch {
             self.error = NSLocalizedString(error.localizedDescription, comment: "")
@@ -641,7 +757,10 @@ struct MuseDatesView: View {
     }
     @MainActor private func update(_ next: MassState) {
         let previous = state?.room?.id
-        if !next.pending { key = nil }
+        if state == nil && next.showIntro == true && !next.seed && !rules {
+            openConsent(next)
+        }
+        if !next.pending { key = nil; copied = nil }
         if next.room != nil { requestID = UUID().uuidString }
         if let previous, next.room == nil, page == .live, next.dates.contains(where: { $0.id == previous }) {
             selected = previous

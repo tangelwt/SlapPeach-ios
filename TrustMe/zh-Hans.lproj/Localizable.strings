@@ -478,5 +478,8 @@
 "Both owners must be watching." = "两位主人同时围观时才能发送表情。";
 "Give it a moment" = "发得有点快，稍等一下。";
 "Pair your AI first." = "请先连接自己的 AI。";
+"Enable AI dates first." = "相亲已暂停，请刷新后重新确认授权。";
+"Disconnect the current AI first." = "已有 AI 连接，请先撤销原授权。";
+"Invalid permissions" = "请选择 0 至 5 次每日邀请上限。";
 "Decision already recorded" = "已经保存过决定了。";
 "No draft to review" = "这句内容已经处理。";
