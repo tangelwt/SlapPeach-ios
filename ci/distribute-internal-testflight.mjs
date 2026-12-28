@@ -139,6 +139,10 @@ async function run() {
           if (ready.has(internalState)) {
             let allAssigned = true;
             for (const { group } of matches) {
+              if (group.attributes.hasAccessToAllBuilds) {
+                console.log(`Internal group ${group.attributes.name} has access to all builds; no assignment needed.`);
+                continue;
+              }
               const assigned = await api.list(`/v1/betaGroups/${group.id}/relationships/builds`);
               if (assigned.some(({ id }) => id === build.id)) {
                 console.log(`TrustMe ${MARKETING_VERSION} (${BUILD_NUMBER}) is already assigned to internal group ${group.attributes.name}.`);
