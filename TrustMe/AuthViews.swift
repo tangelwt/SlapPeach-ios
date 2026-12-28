@@ -320,11 +320,12 @@ struct SocialSignInButtons: View {
                     }
                     // Apple returns fullName only on first authorization and
                     // the id_token carries no name claim; capture it now or
-                    // it is gone and the user has to type it again.
-                    let name = [credential.fullName?.givenName, credential.fullName?.familyName]
-                        .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-                        .filter { !$0.isEmpty }
-                        .joined(separator: " ")
+                    // it is gone and the user has to type it again. First
+                    // name only: this becomes the public display name on a
+                    // dating app, so never prefill the surname -- the user
+                    // can add it themselves in the First name field.
+                    let name = credential.fullName?.givenName?
+                        .trimmingCharacters(in: .whitespaces) ?? ""
                     Task {
                         await session.oauthSignIn(provider: "apple", identityToken: token,
                                                   displayName: name.isEmpty ? nil : name)

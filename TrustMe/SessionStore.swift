@@ -31,6 +31,20 @@ final class SessionStore: ObservableObject {
         let email: String
     }
     private let tokenKey = "trustme.token"
+    /// Generation of the current auth attempt. Cancelling (backing out of
+    /// sign-up, dismissing the link sheet) bumps it, so a request that was
+    /// already in flight cannot sign the user in after they cancelled:
+    /// its late result is stale and dropped.
+    private var authGeneration = 0
+
+    private func beginAuthAttempt() -> Int {
+        authGeneration += 1
+        return authGeneration
+    }
+
+    private func isCurrentAttempt(_ generation: Int) -> Bool {
+        generation == authGeneration
+    }
 
     var isSignedIn: Bool { token != nil && me != nil }
     var canParticipate: Bool { me?.canParticipate == true }
@@ -98,14 +112,17 @@ final class SessionStore: ObservableObject {
 
     func oauthSignIn(provider: String, identityToken: String, displayName: String? = nil) async {
         // A fresh attempt supersedes any abandoned one.
+        let generation = beginAuthAttempt()
         pendingOAuth = nil
         pendingLink = nil
         isBusy = true
         errorMessage = nil
-        defer { isBusy = false }
+        defer { if isCurrentAttempt(generation) { isBusy = false } }
         do {
-            switch try await APIClient.shared.oauthSignIn(
-                provider: provider, identityToken: identityToken, displayName: displayName) {
+            let result = try await APIClient.shared.oauthSignIn(
+                provider: provider, identityToken: identityToken, displayName: displayName)
+            guard isCurrentAttempt(generation) else { return }
+            switch result {
             case .signedIn(let response):
                 try applyAuth(response)
             case .needsProfile(let email, let name):
@@ -116,59 +133,79 @@ final class SessionStore: ObservableObject {
                                           email: email)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if isCurrentAttempt(generation) {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     func linkOAuth(password: String) async {
         guard let pending = pendingLink else { return }
+        let generation = beginAuthAttempt()
         isBusy = true
         errorMessage = nil
-        defer { isBusy = false }
+        defer { if isCurrentAttempt(generation) { isBusy = false } }
         do {
             let result = try await APIClient.shared.oauthSignIn(
                 provider: pending.provider, identityToken: pending.identityToken,
                 profile: ["linkPassword": password])
+            // Cancelled while the bind request was in flight: the late
+            // success must not sign the user in anyway.
+            guard isCurrentAttempt(generation) else { return }
             if case .signedIn(let response) = result {
                 pendingLink = nil
                 try applyAuth(response)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if isCurrentAttempt(generation) {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     /// Leaving the third-party sign-up flow abandons the pending identity;
     /// re-entering registration must start clean, not reuse a stale token.
     func cancelPendingOAuth() {
+        // Invalidate any in-flight auth request first: its late result
+        // (even a success) belongs to the abandoned attempt.
+        authGeneration += 1
         pendingOAuth = nil
+        isBusy = false
     }
 
     func cancelPendingLink() {
+        authGeneration += 1
         pendingLink = nil
+        isBusy = false
     }
 
     func completeOAuthSignUp(displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
         guard let pending = pendingOAuth else { return }
+        let generation = beginAuthAttempt()
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         isBusy = true
         errorMessage = nil
-        defer { isBusy = false }
+        defer { if isCurrentAttempt(generation) { isBusy = false } }
         do {
             let result = try await APIClient.shared.oauthSignIn(
                 provider: pending.provider, identityToken: pending.identityToken,
                 profile: ["displayName": displayName,
                           "birthdate": formatter.string(from: birthdate),
                           "gender": gender, "interestedIn": interestedIn])
+            // Backed out while the create request was in flight: drop the
+            // late result instead of completing sign-in after cancellation.
+            guard isCurrentAttempt(generation) else { return }
             if case .signedIn(let response) = result {
                 pendingOAuth = nil
                 try applyAuth(response)
             }
         } catch {
-            errorMessage = error.localizedDescription
+            if isCurrentAttempt(generation) {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -193,17 +230,23 @@ final class SessionStore: ObservableObject {
     }
 
     private func authenticate(_ work: () async throws -> AuthResponse) async {
+        let generation = beginAuthAttempt()
         isBusy = true
         errorMessage = nil
-        defer { isBusy = false }
+        defer { if isCurrentAttempt(generation) { isBusy = false } }
         do {
-            try applyAuth(try await work())
+            let response = try await work()
+            guard isCurrentAttempt(generation) else { return }
+            try applyAuth(response)
         } catch {
-            errorMessage = error.localizedDescription
+            if isCurrentAttempt(generation) {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     private func signOutLocally() {
+        authGeneration += 1
         pendingOAuth = nil
         pendingLink = nil
         token = nil
