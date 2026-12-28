@@ -1,5 +1,6 @@
 import SwiftUI
 import AuthenticationServices
+import CryptoKit
 
 struct WelcomeView: View {
     @EnvironmentObject private var session: SessionStore
@@ -344,22 +345,24 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
 
     func signIn(completion: @escaping (Result<String, Error>) -> Void) {
         let info = Bundle.main.infoDictionary
-        let clientId = (info?["GOOGLE_IOS_CLIENT_ID"] as? String ?? "")
-            .trimmingCharacters(in: .whitespaces)
-        let reversed = (info?["GOOGLE_REVERSED_CLIENT_ID"] as? String ?? "")
-            .trimmingCharacters(in: .whitespaces)
+        let clientId = (info?["GOOGLE_IOS_CLIENT_ID"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        let reversed = (info?["GOOGLE_REVERSED_CLIENT_ID"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !clientId.isEmpty, !reversed.isEmpty, !clientId.hasPrefix("REPLACE") else {
             completion(.failure(APIClientError.message("Google 登录尚未配置，请先用 Apple 或邮箱登录。")))
             return
         }
-        let nonce = UUID().uuidString
+        // Authorization code + PKCE (Google rejects response_type=id_token for iOS clients).
+        let verifier = Self.randomURLSafe(64)
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URLEncodedString()
+        let redirectURI = "\(reversed):/oauth2redirect"
         var components = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
         components.queryItems = [
             URLQueryItem(name: "client_id", value: clientId),
-            URLQueryItem(name: "redirect_uri", value: "\(reversed):/oauth2redirect"),
-            URLQueryItem(name: "response_type", value: "id_token"),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "response_type", value: "code"),
             URLQueryItem(name: "scope", value: "openid email profile"),
-            URLQueryItem(name: "nonce", value: nonce),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
         let auth = ASWebAuthenticationSession(url: components.url!, callbackURLScheme: reversed) { url, error in
             if let error {
@@ -367,17 +370,13 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
                 completion(.failure(APIClientError.message("Google 登录失败，请重试。")))
                 return
             }
-            // id_token comes back in the URL fragment.
-            let fragment = url?.fragment ?? ""
-            let token = fragment.split(separator: "&")
-                .first { $0.hasPrefix("id_token=") }
-                .map { String($0.dropFirst("id_token=".count)) }
-                .flatMap { $0.removingPercentEncoding }
-            if let token, !token.isEmpty {
-                completion(.success(token))
-            } else {
+            let code = url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?
+                .queryItems?.first { $0.name == "code" }?.value
+            guard let code, !code.isEmpty else {
                 completion(.failure(APIClientError.message("Google 登录失败，请重试。")))
+                return
             }
+            Self.exchange(code: code, verifier: verifier, clientId: clientId, redirectURI: redirectURI, completion: completion)
         }
         auth.presentationContextProvider = self
         auth.prefersEphemeralWebBrowserSession = false
@@ -385,10 +384,42 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
         auth.start()
     }
 
+    private static func exchange(code: String, verifier: String, clientId: String, redirectURI: String,
+                                 completion: @escaping (Result<String, Error>) -> Void) {
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let params = ["code": code, "client_id": clientId, "redirect_uri": redirectURI,
+                      "grant_type": "authorization_code", "code_verifier": verifier]
+        request.httpBody = params.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? $0.value)" }
+            .joined(separator: "&").data(using: .utf8)
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            let token = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["id_token"] as? String
+            DispatchQueue.main.async {
+                if let token, !token.isEmpty { completion(.success(token)) }
+                else { completion(.failure(APIClientError.message("Google 登录失败，请重试。"))) }
+            }
+        }.resume()
+    }
+
+    private static func randomURLSafe(_ count: Int) -> String {
+        let chars = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        return String((0..<count).map { _ in chars[Int.random(in: 0..<chars.count)] })
+    }
+
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .first { $0.isKeyWindow } ?? ASPresentationAnchor()
+    }
+}
+
+private extension Data {
+    func base64URLEncodedString() -> String {
+        base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 }
