@@ -36,10 +36,11 @@ final class APIClient {
     private let decoder = JSONDecoder()
     private let encoder = JSONEncoder()
 
-    func signUp(email: String, password: String, displayName: String, birthdate: String, gender: String, interestedIn: [String]) async throws -> AuthResponse {
+    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: String, gender: String, interestedIn: [String]) async throws -> AuthResponse {
         try await post("/auth/signup", body: [
             "email": email,
             "password": password,
+            "emailCode": emailCode,
             "displayName": displayName,
             "birthdate": birthdate,
             "gender": gender,
@@ -49,6 +50,18 @@ final class APIClient {
 
     func signIn(email: String, password: String) async throws -> AuthResponse {
         try await post("/auth/signin", body: ["email": email, "password": password])
+    }
+
+    /// Sends a 6-digit verification code ("signup" or "reset" purpose).
+    func sendEmailCode(email: String, purpose: String) async throws {
+        let _: EmptyResponse = try await post("/auth/email-code",
+                                              body: ["email": email, "purpose": purpose])
+    }
+
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        let _: EmptyResponse = try await post("/auth/reset-password", body: [
+            "email": email, "code": code, "newPassword": newPassword,
+        ])
     }
 
     /// Apple/Google identity-token sign-in. A first-time identity returns

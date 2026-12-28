@@ -93,7 +93,30 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func signUp(email: String, password: String, displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
+    /// Returns true when the code was sent; errorMessage explains failures.
+    func sendEmailCode(email: String, purpose: String) async -> Bool {
+        errorMessage = nil
+        do {
+            try await APIClient.shared.sendEmailCode(email: email, purpose: purpose)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func resetPassword(email: String, code: String, newPassword: String) async -> Bool {
+        errorMessage = nil
+        do {
+            try await APIClient.shared.resetPassword(email: email, code: code, newPassword: newPassword)
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func signUp(email: String, password: String, emailCode: String, displayName: String, birthdate: Date, gender: String, interestedIn: [String]) async {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -102,6 +125,7 @@ final class SessionStore: ObservableObject {
             try await APIClient.shared.signUp(
                 email: email,
                 password: password,
+                emailCode: emailCode,
                 displayName: displayName,
                 birthdate: formatter.string(from: birthdate),
                 gender: gender,

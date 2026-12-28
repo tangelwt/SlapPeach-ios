@@ -2,6 +2,54 @@ import SwiftUI
 import AuthenticationServices
 import CryptoKit
 
+private func authCopy(_ en: String, _ zh: String) -> String {
+    Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? zh : en
+}
+
+/// Email verification code field with a 60-second resend countdown.
+/// Used by email signup and password reset; Apple/Google paths skip it.
+struct EmailCodeField: View {
+    @EnvironmentObject private var session: SessionStore
+    @Binding var email: String
+    @Binding var code: String
+    let purpose: String
+    @State private var countdown = 0
+    @State private var sent = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                TextField(authCopy("6-digit code", "6 位验证码"), text: $code)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .autocorrectionDisabled()
+                    .jellyField()
+                Button(countdown > 0
+                       ? authCopy("Resend in \(countdown)s", "\(countdown) 秒后重发")
+                       : authCopy("Send code", "发送验证码")) {
+                    Task {
+                        if await session.sendEmailCode(email: email, purpose: purpose) {
+                            sent = true
+                            countdown = 60
+                            while countdown > 0 {
+                                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                countdown -= 1
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.jelly)
+                .disabled(countdown > 0 || !email.contains("@"))
+            }
+            if sent {
+                Text(authCopy("Code sent. It expires in 10 minutes; check spam if you don't see it.",
+                              "验证码已发送，10 分钟内有效，没收到看看垃圾箱。"))
+                    .font(.caption).foregroundStyle(Theme.tealDeep)
+            }
+        }
+    }
+}
+
 struct WelcomeView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var showSignIn = false
@@ -64,6 +112,7 @@ struct WelcomeView: View {
 struct SignInView: View {
     @EnvironmentObject private var session: SessionStore
     @State private var showSignUp = false
+    @State private var showForgotPassword = false
     @State private var email = ""
     @State private var password = ""
 
@@ -91,12 +140,65 @@ struct SignInView: View {
             }
             .buttonStyle(.jellyPrimary)
             .disabled(session.isBusy)
+            Button(authCopy("Forgot password?", "忘记密码？")) { showForgotPassword = true }
+                .buttonStyle(.jelly)
         }
         .navigationTitle("Sign in")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showSignUp) { SignUpView() }
+        .sheet(isPresented: $showForgotPassword) { ForgotPasswordView(initialEmail: email) }
         .onChange(of: session.pendingOAuth != nil) { _, pending in
             if pending { showSignUp = true }
+        }
+    }
+}
+
+struct ForgotPasswordView: View {
+    @EnvironmentObject private var session: SessionStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var email: String
+    @State private var code = ""
+    @State private var newPassword = ""
+    @State private var done = false
+
+    init(initialEmail: String) { _email = State(initialValue: initialEmail) }
+
+    var body: some View {
+        NavigationStack {
+            JellyForm {
+                VStack(alignment: .leading, spacing: 12) {
+                    EditorHeading(authCopy("Reset password", "重置密码"), icon: "key.fill")
+                    TextField("Email", text: $email)
+                        .textInputAutocapitalization(.never).keyboardType(.emailAddress)
+                        .autocorrectionDisabled().jellyField()
+                    EmailCodeField(email: $email, code: $code, purpose: "reset")
+                    SecureField(authCopy("New password (8+ characters)", "新密码（至少 8 位）"),
+                                text: $newPassword)
+                        .textContentType(.newPassword).jellyField()
+                    if done {
+                        Text(authCopy("Password updated. Sign in with your new password.",
+                                      "密码已更新，请用新密码登录。"))
+                            .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                    }
+                    if let errorMessage = session.errorMessage {
+                        Text(errorMessage).font(.footnote.bold()).foregroundStyle(.red)
+                    }
+                }
+                .editorCard()
+                Button(authCopy("Reset password", "重置密码")) {
+                    Task {
+                        if await session.resetPassword(email: email, code: code, newPassword: newPassword) {
+                            done = true
+                            try? await Task.sleep(nanoseconds: 1_200_000_000)
+                            dismiss()
+                        }
+                    }
+                }
+                .buttonStyle(.jellyPrimary)
+                .disabled(!email.contains("@") || code.count != 6 || newPassword.count < 8)
+            }
+            .navigationTitle(authCopy("Forgot password", "忘记密码"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -132,6 +234,7 @@ struct SignUpView: View {
     @State private var displayName = ""
     @State private var email = ""
     @State private var password = ""
+    @State private var emailCode = ""
     @State private var birthdate: Date?
     @State private var dateSelection = Date()
     @State private var choosingDate = false
@@ -150,7 +253,7 @@ struct SignUpView: View {
 
     private var validAccount: Bool {
         displayName.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
-        (oauth || (email.contains("@") && password.count >= 8)) && adult && confirmedAdult
+        (oauth || (email.contains("@") && password.count >= 8 && emailCode.count == 6)) && adult && confirmedAdult
     }
 
     var body: some View {
@@ -245,6 +348,7 @@ struct SignUpView: View {
                     .autocorrectionDisabled().jellyField()
                 SecureField("Password (8+ characters)", text: $password)
                     .textContentType(.newPassword).jellyField()
+                EmailCodeField(email: $email, code: $emailCode, purpose: "signup")
             }
             Toggle("I confirm I am 18 or older", isOn: $confirmedAdult).disabled(!adult)
         }
@@ -285,7 +389,7 @@ struct SignUpView: View {
                     await session.completeOAuthSignUp(displayName: displayName, birthdate: birthdate,
                                                       gender: gender, interestedIn: interestedIn.sorted())
                 } else {
-                    await session.signUp(email: email, password: password, displayName: displayName,
+                    await session.signUp(email: email, password: password, emailCode: emailCode, displayName: displayName,
                                          birthdate: birthdate, gender: gender, interestedIn: interestedIn.sorted())
                 }
             }
