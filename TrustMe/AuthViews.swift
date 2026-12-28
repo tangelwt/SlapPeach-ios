@@ -189,8 +189,7 @@ struct SignUpView: View {
             TextField("First name", text: $displayName).textContentType(.givenName).jellyField()
             Button {
                 // Only the confirmation button copies the wheel position into birthdate.
-                let today = Date()
-                dateSelection = birthdate ?? calendar.date(byAdding: .year, value: -25, to: today) ?? today
+                dateSelection = birthdate ?? calendar.date(from: DateComponents(year: 2002, month: 1, day: 1)) ?? Date()
                 choosingDate = true
             } label: {
                 HStack {
@@ -241,7 +240,7 @@ struct SignUpView: View {
             }
         }.editorCard()
         MeetingChoices(selection: $interestedIn).editorCard()
-        Button(session.isBusy ? "Creating…" : "创建账号，添加照片和语音") {
+        Button(session.isBusy ? "Creating…" : "下一步") {
             guard let birthdate, let gender, validAccount, !interestedIn.isEmpty else { return }
             Task {
                 await session.signUp(email: email, password: password, displayName: displayName,
