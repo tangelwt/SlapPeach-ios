@@ -66,7 +66,7 @@ if (!bundle) {
 
 // Ensure Sign in with Apple capability on the App ID
 try {
-  const caps = await api(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=100`);
+  const caps = await api(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
   if (!caps.data.some(c=>c.attributes.capabilityType==='APPLE_ID_AUTH')) {
     await api('/v1/bundleIdCapabilities',{method:'POST',body:JSON.stringify({data:{type:'bundleIdCapabilities',attributes:{capabilityType:'APPLE_ID_AUTH',settings:[{key:'APPLE_ID_AUTH_APP_CONSENT',options:[{key:'PRIMARY_APP_CONSENT'}]}]},relationships:{bundleId:{data:{type:'bundleIds',id:bundle.id}}}}})});
     console.log('Enabled Sign in with Apple capability.');
