@@ -354,21 +354,15 @@ struct PreferencesView: View {
                 }
                 .buttonStyle(.plain)
                 .profileCard()
-                VStack(spacing: 8) {
-                    Button {
-                        showDeleteAccount = true
-                    } label: {
-                        HStack(spacing: 10) {
-                            EditorIcon(icon: "trash.fill")
-                            Text("Delete account").font(.headline.bold()).foregroundStyle(.red)
-                            Spacer()
-                        }
-                        .padding(.vertical, 7)
-                        .contentShape(Rectangle())
-                    }
+                // Plain centered text only: no card, icon, or expanded
+                // hit area, so only tapping the words opens deletion.
+                Button {
+                    showDeleteAccount = true
+                } label: {
+                    Text("Delete account").font(.subheadline).foregroundStyle(.red)
                 }
                 .buttonStyle(.plain)
-                .profileCard()
+                .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityIdentifier("profile.deleteAccount")
             }
             .disabled(saving)
