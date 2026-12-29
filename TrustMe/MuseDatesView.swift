@@ -356,7 +356,7 @@ struct MuseDatesView: View {
             roomView(room)
         } else {
             VStack(spacing: 13) {
-                MassPair(icon: s.icon)
+                MassPair(icon: s.icon, swapped: true)
                 Text(s.seed ? copyForLocale("Real accounts only", "仅限真实账号") :
                      !s.eligible ? copyForLocale("Let them hear you first", "先让对方听见你") :
                      !s.connected ? copyForLocale("Bring your own AI", "带上最懂你的 AI") :
@@ -454,7 +454,7 @@ struct MuseDatesView: View {
                     }
                     SafetyMenu(userId: room.peer) { Task { await refresh() } }
                 }
-                MassPair(compact: true, icon: state?.icon)
+                MassPair(compact: true, icon: state?.icon, swapped: true)
                 if room.live {
                     Label(offline ? copyForLocale("Reconnecting…", "正在重新连接…") :
                             both ? copyForLocale("\(room.name) is watching with you", "\(room.name) 也在围观") :
