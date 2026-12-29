@@ -46,22 +46,12 @@ struct MainTabView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Signed-in entry point: report the coarse location once after
-        // login/onboarding. Discover loads await the same report, so
-        // distances refresh as soon as it succeeds.
+        // Discover supplies the nearby snapshot from the same request as the cards.
         .task(id: phase) {
             guard phase == .active else { return }
             while !Task.isCancelled {
                 try? await APIClient.shared.presence()
                 try? await Task.sleep(for: .seconds(30))
-            }
-        }
-        .task(id: selection) {
-            guard selection == .discover, session.canParticipate else { return }
-            _ = await LocationManager.shared.reportLocationIfNeeded()
-            guard !Task.isCancelled else { return }
-            if let tonight = try? await APIClient.shared.session(), !Task.isCancelled {
-                tonightPeople = tonight.people.filter { $0.age >= 18 }
             }
         }
         .onChange(of: session.canParticipate) { _, _ in tonightPeople = nil }
@@ -411,7 +401,7 @@ private struct VoicePreview: View {
                 .font(.subheadline).profileCard()
             Button(session.me?.photos.isEmpty == true ? "去添加照片" : "去录语音，开启匹配", action: record)
                 .buttonStyle(.jellyPrimary)
-            Button("看看今晚的倒计时", action: showTonight).buttonStyle(.jelly)
+            Button("See Peach Hour", action: showTonight).buttonStyle(.jelly)
         }
         .onDisappear { sample.stop() }
     }

@@ -27,8 +27,11 @@ struct LikesYouView: View {
                     LazyVStack(spacing: 16) {
                         ForEach(likes) { like in
                             if like.profile.isLocked {
-                                VoiceIntroCard(profile: like.profile, continueTitle: "See profile") {
+                                VoiceIntroCard(profile: like.profile, continueTitle: "Slap to reveal • 1 Slap") {
                                     Task { await unlock(like) }
+                                }
+                                .overlay(alignment: .topTrailing) {
+                                    safety(for: like).padding(12)
                                 }
                             } else {
                                 VStack(alignment: .leading, spacing: 12) {
@@ -45,9 +48,10 @@ struct LikesYouView: View {
                                             }
                                         }
                                         Spacer()
+                                        safety(for: like)
                                     }
                                     HStack {
-                                        Button("Slap away") { Task { await pass(like) } }
+                                        Button("Pass") { Task { await pass(like) } }
                                             .buttonStyle(.jelly)
                                         Button("Kiss") { Task { await likeBack(like) } }
                                             .buttonStyle(.jellyPrimary)
@@ -76,6 +80,12 @@ struct LikesYouView: View {
             if let errorMessage {
                 Text(errorMessage).foregroundStyle(.red).padding(.bottom, 8)
             }
+        }
+    }
+
+    private func safety(for like: IncomingLike) -> some View {
+        SafetyMenu(userId: like.profile.id) {
+            likes.removeAll { $0.id == like.id }
         }
     }
 

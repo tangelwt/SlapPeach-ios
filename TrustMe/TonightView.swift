@@ -9,7 +9,6 @@ struct TonightView: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var account: SessionStore
     var onRecord: () -> Void = {}
-    @State private var presentedProfile: Profile?
     @State private var session: SessionResponse?
     @State private var errorMessage: String?
     @State private var loading = true
@@ -34,7 +33,7 @@ struct TonightView: View {
                         if session != nil {
                             if account.canParticipate {
                                 avatarRow
-                                if session?.open != true { closedPeople }
+                                if let quota = session?.quota { dailySummary(quota) }
                             } else {
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text("体验模式").font(.headline)
@@ -59,8 +58,14 @@ struct TonightView: View {
             .task(id: scenePhase) {
                 if scenePhase == .active { await load() }
             }
-            .sheet(item: $presentedProfile) { person in
-                ReplayProfile(profile: person)
+            .task(id: session?.quota?.changesAt) {
+                // A midnight refresh replenishes the deck even though the next
+                // Peach Hour starts later in the day.
+                guard let quota = session?.quota else { return }
+                do {
+                    try await quota.waitForChange()
+                    if scenePhase == .active { await load() }
+                } catch { /* cancelled on a new period or tab change */ }
             }
             .fullScreenCover(isPresented: $showPreferences, onDismiss: {
                 Task { await load() }
@@ -107,9 +112,9 @@ struct TonightView: View {
                         .jellyGel(in: Capsule(), rim: 1.8)
                 }
             }
-            Text(LocalizedStringKey(session?.open == true ? "Your 1-hour nearby window is open." : "Meet people nearby for one hour each night."))
+            Text("Meet anytime. Get 5 extra Slaps during Peach Hour.")
                 .font(.subheadline.weight(.medium))
-                .frame(height: Theme.pageSubtitleHeight)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(.white)
         .shadow(color: Theme.tealDeep.opacity(0.35), radius: 1, y: 1)
@@ -119,23 +124,23 @@ struct TonightView: View {
         VStack(spacing: 5) {
             if let session {
                 windowLabels(session)
-                let deadline = session.open
-                    ? loadedAt.addingTimeInterval(Double(session.remainingSeconds))
-                    : nextWindowStart()
+                let serverNow = PeachQuota.date(session.serverNow) ?? loadedAt
+                let boundary = PeachQuota.date(session.open ? session.endsAt : session.nextStartsAt) ?? serverNow
+                let deadline = loadedAt.addingTimeInterval(boundary.timeIntervalSince(serverNow))
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    let remaining = max(0, Int(ceil(deadline?.timeIntervalSince(context.date) ?? 0)))
+                    let remaining = max(0, Int(ceil(deadline.timeIntervalSince(context.date))))
                     countdown(remaining, session: session)
                         .onChange(of: remaining == 0) { _, expired in
-                            if expired && !loading { Task { await load() } }
+                            if expired && session.quota == nil && !loading { Task { await load() } }
                         }
                 }
-                Text(LocalizedStringKey(account.canParticipate ? (session.open ? "Listen to an intro to get started." : "Peaches nearby unlock when the hour starts.") : "保存照片和语音后即可参与匹配。"))
+                allowanceLine(session)
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
                     .shadow(color: Theme.lagoon.opacity(0.44), radius: 1, y: 1)
-                windowAction(open: session.open)
+                windowAction
             } else if loading {
-                ProgressView("Loading tonight's hour")
+                ProgressView("Loading Peach Hour")
                     .tint(.white)
             } else if let errorMessage {
                 Text(errorMessage).font(.footnote.bold()).multilineTextAlignment(.center)
@@ -152,7 +157,7 @@ struct TonightView: View {
 
     private func windowLabels(_ session: SessionResponse) -> some View {
         HStack(spacing: 6) {
-            Label(LocalizedStringKey(session.open ? "Ends in" : "Starts in"), systemImage: "clock.fill")
+            Label(LocalizedStringKey(session.open ? "Peach Hour ends in" : "Peach Hour starts in"), systemImage: "clock.fill")
                 .textCase(.uppercase)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -170,24 +175,27 @@ struct TonightView: View {
         .lineLimit(1)
     }
 
-    private func windowAction(open: Bool) -> some View {
-        Button {
-            if open {
-                onStartSlapping()
+    @ViewBuilder private func allowanceLine(_ data: SessionResponse) -> some View {
+        if let q = data.quota, account.canParticipate {
+            if data.open {
+                Text("\(q.remaining) Slaps left • \(q.bonusLeft) bonus until 9 PM")
             } else {
-                reminderOn.toggle()
+                Text("Slaps left today: \(q.remaining)")
             }
-        } label: {
+        } else if account.canParticipate {
+            Text("Listen for three seconds, then Slap to reveal.")
+        } else {
+            Text("Save a photo and voice intro to join matching.")
+        }
+    }
+
+    private var windowAction: some View {
+        Button(action: onStartSlapping) {
             Group {
-                if open {
-                    if account.canParticipate {
-                        Label("Start slapping", systemImage: "hand.raised.fill")
-                    } else {
-                        Label("听示例语音", systemImage: "play.fill")
-                    }
+                if account.canParticipate {
+                    Label("Discover people", systemImage: "hand.raised.fill")
                 } else {
-                    Label(LocalizedStringKey(reminderOn ? "Reminder on" : "Remind me"),
-                          systemImage: reminderOn ? "bell.badge.fill" : "bell.fill")
+                    Label("Try a sample", systemImage: "play.fill")
                 }
             }
             .lineLimit(1)
@@ -195,29 +203,40 @@ struct TonightView: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .trailing) {
-                Image(systemName: reminderOn && !open ? "checkmark" : "chevron.right")
-                    .font(.subheadline.bold())
-                    .accessibilityHidden(true)
+                Image(systemName: "chevron.right").font(.subheadline.bold())
             }
         }
         .buttonStyle(.jellyPrimary)
         .padding(.horizontal, 12)
     }
 
-    private func countdown(_ remaining: Int, session: SessionResponse) -> some View {
-        // Progress fills as the milestone approaches: while closed it
-        // is elapsed share of the 23h wait (window end -> next start),
-        // while open the elapsed share of the 1h window. Remaining
-        // 19:44 of a 23h wait therefore shows ~14% filled, not full.
-        let total: Double
-        if session.open, let start = parseDate(session.startsAt), let end = parseDate(session.endsAt) {
-            total = max(1, end.timeIntervalSince(start))
-        } else if let end = parseDate(session.endsAt), let next = parseDate(session.nextStartsAt),
-                  next.timeIntervalSince(end) > 0 {
-            total = next.timeIntervalSince(end)
-        } else {
-            total = session.open ? 3600 : 23 * 3600
+    private func dailySummary(_ quota: PeachQuota) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Today’s Slaps", systemImage: "hand.tap.fill")
+                    .font(.headline.bold())
+                Spacer()
+                Text("\(quota.remaining) left")
+                    .font(.headline.bold().monospacedDigit())
+                    .foregroundStyle(Theme.tealDeep)
+            }
+            Text("\(quota.dailyLimit) free each day • Up to \(quota.peopleLimit) people")
+            if quota.welcomeBonus > 0 {
+                Label("First day • +\(quota.welcomeBonus) Slaps", systemImage: "gift.fill")
+            }
+            Text("Bonus Slaps go first and expire at 9 PM. Listening, Pass and Kiss are free.")
+            if quota.remaining == 0 {
+                Text("No Slaps left. You can still listen, pass or chat.").bold()
+            }
         }
+        .font(.subheadline.weight(.medium))
+        .fixedSize(horizontal: false, vertical: true)
+        .profileCard()
+    }
+
+    private func countdown(_ remaining: Int, session: SessionResponse) -> some View {
+        // Local evenings are not always 24 hours apart on DST weekends.
+        let total = max(1, session.intervalSeconds ?? (session.open ? 3600 : 23 * 3600))
         let fraction = min(1, max(0, 1 - CGFloat(remaining) / CGFloat(total)))
         return VStack(spacing: 5) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -276,17 +295,17 @@ struct TonightView: View {
                     .font(.title2.weight(.heavy))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("\(nearbyPeople.count) people nearby • tonight only")
+                Text("\(nearbyPeople.count) people in today’s deck")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.82))
             }
             if loading && nearbyPeople.isEmpty {
-                ProgressView("Loading tonight's hour")
+                ProgressView("Loading Peach Hour")
                     .tint(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             } else if nearbyPeople.isEmpty {
-                Text("No nearby people are lined up for the next hour.")
+                Text("No more nearby picks right now.")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.9))
                     .padding(14)
@@ -306,43 +325,11 @@ struct TonightView: View {
         }
     }
 
-    private func parseDate(_ value: String?) -> Date? {
-        guard let value else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: value) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: value)
-    }
-
-    private var closedPeople: some View {
-        LazyVStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(session?.phase == "before" ? "Who is lined up tonight" : "Replay: who was in the round"))
-                .font(.headline)
-                .foregroundStyle(.white)
-            Text(LocalizedStringKey(session?.phase == "before" ? "These peaches are lined up for tonight. Hear their voices when the window opens." : "You missed this hour — replay their voice intros here, then catch the next window live."))
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.85))
-            ForEach(nearbyPeople) { person in
-                TonightReplayRow(profile: person, isReplay: session?.phase == "after") {
-                    Task { await unlock(person) }
-                }
-            }
-        }
-    }
-
-    private func nextWindowStart() -> Date? {
-        if session?.open == true {
-            return parseDate(session?.nextStartsAt)
-        }
-        return parseDate(session?.nextStartsAt) ?? parseDate(session?.startsAt)
-    }
-
     private func updateReminder(enabled: Bool) async {
         if enabled {
             let granted = await TonightReminder.requestAuthorization()
             if granted {
-                await TonightReminder.schedule(nextStart: nextWindowStart())
+                await TonightReminder.schedule()
             } else {
                 reminderOn = false
                 errorMessage = String(localized: "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder.")
@@ -356,44 +343,15 @@ struct TonightView: View {
         loading = true
         defer { loading = false }
         do {
-            session = try await APIClient.shared.session()
+            if account.canParticipate { _ = await LocationManager.shared.reportLocationIfNeeded() }
+            let fresh = try await APIClient.shared.session()
+            try Task.checkCancellation()
+            session = fresh
             onNearbyLoaded(nearbyPeople)
             loadedAt = Date()
             errorMessage = nil
             if reminderOn {
-                await TonightReminder.schedule(nextStart: nextWindowStart())
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    private func unlock(_ profile: Profile) async {
-        guard session?.phase == "after" else { return }
-        if !profile.isLocked {
-            presentedProfile = profile
-            return
-        }
-        do {
-            let unlocked = try await APIClient.shared.unlock(userId: profile.id)
-            guard session?.phase == "after", !unlocked.isLocked else { return }
-            presentedProfile = unlocked
-            if let current = session, let idx = current.people.firstIndex(where: { $0.id == profile.id }) {
-                var people = current.people
-                people[idx] = unlocked
-                session = SessionResponse(
-                    open: current.open,
-                    phase: current.phase,
-                    timezone: current.timezone,
-                    label: current.label,
-                    startsAt: current.startsAt,
-                    endsAt: current.endsAt,
-                    nextStartsAt: current.nextStartsAt,
-                    remainingSeconds: current.remainingSeconds,
-                    people: people,
-                    closedMessage: current.closedMessage
-                )
-                onNearbyLoaded(people)
+                await TonightReminder.schedule()
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -402,123 +360,7 @@ struct TonightView: View {
 
 }
 
-/// One compact replay row: avatar, name, voice play, and See profile
-/// once the intro has been heard to the end.
-private struct TonightReplayRow: View {
-    let profile: Profile
-    let isReplay: Bool
-    var onUnlock: () -> Void = {}
-    @StateObject private var player = VoicePlayer()
-
-    var body: some View {
-        HStack(spacing: 12) {
-            GlassAvatar(profile: profile, diameter: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(profile.displayName), \(max(profile.age, 18))")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(profile.city)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.78))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if !isReplay {
-                Label("开场后可听", systemImage: "clock").font(.caption.bold()).foregroundStyle(.white)
-            } else if profile.isLocked {
-                if player.didPlay {
-                    Button("See profile") {
-                        player.stop()
-                        onUnlock()
-                    }
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .jellyGel(in: Capsule(), rim: 1.8)
-                    .buttonStyle(GelPressStyle())
-                } else {
-                    Button {
-                        player.toggle(urlString: profile.voiceUrl, hintedSeconds: profile.voiceSeconds)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.caption.bold())
-                            Text(verbatim: "0:\(String(format: "%02d", tonightVoiceSeconds(profile)))")
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
-                        }
-                        .foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .jellyPill(tone: .frosted)
-                    }
-                    .buttonStyle(GelPressStyle())
-                    .disabled(profile.voiceUrl == nil)
-                    .accessibilityLabel(player.isPlaying ? "Pause intro for \(profile.displayName)" : "Play intro for \(profile.displayName)")
-                }
-            } else {
-                Button("See profile") { onUnlock() }
-                    .buttonStyle(.jelly)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .jellyGlass(cornerRadius: 18, tone: .clear)
-        .onChange(of: isReplay) { _, replay in if !replay { player.stop() } }
-        .onDisappear { player.stop() }
-    }
-
-    private func tonightVoiceSeconds(_ profile: Profile) -> Int {
-        player.displayedSeconds(totalHint: max(1, Int((profile.voiceSeconds ?? 15).rounded())))
-    }
-}
-
-private struct ReplayProfile: View {
-    let profile: Profile
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var player = VoicePlayer()
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    ProfileHeroCard(profile: profile, introFinished: true, aspectRatio: 0.86)
-                    if profile.voiceUrl != nil {
-                        VoiceBar(player: player, profile: profile)
-                    }
-                    if !profile.bio.isEmpty {
-                        Text(profile.bio).padding().frame(maxWidth: .infinity, alignment: .leading)
-                            .jellyGlass(cornerRadius: 20)
-                    }
-                    ForEach(profile.prompts) { prompt in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(prompt.question).font(.headline)
-                            Text(prompt.answer)
-                        }
-                        .padding().frame(maxWidth: .infinity, alignment: .leading)
-                        .jellyGlass(cornerRadius: 20)
-                    }
-                }
-                .foregroundStyle(Theme.ink)
-                .padding()
-            }
-            .background(ScreenBackground(page: .tonight))
-            .navigationTitle(profile.displayName)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-            .onDisappear { player.stop() }
-        }
-    }
-}
-
-/// Local notification for the next Tonight window (15 minutes before).
-/// APNs push is not wired yet; this works on-device without a server.
+// A repeating wall-clock reminder follows daylight saving and local time.
 enum TonightReminder {
     static let identifier = "slappeach.tonight.reminder"
 
@@ -535,23 +377,14 @@ enum TonightReminder {
         }
     }
 
-    static func schedule(nextStart: Date?) async {
-        cancel()
-        guard let nextStart else { return }
-        var fireDate = nextStart.addingTimeInterval(-15 * 60)
-        if fireDate <= Date() {
-            // Window already open or starting soon: remind for tomorrow.
-            fireDate = fireDate.addingTimeInterval(24 * 60 * 60)
-            if fireDate <= Date() { return }
-        }
+    static func schedule() async {
         let content = UNMutableNotificationContent()
-        content.title = String(localized: "Slap Peach — Tonight")
-        content.body = String(localized: "Tonight starts in 15 minutes.")
+        content.title = String(localized: "Slap Peach — Peach Hour")
+        content.body = String(localized: "Peach Hour starts in 15 minutes. Enjoy 5 extra Slaps until 9 PM.")
         content.sound = .default
-        let components = Calendar.current.dateComponents(
-            [.year, .month, .day, .hour, .minute], from: fireDate
+        let trigger = UNCalendarNotificationTrigger(
+            dateMatching: DateComponents(hour: 19, minute: 45), repeats: true
         )
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
         try? await UNUserNotificationCenter.current().add(request)
     }

@@ -304,11 +304,11 @@ struct VoiceIntroCard: View {
                     Image(systemName: "person.fill")
                         .font(.system(size: 84))
                         .foregroundStyle(.white.opacity(0.85))
-                        .blur(radius: player.didPlay || Theme.debugNoBlur ? 0 : 7)
+                        .blur(radius: player.canSlap || Theme.debugNoBlur ? 0 : 7)
                     VStack(spacing: 6) {
-                        Image(systemName: player.didPlay ? "lock.open.fill" : "lock.fill")
+                        Image(systemName: player.canSlap ? "lock.open.fill" : "lock.fill")
                             .font(.title3.bold())
-                        Text(LocalizedStringKey(player.didPlay ? "Photo ready to unlock" : "Listen to unlock the photo"))
+                        Text(LocalizedStringKey(player.canSlap ? "Photo ready to unlock" : "Listen to unlock the photo"))
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(.white)
@@ -322,7 +322,7 @@ struct VoiceIntroCard: View {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
                         .stroke(Color.white.opacity(0.55), lineWidth: 1.4)
                 }
-                .animation(.easeInOut(duration: 0.45), value: player.didPlay)
+                .animation(.easeInOut(duration: 0.45), value: player.canSlap)
             }
 
             VoiceWaveform(isPlaying: player.isPlaying)
@@ -351,7 +351,7 @@ struct VoiceIntroCard: View {
                     onContinue()
                 }
                 .buttonStyle(.jellyPrimary)
-                .disabled(!player.didPlay)
+                .disabled(!player.canSlap)
                 .controlSize(.large)
             }
         }
@@ -512,7 +512,7 @@ struct DiscoveryProfileCard<Banner: View>: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if drag.width > 40 {
-                        swipeStamp("Slap", color: Theme.accentWarm)
+                        swipeStamp(profile.isLocked ? "Slap" : "Kiss", color: Theme.accentWarm)
                     }
                 }
             VoiceBar(player: player, profile: profile)
@@ -520,7 +520,7 @@ struct DiscoveryProfileCard<Banner: View>: View {
             Spacer(minLength: 8)
             banner
             Spacer(minLength: 8)
-            DiscoveryActions(pass: {
+            DiscoveryActions(revealing: profile.isLocked, pass: {
                 player.stop()
                 onPass()
             }, like: {

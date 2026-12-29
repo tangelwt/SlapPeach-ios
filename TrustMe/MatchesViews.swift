@@ -46,7 +46,7 @@ struct MatchesListView: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                                     .foregroundStyle(.white)
-                                Text("\(adultMatches.count) new people slapped you back")
+                                Text("Matches: \(adultMatches.count)")
                                     .font(.subheadline.weight(.medium))
                                     .frame(height: Theme.pageSubtitleHeight)
                                     .foregroundStyle(.white.opacity(0.86))

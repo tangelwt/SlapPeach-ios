@@ -311,6 +311,8 @@ final class SessionStore: ObservableObject {
     }
 
     private func signOutLocally() {
+        TonightReminder.cancel()
+        UserDefaults.standard.set(false, forKey: "tonightReminder")
         authGeneration += 1
         pendingOAuth = nil
         pendingLink = nil

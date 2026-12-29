@@ -90,6 +90,12 @@ struct PromptsDiscoverView: View {
                 MatchBanner(profile: matched) { self.matched = nil }
             }
         }
+        .alert("Please try again", isPresented: Binding(
+            get: { errorMessage != nil && !entries.isEmpty },
+            set: { if !$0 { errorMessage = nil } }
+        )) { Button("OK") { errorMessage = nil } } message: {
+            Text(errorMessage ?? "")
+        }
         .sheet(item: $pending) { entry in
             NavigationStack {
                 JellyForm(page: .discover) {
@@ -266,18 +272,18 @@ private struct PromptAnswerCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .jellyGlass(cornerRadius: 28)
-        .onChange(of: player.didPlay) { _, finished in
-            if finished { Task { await finishListen() } }
-        }
         .onDisappear { player.stop() }
     }
 
     private var lockedGate: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Listen to the intro before this answer opens.")
+            Text("Listen for three seconds, then Slap to reveal.")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.ink)
             VoiceBar(player: player, profile: entry.profile)
+            Button("Slap to reveal • 1 Slap") { Task { await finishListen() } }
+                .buttonStyle(.jellyPrimary)
+                .disabled(!player.canSlap || unlocking)
             if unlocking {
                 ProgressView()
                     .tint(Theme.peachDeep)
@@ -327,7 +333,7 @@ private struct PromptAnswerCard: View {
     }
 
     private func finishListen() async {
-        guard player.didPlay, !unlocking, entry.profile.isLocked else { return }
+        guard player.canSlap, !unlocking, entry.profile.isLocked else { return }
         unlocking = true
         await onUnlock()
         unlocking = false

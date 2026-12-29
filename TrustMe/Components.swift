@@ -279,6 +279,9 @@ struct SafetyMenu: View {
             NavigationStack {
                 JellyForm(page: .discover) {
                     VStack(alignment: .leading, spacing: 12) {
+                        Text("Reporting also blocks this person and ends any match.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.ink)
                         Picker("Reason", selection: $reason) {
                             ForEach(reasons, id: \.self) { Text(LocalizedStringKey($0)) }
                         }
@@ -293,11 +296,15 @@ struct SafetyMenu: View {
                 .navigationTitle("Report")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showReport = false }
+                        Button("Cancel") { showReport = false }.disabled(processing)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Submit") {
+                            guard !processing else { return }
+                            processing = true
+                            errorMessage = nil
                             Task {
+                                defer { processing = false }
                                 do {
                                     try await APIClient.shared.report(userId: userId, reason: reason, details: details)
                                     showReport = false
@@ -307,10 +314,12 @@ struct SafetyMenu: View {
                                 }
                             }
                         }
+                        .disabled(processing)
                     }
                 }
             }
-            .presentationDetents([.medium])
+            .presentationDetents([.medium, .large])
+            .interactiveDismissDisabled(processing)
         }
     }
 }
@@ -396,7 +405,7 @@ struct NearbyAvatarBubble: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            GlassAvatar(profile: profile, diameter: 62, showsDot: true, blurred: profile.isLocked)
+            GlassAvatar(profile: profile, diameter: 62, showsDot: false, blurred: profile.isLocked)
             Text("\(profile.displayName.split(separator: " ").first.map(String.init) ?? profile.displayName), \(max(profile.age, 18))")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.white)

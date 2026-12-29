@@ -48,6 +48,7 @@ struct LegalChoice {
 
 struct Profile: Codable, Identifiable, Hashable {
     let id: String
+    var quota: PeachQuota?
     var legal: LegalStatus?
     var displayName: String
     var age: Int
@@ -88,7 +89,35 @@ struct AuthResponse: Codable {
     let user: Profile
 }
 
+// Only the server issues allowances. Optional during a staggered upgrade.
+struct PeachQuota: Codable, Hashable {
+    let dailyLimit: Int
+    let welcomeBonus: Int
+    let bonusLeft: Int
+    let hourBonus: Int
+    let remaining: Int
+    let peopleLimit: Int
+    let issued: Int
+    let hourActive: Bool
+    let serverNow: String
+    let changesAt: String
+    let resetsAt: String
+
+    static func date(_ string: String?) -> Date? {
+        guard let string else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: string) ?? ISO8601DateFormatter().date(from: string)
+    }
+
+    func waitForChange() async throws {
+        guard let start = Self.date(serverNow), let end = Self.date(changesAt) else { return }
+        try await Task.sleep(for: .seconds(max(1, end.timeIntervalSince(start) + 0.25)))
+    }
+}
+
 struct DiscoverResponse: Codable {
+    var quota: PeachQuota?
     let mode: String
     let profiles: [Profile]
 }
@@ -144,6 +173,10 @@ struct ChatResponse: Codable {
 }
 
 struct SessionResponse: Codable {
+    var quota: PeachQuota?
+    var serverNow: String?
+    var intervalSeconds: Int?
+    var resetsAt: String?
     let open: Bool
     let phase: String?
     let timezone: String

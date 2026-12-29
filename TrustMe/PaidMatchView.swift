@@ -101,7 +101,7 @@ struct PaidMatchView: View {
                     .foregroundStyle(Theme.peachDeep)
                     .editorTag()
             }
-            Text("See who likes you, filters, and tonight priority are free for everyone right now. Subscriptions are coming soon — no real payment is taken.")
+            Text("Likes and filters are free at launch. Peach Hour gives everyone 5 extra Slaps. No real payment is taken.")
                 .font(.footnote)
                 .foregroundStyle(Theme.ink.opacity(0.77))
             ForEach(wallet?.billing?.subscription.plans ?? []) { plan in
@@ -368,6 +368,7 @@ struct PaidSuggestionCard: View {
     @State private var profile: Profile
     @StateObject private var player = VoicePlayer()
     @State private var unlockError: String?
+    @State private var removed = false
 
     init(suggestion: PaidSuggestion, requestId: String?) {
         self.requestId = requestId
@@ -376,14 +377,22 @@ struct PaidSuggestionCard: View {
     }
 
     var body: some View {
+        if !removed { suggestionCard }
+    }
+
+    private var suggestionCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ProfileHeroCard(profile: profile, introFinished: player.didPlay || !profile.isLocked, aspectRatio: 0.78)
+            ProfileHeroCard(profile: profile, introFinished: !profile.isLocked, aspectRatio: 0.78)
             VoiceBar(player: player, profile: profile)
                 .padding(.top, -VoiceBar.overlap)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     EditorHeading("Why this match", icon: "sparkles")
                     Spacer(minLength: 0)
+                    SafetyMenu(userId: profile.id) {
+                        player.stop()
+                        removed = true
+                    }
                     if let score = suggestion.score {
                         Text("契合度 \(Int(score.rounded()))")
                             .font(.subheadline.weight(.bold))

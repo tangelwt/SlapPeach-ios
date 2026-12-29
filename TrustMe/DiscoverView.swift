@@ -171,6 +171,7 @@ private struct PeachCharm: View {
 /// A light, flat ribbon between the voice player and the reactions.
 private struct TonightNearbyBanner: View {
     let snapshot: [Profile]?
+    let quota: PeachQuota?
     private var people: [Profile] { snapshot ?? [] }
     private let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
 
@@ -184,7 +185,11 @@ private struct TonightNearbyBanner: View {
             Rectangle().fill(.white.opacity(0.58)).frame(width: 1, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Tonight nearby").font(.subheadline.bold())
-                Text("Free this evening • 1–2h").font(.caption)
+                if let quota {
+                    Text("Slaps left today: \(quota.remaining)").font(.caption.bold())
+                } else {
+                    Text("Peach Hour • 8–9 PM").font(.caption)
+                }
             }
             .lineLimit(2)
             .minimumScaleFactor(0.82)
@@ -254,6 +259,7 @@ private struct TonightNearbyBanner: View {
 }
 
 struct DiscoveryActions: View {
+    let revealing: Bool
     let pass: () -> Void
     let like: () -> Void
 
@@ -283,7 +289,7 @@ struct DiscoveryActions: View {
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.peachGradient)
                     }
-                    Text(verbatim: "Slap").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(verbatim: revealing ? "Slap" : "Kiss").font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .foregroundStyle(.white)
                 .shadow(color: Theme.peachDeep.opacity(0.36), radius: 2, y: 2)
@@ -298,7 +304,7 @@ struct DiscoveryActions: View {
                 }
                 .contentShape(Capsule())
             }
-            .accessibilityLabel(Text(verbatim: "Slap"))
+            .accessibilityLabel(Text(verbatim: revealing ? "Slap" : "Kiss"))
             .accessibilityIdentifier("discover.kiss")
         }
         .buttonStyle(GelPressStyle())
@@ -345,18 +351,21 @@ struct DiscoverView: View {
     var onOpenMatches: () -> Void = {}
     var introduction: Profile? = nil
     @State private var profiles: [Profile] = []
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var quota: PeachQuota?
+    @State private var notice: String?
     @State private var charmTrigger = 0
     @State private var showingSlap = false
     @State private var sendingReaction = false
     @State private var errorMessage: String?
     @State private var matched: Profile?
-    @State private var slapSentName: String?
+    @State private var kissSentName: String?
     @State private var loading = true
 
     var body: some View {
         ZStack {
             GeometryReader { geo in
-                // Keep Pass / Slap above the floating dock. The home
+                // Keep Pass / Slap / Kiss above the floating dock. The home
                 // indicator inset alone is shorter than the tab bar.
                 let dockClearance = introduction == nil ? max(geo.safeAreaInsets.bottom, 88) : 0
                 let visibleHeight = max(0, geo.size.height - dockClearance)
@@ -391,8 +400,8 @@ struct DiscoverView: View {
             }
         }
         .overlay(alignment: .top) {
-            if let slapSentName {
-                Text("Slap sent to \(slapSentName) — waiting for them to Slap back")
+            if let kissSentName {
+                Text("Kiss sent to \(kissSentName)")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.ink)
                     .padding(.horizontal, 14)
@@ -403,13 +412,54 @@ struct DiscoverView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .task(id: slapSentName) {
-            guard slapSentName != nil else { return }
+        .alert("Slap Peach", isPresented: Binding(
+            get: { notice != nil }, set: { if !$0 { notice = nil } }
+        )) {
+            Button("OK") { notice = nil }
+        } message: {
+            Text(notice ?? "")
+        }
+        .task(id: kissSentName) {
+            guard kissSentName != nil else { return }
             try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.2)) { slapSentName = nil }
+            withAnimation(.easeOut(duration: 0.2)) { kissSentName = nil }
         }
         .task { await load() }
+        .task(id: quota?.changesAt) {
+            guard introduction == nil, let quota else { return }
+            do {
+                try await quota.waitForChange()
+                if scenePhase == .active { await refreshPeriod() }
+            } catch { /* A newer response or a tab change cancelled this timer. */ }
+        }
+        .onChange(of: scenePhase) { prior, current in
+            if prior != .active && current == .active && !loading && introduction == nil {
+                Task { await refreshPeriod() }
+            }
+        }
+    }
+
+    private func refreshPeriod() async {
+        guard !sendingReaction, !loading else { return }
+        let previous = profiles
+        do {
+            let response = try await APIClient.shared.discoverDeck(mode: "swipe")
+            try Task.checkCancellation()
+            guard !sendingReaction, previous == profiles else { return }
+            var next = response.profiles.filter { $0.age >= 18 }
+            // Keep the current voice playing when the hour changes.
+            if response.quota?.resetsAt == quota?.resetsAt, let id = profiles.first?.id,
+               let index = next.firstIndex(where: { $0.id == id }) {
+                let first = next.remove(at: index)
+                next.insert(first, at: 0)
+            }
+            profiles = next
+            tonightPeople = next
+            quota = response.quota
+            errorMessage = nil
+        } catch is CancellationError { return }
+        catch { errorMessage = error.localizedDescription }
     }
 
     private var discoveryContent: some View {
@@ -428,6 +478,18 @@ struct DiscoverView: View {
                 Button("Close") { dismiss() }.buttonStyle(.jelly)
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
+            } else if let quota, quota.issued >= quota.peopleLimit {
+                VStack(spacing: 12) {
+                    Text("You’ve seen today’s picks").font(.headline)
+                    Text("More people tomorrow. Your chats are still open.").font(.subheadline)
+                    Button("Open matches", action: onOpenMatches).buttonStyle(.jellyPrimary)
+                    Button("Refresh") { Task { await load() } }.buttonStyle(.jelly)
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.ink)
+                .padding(22)
+                .jellyGlass(cornerRadius: 24)
+                .padding(.horizontal, 18)
             } else {
                 VStack(spacing: 10) {
                     Text("No one nearby right now")
@@ -488,7 +550,7 @@ struct DiscoverView: View {
     @ViewBuilder private var nearbyBanner: some View {
         if introduction == nil {
             Button(action: showTonight) {
-                TonightNearbyBanner(snapshot: tonightPeople)
+                TonightNearbyBanner(snapshot: tonightPeople, quota: quota)
             }
             .buttonStyle(GelPressStyle())
         }
@@ -508,7 +570,11 @@ struct DiscoverView: View {
         // keeps distance unknown.
         _ = await LocationManager.shared.reportLocationIfNeeded()
         do {
-            profiles = try await APIClient.shared.discover(mode: "swipe").filter { $0.age >= 18 }
+            let response = try await APIClient.shared.discoverDeck(mode: "swipe")
+            try Task.checkCancellation()
+            profiles = response.profiles.filter { $0.age >= 18 }
+            tonightPeople = profiles
+            quota = response.quota
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -530,9 +596,17 @@ struct DiscoverView: View {
             let unlocked = try await APIClient.shared.unlock(userId: profile.id)
             if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
                 profiles[index] = unlocked
+                errorMessage = nil
+                if introduction == nil {
+                    tonightPeople = profiles
+                    quota = unlocked.quota
+                }
             }
         } catch {
-            errorMessage = error.localizedDescription
+            notice = error.localizedDescription
+            if introduction == nil, let fresh = try? await APIClient.shared.session() {
+                quota = fresh.quota
+            }
         }
     }
 
@@ -548,8 +622,7 @@ struct DiscoverView: View {
         guard reaction == .pass || !profile.isLocked else { return }
         sendingReaction = true
         errorMessage = nil
-        // Hand-slaps-peach animation and haptic are Slap-only.
-        // Pass gets a soft synthesized "oops" and no vibration.
+        // Show feedback for a Kiss. Passing never consumes a reveal.
         if reaction == .like { playCharm(); Haptics.peachSlap() }
         if reaction == .pass { PassSound.playOops() }
 
@@ -572,14 +645,15 @@ struct DiscoverView: View {
                 guard profiles.first?.id == profile.id else { return }
                 withAnimation(.spring) {
                     profiles.removeAll { $0.id == profile.id }
+                    tonightPeople?.removeAll { $0.id == profile.id }
                 }
                 if let newMatch {
                     Haptics.matchSucceeded()
                     matched = newMatch
                 } else if reaction == .like {
-                    // A Slap that is not mutual yet must still visibly land;
+                    // A Kiss that is not mutual yet must still visibly land;
                     // silently advancing read as "nothing happened".
-                    withAnimation(.spring) { slapSentName = profile.displayName }
+                    withAnimation(.spring) { kissSentName = profile.displayName }
                     if introduction != nil { dismiss() }
                 } else if introduction != nil {
                     dismiss()

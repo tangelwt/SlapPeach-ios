@@ -211,8 +211,12 @@ final class APIClient {
         let _: OkResponse = try await post("/session/\(userId)/pass", body: [:] as [String: String])
     }
 
+    func discoverDeck(mode: String) async throws -> DiscoverResponse {
+        try await get("/discover?mode=\(mode)")
+    }
+
     func discover(mode: String) async throws -> [Profile] {
-        let response: DiscoverResponse = try await get("/discover?mode=\(mode)")
+        let response = try await discoverDeck(mode: mode)
         return response.profiles
     }
 
@@ -344,6 +348,7 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(TimeZone.autoupdatingCurrent.identifier, forHTTPHeaderField: "X-Time-Zone")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         // Sign-out must carry the session token or the server cannot revoke
         // it; other /auth/ calls are unauthenticated by design.
