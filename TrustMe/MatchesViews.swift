@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import QuickLook
 import UniformTypeIdentifiers
@@ -379,6 +380,7 @@ struct ChatView: View {
     @State private var previewURL: URL?
     @State private var openingID: String?
     @State private var pendingUpload: ChatUpload?
+    @State private var pendingDelete: ChatMessage?
 
     private var hasContent: Bool {
         pendingUpload != nil ||
@@ -402,6 +404,21 @@ struct ChatView: View {
                                             JellyGel(shape: RoundedRectangle(cornerRadius: 18), rim: 2)
                                         } else {
                                             JellyGlassSurface(shape: RoundedRectangle(cornerRadius: 18), rim: 2)
+                                        }
+                                    }
+                                    .contextMenu {
+                                        Button {
+                                            UIPasteboard.general.string =
+                                                message.caption ?? message.body
+                                        } label: {
+                                            Label("复制 / Copy", systemImage: "doc.on.doc")
+                                        }
+                                        if message.fromMe {
+                                            Button(role: .destructive) {
+                                                pendingDelete = message
+                                            } label: {
+                                                Label("删除 / Delete", systemImage: "trash")
+                                            }
                                         }
                                     }
                                 if !message.fromMe { Spacer() }
@@ -481,6 +498,18 @@ struct ChatView: View {
         }
         .background(ScreenBackground(page: .matches))
         .gesture(DismissKeyboardOnBackgroundTap())
+        .confirmationDialog("删除这条消息？对方也将看不到。/ Delete this message for both of you?",
+                            isPresented: Binding(get: { pendingDelete != nil },
+                                                 set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            Button("删除 / Delete", role: .destructive) {
+                if let message = pendingDelete {
+                    pendingDelete = nil
+                    Task { await delete(message) }
+                }
+            }
+            Button("取消 / Cancel", role: .cancel) { pendingDelete = nil }
+        }
         .quickLookPreview($previewURL)
         .onChange(of: previewURL) { oldURL, newURL in
             if let oldURL, oldURL != newURL {
@@ -617,6 +646,10 @@ struct ChatView: View {
         do {
             let chat = try await APIClient.shared.chat(matchId: match.id, after: cursor)
             guard !Task.isCancelled, scenePhase == .active else { return }
+            if let deleted = chat.deletedIds, !deleted.isEmpty {
+                let gone = Set(deleted)
+                messages.removeAll { gone.contains($0.id) }
+            }
             if let through = chat.messages.last?.id {
                 let ids = Set(chat.messages.map(\.id))
                 // The response can contain messages already appended by send().
@@ -636,6 +669,17 @@ struct ChatView: View {
         } catch {
             guard !Task.isCancelled else { return }
             syncError = "消息同步失败，正在重试。"
+        }
+    }
+
+    @MainActor
+    private func delete(_ message: ChatMessage) async {
+        do {
+            try await APIClient.shared.deleteMessage(matchId: match.id, messageId: message.id)
+            messages.removeAll { $0.id == message.id }
+            onChanged()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

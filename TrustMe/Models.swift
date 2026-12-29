@@ -215,6 +215,7 @@ struct ChatResponse: Codable {
     let matchId: String
     let profile: Profile
     let messages: [ChatMessage]
+    var deletedIds: [String]?
 }
 
 struct SessionResponse: Codable {

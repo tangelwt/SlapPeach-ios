@@ -258,6 +258,11 @@ final class APIClient {
         let _: OkResponse = try await post("/matches/\(matchId)/read", body: ["through": id])
     }
 
+    func deleteMessage(matchId: String, messageId: String) async throws {
+        let _: EmptyResponse = try await send(
+            path: "/matches/\(matchId)/messages/\(messageId)", method: "DELETE", body: nil)
+    }
+
     func sendMessage(matchId: String, body: String) async throws -> ChatMessage {
         try await post("/matches/\(matchId)/messages", body: ["body": body])
     }
