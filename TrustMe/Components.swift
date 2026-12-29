@@ -64,17 +64,6 @@ struct ProfileHeroCard: View {
 
     private var caption: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if profile.foundingBadge == true {
-                Label("Founding Peach", systemImage: "rosette")
-                    .font(.caption2.weight(.heavy))
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(LinearGradient(colors: [Theme.apricot, Theme.peachSoft],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing), in: Capsule())
-                    .overlay { Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 0.8) }
-                    .accessibilityIdentifier("profile.foundingBadge")
-            }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(profile.displayName)
                     .font(.system(.title, design: .rounded, weight: .heavy))

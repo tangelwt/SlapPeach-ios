@@ -100,7 +100,7 @@ function drawDrop(){
  stopPlayer();track.removeAttribute("src");track.load();
  if(sent){
    panel.innerHTML='<span class="pill">'+t("已模拟投出","Sent locally")+'</span><h3>'+t("瓶子已经出发","Your bottle is afloat")+'</h3>'+
-   '<p>'+t("每天免费一瓶，机器初审，存疑交人工。通过后漂流 24 小时。这里仅本机模拟。","One free daily drop. Automated screening with human review when needed. 24h after approval. Local demo only.")+'</p>'+
+   '<p>'+t("这里只在本机模拟，录音不会发给别人。去「今晚」投出真正的漂流瓶。","Local demo only. No one else can hear this recording. Send a real bottle from Tonight.")+'</p>'+
    button("withdraw",t("撤回漂流瓶","Withdraw bottle"),"primary")+button("browse",t("继续捞瓶子","Keep listening"));return;
  }
  if(reported.size===samples.length){

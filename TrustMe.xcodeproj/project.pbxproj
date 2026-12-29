@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		D739937887557DA0F51DAC01 /* PeachLab in Resources */ = {isa = PBXBuildFile; fileRef = D739937887557DA0F51DAC02 /* PeachLab */; };
 		041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* MuseDatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */; };
 		09B99B06633F26654A79E6A7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */; };
@@ -17,7 +16,6 @@
 		4495D3FA6B89F814B956130E /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5CA434504F4C1D3050EAB2 /* APIClient.swift */; };
 		477792589D8D7CC700E7AA9C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FB812FF106733BEACEC8FF /* MainTabView.swift */; };
 		504799C71F0A07C75CE489D1 /* PeachPilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BC890F34B2C6731D656605 /* PeachPilot.swift */; };
-		AEC666714E061BC19A145278 /* PeachLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE488C2B9F63263338C61227 /* PeachLabView.swift */; };
 		516D4579BE6B559D1533A507 /* ProfileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31E542256059AB5CD14D187 /* ProfileViews.swift */; };
 		5F7479FE41AA40DCAEE9D02A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25BFD1572F179BD01502CF1 /* RootView.swift */; };
 		6239525F40C5F4F8B0003E28 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F83ED3D5A8DC40641175FFA /* Theme.swift */; };
@@ -37,7 +35,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		D739937887557DA0F51DAC02 /* PeachLab */ = {isa = PBXFileReference; lastKnownFileType = folder; path = PeachLab; sourceTree = "<group>"; };
 		06B1CDF8E9EC51406ADDC665 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		1DC72B0250B3F42116936CD8 /* LikesYouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LikesYouView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F708192A3B4C5 /* LocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationManager.swift; sourceTree = "<group>"; };
@@ -58,7 +55,6 @@
 		C25BFD1572F179BD01502CF1 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		CE7EE4D2BE2CCE080A56676C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		36BC890F34B2C6731D656605 /* PeachPilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeachPilot.swift; sourceTree = "<group>"; };
-		AE488C2B9F63263338C61227 /* PeachLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeachLabView.swift; sourceTree = "<group>"; };
 		D31E542256059AB5CD14D187 /* ProfileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViews.swift; sourceTree = "<group>"; };
 		DBB9BB69906AEE5B1CF7565F /* TrustMe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TrustMe.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E635E6AB500A4FE5335E71FB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -114,7 +110,6 @@
 				06B1CDF8E9EC51406ADDC665 /* Components.swift */,
 				8877F919E6F3DABCF73064DE /* DiscoverView.swift */,
 				2E65E3B10E6E4B66594ADA50 /* Haptics.swift */,
-				D739937887557DA0F51DAC02 /* PeachLab */,
 				E635E6AB500A4FE5335E71FB /* Info.plist */,
 				AA51C0DE2026122800000001 /* TrustMe.entitlements */,
 				AA11BB22CC33DD44EE55FF02 /* Localizable.strings */,
@@ -127,7 +122,6 @@
 				CE7EE4D2BE2CCE080A56676C /* OnboardingView.swift */,
 				6B5BA48924A8A4870CE46CF1 /* PaidMatchView.swift */,
 				36BC890F34B2C6731D656605 /* PeachPilot.swift */,
-				AE488C2B9F63263338C61227 /* PeachLabView.swift */,
 				D31E542256059AB5CD14D187 /* ProfileViews.swift */,
 				8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */,
 				A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */,
@@ -199,7 +193,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				09B99B06633F26654A79E6A7 /* Assets.xcassets in Resources */,
-				D739937887557DA0F51DAC01 /* PeachLab in Resources */,
 				AA11BB22CC33DD44EE55FF01 /* Localizable.strings in Resources */,
 				AA11BB22CC33DD44EE55FF03 /* InfoPlist.strings in Resources */,
 			);
@@ -225,7 +218,6 @@
 				78A12D67636328296A7C243C /* OnboardingView.swift in Sources */,
 				6A41C62418606998DD4D8F8F /* PaidMatchView.swift in Sources */,
 				504799C71F0A07C75CE489D1 /* PeachPilot.swift in Sources */,
-				AEC666714E061BC19A145278 /* PeachLabView.swift in Sources */,
 				516D4579BE6B559D1533A507 /* ProfileViews.swift in Sources */,
 				041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* MuseDatesView.swift in Sources */,

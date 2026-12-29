@@ -146,9 +146,6 @@ struct ProfileEditor: View {
                     if embedded && session.me?.canParticipate == true {
                         paidMatchesCard
                     }
-                    if embedded, let membership = session.me?.founding {
-                        FoundingPeachCard(member: membership, userID: draft.id)
-                    }
                     if session.me?.canParticipate != true {
                         Text(draft.photos.isEmpty ? "体验中 · 至少需要一张照片和一段语音才能匹配。" : "体验中 · 录制语音并保存后即可参与匹配。")
                             .font(.subheadline.bold()).profileCard()
@@ -351,7 +348,7 @@ struct ProfileEditor: View {
                 PaidMatchView()
                     .toolbar(.hidden, for: .tabBar)
             } label: {
-                meLinkRow(icon: "diamond.fill", title: "爱好对对碰",
+                meLinkRow(icon: "diamond.fill", title: "Love Match",
                           detail: String(format: NSLocalizedString("%lld diamonds", comment: ""), session.me?.diamonds ?? draft.diamonds ?? 0))
             }
         }
@@ -739,10 +736,6 @@ struct ProfileEditor: View {
         // falls back to the photos and voice on the updated account.
         me.profileMissing = update.profileMissing
         draft.profileMissing = update.profileMissing
-        if let founding = update.founding {
-            me.founding = founding
-            me.foundingBadge = founding.visible
-        }
         if let complete = update.profileComplete { me.profileComplete = complete }
         if let onboarded = update.onboardingComplete { me.onboardingComplete = onboarded }
         session.me = me
@@ -751,7 +744,7 @@ struct ProfileEditor: View {
     private func syncPhotosAfterError() async {
         // A lost response can follow a successful write. Re-read before retrying.
         guard let me = try? await APIClient.shared.me(), me.id == draft.id else { return }
-        applyPhotos(PhotoUpdate(photos: me.photos, founding: me.founding, profileComplete: me.profileComplete,
+        applyPhotos(PhotoUpdate(photos: me.photos, profileComplete: me.profileComplete,
                                 profileMissing: me.profileMissing, onboardingComplete: me.onboardingComplete))
     }
 

@@ -15,17 +15,23 @@ struct PaidMatchView: View {
                 if showSubscriptionCard {
                     subscriptionCard
                 }
-                walletCard
                 NavigationLink {
                     PreferenceMatchView()
                 } label: {
                     featureCard(
-                        title: "爱好对对碰",
+                        title: "Match by preferences",
                         detail: "Recommends adults from fields they filled in themselves, such as age, interests, and how they describe their own appearance.",
                         cost: wallet?.costs.preferenceMatch ?? 8
                     )
                 }
                 .buttonStyle(.plain)
+
+                if wallet?.passEnabled == true {
+                    PeachPassCard(quota: wallet?.passQuota) { updated in
+                        wallet?.passQuota = updated
+                    }
+                }
+                walletCard
 
                 if let errorMessage {
                     Text(errorMessage).foregroundStyle(.red).font(.footnote)
@@ -37,8 +43,15 @@ struct PaidMatchView: View {
         .foregroundStyle(Theme.ink)
         .background(ScreenBackground(page: .premium))
         .environment(\.colorScheme, .light)
-        .navigationTitle("Paid matches")
+        .navigationTitle("Love Match")
         .task { await load() }
+        .task(id: wallet?.passQuota?.changesAt) {
+            guard let quota = wallet?.passQuota else { return }
+            do {
+                try await quota.waitForChange()
+                if !Task.isCancelled { await load() }
+            } catch { /* Leaving the page cancels the refresh. */ }
+        }
         .refreshable { await load() }
     }
 
@@ -209,7 +222,7 @@ struct PreferenceMatchView: View {
         .foregroundStyle(Theme.ink)
         .background(ScreenBackground(page: .premium))
         .environment(\.colorScheme, .light)
-        .navigationTitle("爱好对对碰")
+        .navigationTitle("Match by preferences")
         .task { await load() }
         .alert("Charge diamonds?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) {}
@@ -223,7 +236,7 @@ struct PreferenceMatchView: View {
 
     private var quoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            EditorHeading("爱好对对碰", icon: "heart.fill")
+            EditorHeading("Match by preferences", icon: "heart.fill")
             Text("已带入你的偏好。调整只对本次有效，不影响日常推荐。双方都有定位才推荐，没有结果不扣钻。")
                 .font(.footnote)
             Text(PaidMatchCopy.display(quote?.message ?? "Loading diamond cost…"))

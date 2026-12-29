@@ -33,10 +33,8 @@ workflow, internal only). One-time App Store Connect and signing setup,
 plus the backend URL a phone build needs, is documented in
 [TESTFLIGHT.md](TESTFLIGHT.md).
 
-## Peach Lab · private product preview
+## Peach Drop and 24-hour Pass
 
-Only testers with a nonempty `previewFeatures` field in their own profile see **Me → Preferences → Peach Lab**. The app loads `TrustMe/PeachLab/` from its bundle into an ephemeral web view. It passes the allowed sections and UI language only. The native recording bridge uses its own local recorder. No trial action sends messages, awards a badge, bills a user or writes to launch analytics. The two sound effects are synthetic examples.
+Tonight opens the live Peach Drop flow. Members can send a recording immediately, withdraw it, or report and block. The simulated pass lives under Me → Love Match. The archived Peach Lab preview and sample audio are excluded from both Xcode and XcodeGen targets. The bottle and ticket artwork in the asset catalog comes from the original Lab SVGs.
 
-- To inspect without building, run `python3 -m http.server 8090 --bind 127.0.0.1 --directory TrustMe/PeachLab`. Visit `http://127.0.0.1:8090/#features=drop,badge,plus&lang=en`. Remove the fragment for Chinese. Microphone capture requires a secure context such as localhost or HTTPS.
-- With Playwright installed, run `node ci/peach-lab.cjs`. Set `CHROMIUM_PATH` to use an existing Chromium executable. The test uses fake microphone input on loopback. Verify interruption, permission refusal and replay separately on iPhone.
-- See the [review plan and release gates](https://github.com/tangelwt/SlapPeach-backpack/blob/main/PEACH-LAB.md) for server settings and rollout.
+See the [server guide](https://github.com/tangelwt/SlapPeach-backpack/blob/main/PEACH-LAB.md) for eligibility and rollout.

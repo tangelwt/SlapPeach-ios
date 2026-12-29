@@ -587,15 +587,10 @@ struct DiscoverView: View {
 
     @ViewBuilder private var nearbyBanner: some View {
         if introduction == nil {
-            if quota?.passAvailable == true, quota?.remaining == 0, quota?.passLabel == nil,
-               profiles.contains(where: { $0.isLocked }) {
-                PeachPassButton { updated in quota = updated }
-            } else {
-                Button(action: showTonight) {
-                    TonightNearbyBanner(snapshot: locationPending || awaitingFullDeck ? nil : tonightPeople, quota: quota)
-                }
-                .buttonStyle(GelPressStyle())
+            Button(action: showTonight) {
+                TonightNearbyBanner(snapshot: locationPending || awaitingFullDeck ? nil : tonightPeople, quota: quota)
             }
+            .buttonStyle(GelPressStyle())
         }
     }
 

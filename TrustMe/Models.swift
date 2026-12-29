@@ -46,20 +46,10 @@ struct LegalChoice {
     }
 }
 
-struct FoundingPeach: Codable, Hashable {
-    let visible: Bool
-    let bonusEnded: Bool
-    let days: Int
-    let dailyBonus: Int
-}
-
 struct Profile: Codable, Identifiable, Hashable {
     let id: String
-    var founding: FoundingPeach?
-    var foundingBadge: Bool?
     var quota: PeachQuota?
     var legal: LegalStatus?
-    var previewFeatures: [String]?
     var displayName: String
     var age: Int
     var gender: String
@@ -136,7 +126,6 @@ struct PeachQuota: Codable, Hashable {
     var passAvailable: Bool?
     var offerId: String?
     let dailyLimit: Int
-    var foundingBonus: Int?
     let welcomeBonus: Int
     let bonusLeft: Int
     let hourBonus: Int
@@ -290,6 +279,8 @@ struct PaidCosts: Codable, Hashable {
 }
 
 struct WalletResponse: Codable {
+    var passEnabled: Bool?
+    var passQuota: PeachQuota?
     let diamonds: Int
     let costs: PaidCosts
     let packs: [DiamondPack]

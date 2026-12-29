@@ -268,7 +268,6 @@ struct PreferencesView: View {
     @State private var errorMessage: String?
     @State private var saving = false
     @State private var showDeleteAccount = false
-    @State private var showPeachLab = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -303,34 +302,6 @@ struct PreferencesView: View {
                 }
                 .buttonStyle(.jellyPrimary)
                 .disabled(saving || interestedIn.isEmpty)
-                if let keys = session.me?.previewFeatures, !keys.isEmpty {
-                    Button {
-                        showPeachLab = true
-                    } label: {
-                        HStack {
-                            EditorIcon(icon: "flask.fill")
-                            Text("Peach Lab · Preview").font(.headline.bold()).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                        }
-                        .padding(.vertical, 7)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .profileCard()
-                    .sheet(isPresented: $showPeachLab) {
-                        NavigationStack {
-                            PeachLabView(features: keys)
-                                .id(keys)
-                                .navigationBarTitleDisplayMode(.inline)
-                                .toolbar {
-                                    ToolbarItem(placement: .topBarTrailing) {
-                                        Button("Close") { showPeachLab = false }
-                                    }
-                                }
-                        }
-                    }
-                }
                 // Safety center expanded inline below preferences,
                 // no second-level menu to tap through.
                 VStack(alignment: .leading, spacing: 12) {
@@ -701,75 +672,6 @@ struct DeleteAccountView: View {
             dismiss()
         } catch {
             failure = error.localizedDescription
-        }
-    }
-}
-
-/// Visibility is independent of membership. Keep the last confirmed value
-/// on screen until the server acknowledges a change.
-struct FoundingPeachCard: View {
-    @EnvironmentObject private var session: SessionStore
-    let member: FoundingPeach
-    let userID: String
-    @State private var saving = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "rosette")
-                    .font(.title3.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(Theme.peachGradient, in: Circle())
-                    .overlay { Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1) }
-                    .accessibilityHidden(true)
-                Text("Founding Peach")
-                    .font(.headline.bold())
-                Spacer()
-                if saving { ProgressView() }
-            }
-            Group {
-                if member.bonusEnded {
-                    Text("Your bonus week is over. Your badge is yours to keep.")
-                } else {
-                    Text("Your first \(member.days) days of discovery include \(member.dailyBonus) extra Slaps each day, even with the badge hidden.")
-                }
-            }
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-            Toggle("Show badge on my profile", isOn: Binding(
-                get: { member.visible }, set: saveVisibility
-            ))
-            .font(.subheadline.bold())
-            .tint(Theme.tealDeep)
-            .disabled(saving)
-            .accessibilityIdentifier("profile.showFoundingBadge")
-            if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundStyle(Theme.peachDeep)
-                Button("Try again") { saveVisibility(!member.visible) }
-                    .disabled(saving)
-            }
-        }
-        .foregroundStyle(Theme.ink)
-        .profileCard()
-    }
-
-    private func saveVisibility(_ visible: Bool) {
-        guard !saving, session.me?.id == userID else { return }
-        saving = true
-        errorMessage = nil
-        Task {
-            defer { saving = false }
-            do {
-                let saved = try await APIClient.shared.setFoundingBadge(visible: visible)
-                guard var me = session.me, me.id == userID else { return }
-                me.founding = saved
-                me.foundingBadge = saved.visible
-                session.me = me
-            } catch {
-                errorMessage = error.localizedDescription
-            }
         }
     }
 }
