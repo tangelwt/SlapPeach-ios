@@ -250,7 +250,7 @@ private struct PeachDock: View {
     var body: some View {
         // Keep the four tabs centered. Only the peach floats above the glass.
         HStack(alignment: .center, spacing: 0) {
-            tabButton(.tonight, title: "Tonight", icon: "flame.fill")
+            tabButton(.tonight, title: "Pulse", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
             Button(action: onDiscover) {
                 DockPeachButton()

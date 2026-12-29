@@ -88,7 +88,7 @@ struct TonightView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            SlapPeachWordmark(tagline: "tonight • nearby • real", style: .tonight)
+            SlapPeachWordmark(tagline: "pulse • nearby • real", style: .tonight)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
             Spacer(minLength: 0)
@@ -108,7 +108,7 @@ struct TonightView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                Text("Tonight")
+                Text("Pulse")
                     .font(.system(size: Theme.pageTitleSize, weight: .heavy, design: .rounded))
                     .frame(height: Theme.pageTitleHeight)
                 if session?.open == true {
@@ -351,7 +351,7 @@ struct TonightView: View {
                 await TonightReminder.schedule()
             } else {
                 reminderOn = false
-                errorMessage = String(localized: "Notifications are off for Slap Peach. Turn them on in Settings to get the Tonight reminder.")
+                errorMessage = String(localized: "Notifications are off for Slap Peach. Turn them on in Settings to get the Pulse reminder.")
             }
         } else {
             TonightReminder.cancel()

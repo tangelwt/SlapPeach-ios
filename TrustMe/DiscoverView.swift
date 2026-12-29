@@ -184,7 +184,7 @@ private struct TonightNearbyBanner: View {
                 .overlay { GlassRim(shape: RoundedRectangle(cornerRadius: 14), width: 2) }
             Rectangle().fill(.white.opacity(0.58)).frame(width: 1, height: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Tonight nearby").font(.subheadline.bold())
+                Text("Pulse nearby").font(.subheadline.bold())
                 if let label = quota?.passLabel {
                     Text(label).font(.caption.bold())
                 } else if let quota {
