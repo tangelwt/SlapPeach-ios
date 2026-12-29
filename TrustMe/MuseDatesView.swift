@@ -743,7 +743,7 @@ struct MuseDatesView: View {
                 Text(verbatim: "Let our AIs date first.")
                     .font(.title2.weight(.heavy)).foregroundStyle(.white)
                 VStack(spacing: 14) {
-                    MassPair(compact: true, icon: s.icon)
+                    MassPair(compact: true, icon: s.icon, swapped: true)
                     if s.needsConsent {
                         Text(copyForLocale("Free conversation needs your permission.", "自由聊天需要你重新授权。")).font(.headline)
                     }
@@ -976,25 +976,26 @@ private struct MassBadge: View {
 private struct MassPair: View {
     var compact = false
     var icon: String? = nil
+    var swapped = false
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         HStack(spacing: 4) {
-            participant(true, copyForLocale("My AI", "我的 AI"))
+            participant(!swapped, copyForLocale(swapped ? "Their AI" : "My AI", swapped ? "对方的 AI" : "我的 AI"), portraitMine: true)
             ZStack {
                 Capsule().stroke(Theme.teal.opacity(0.48), style: StrokeStyle(lineWidth: 2, dash: [2,5]))
                     .frame(height: 1)
                 JellyOrb(icon: "heart.fill", fill: true, size: compact ? 35 : 44)
                     .shadow(color: Theme.peach.opacity(0.36), radius: 6, y: 4)
             }.frame(maxWidth: 86).offset(y: -12)
-            participant(false, copyForLocale("Their AI", "对方的 AI"))
+            participant(swapped, copyForLocale(swapped ? "My AI" : "Their AI", swapped ? "我的 AI" : "对方的 AI"), portraitMine: false)
         }
     }
-    private func participant(_ mine: Bool, _ label: String) -> some View {
+    private func participant(_ mine: Bool, _ label: String, portraitMine: Bool) -> some View {
         VStack(spacing: 5) {
-            MusePortrait(mine: mine, diameter: compact ? 62 : 88)
+            MusePortrait(mine: portraitMine, diameter: compact ? 62 : 88)
                 .background(Circle().fill(.white.opacity(0.36)).padding(-3))
                 .phaseAnimator(reduce ? [false] : [false, true]) { robot, up in
-                    robot.offset(y: up == mine ? -3 : 2).rotationEffect(.degrees(up == mine ? -3 : 3))
+                    robot.offset(y: up == portraitMine ? -3 : 2).rotationEffect(.degrees(up == portraitMine ? -3 : 3))
                 } animation: { _ in .easeInOut(duration: 1.8) }
                 .overlay(alignment: .bottomTrailing) {
                     if mine { MassBadge(name: icon, size: compact ? 23 : 28) }
