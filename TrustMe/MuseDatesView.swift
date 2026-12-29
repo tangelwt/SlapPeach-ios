@@ -656,16 +656,19 @@ extension MassState {
     /// field the backend sends; selection time + 7 days when only
     /// that is sent. Nil on backends without the lock yet.
     var massIconChangeAvailableAt: Date? {
-        let millis = iconLockedUntil?.value ?? iconChangeAvailableAt?.value
-            ?? icon_locked_until?.value ?? icon_change_available_at?.value
-            ?? iconLockUntil?.value ?? iconUnlockAt?.value ?? iconUnlocksAt?.value
-            ?? iconNextChangeAt?.value ?? nextIconChangeAt?.value
-            ?? nextIconChangeAvailableAt?.value ?? iconCooldownUntil?.value
-            ?? iconChangeCooldownUntil?.value ?? badgeLockedUntil?.value
-            ?? badgeChangeAvailableAt?.value ?? badge_locked_until?.value
-            ?? badge_change_available_at?.value
-            ?? iconLock?.availableAtMillis ?? iconCooldown?.availableAtMillis
-            ?? badgeLock?.availableAtMillis
+        let candidates: [Double?] = [
+            iconLockedUntil?.value, iconChangeAvailableAt?.value,
+            icon_locked_until?.value, icon_change_available_at?.value,
+            iconLockUntil?.value, iconUnlockAt?.value, iconUnlocksAt?.value,
+            iconNextChangeAt?.value, nextIconChangeAt?.value,
+            nextIconChangeAvailableAt?.value, iconCooldownUntil?.value,
+            iconChangeCooldownUntil?.value, badgeLockedUntil?.value,
+            badgeChangeAvailableAt?.value, badge_locked_until?.value,
+            badge_change_available_at?.value,
+            iconLock?.availableAtMillis, iconCooldown?.availableAtMillis,
+            badgeLock?.availableAtMillis
+        ]
+        let millis: Double? = candidates.compactMap { $0 }.first
         if let millis {
             return Date(timeIntervalSince1970: millis / 1000)
         }
