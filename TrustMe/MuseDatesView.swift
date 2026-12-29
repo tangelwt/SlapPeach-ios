@@ -12,6 +12,7 @@ struct MassState: Decodable {
     }
     let town: TownCapability?
     let eligible, seed, connected, pending, enabled: Bool
+    let profileMissing: [String]?
     let inviteLimit, daily, bonus, price, diamonds: Int
     let showIntro: Bool?
     let invitesUsed: Int?
@@ -135,6 +136,7 @@ struct MuseDatesView: View {
     @State private var profileEdit: IntroEdit?
     @State private var showLog = false
     @State private var showingConsent = false
+    @State private var showProfileIncomplete = false
     @State private var inviteChoice = 1
     @State private var voice: Profile?
     @State private var key: String?
@@ -151,6 +153,20 @@ struct MuseDatesView: View {
         guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
               let room = state?.room, room.live else { return nil }
         return room.id
+    }
+    private var profileIncompleteMessage: String {
+        let labels = ["name": copyForLocale("name", "名字"),
+                      "birthdate": copyForLocale("birthdate", "出生日期"),
+                      "gender": copyForLocale("gender", "性别"),
+                      "interestedIn": copyForLocale("who you want to meet", "想认识谁"),
+                      "photo": copyForLocale("photo", "照片"),
+                      "voice": copyForLocale("voice intro", "语音介绍")]
+        let missing = (state?.profileMissing ?? session.me?.missingProfileItems ?? ["photo", "voice"])
+            .map { labels[$0] ?? $0 }
+            .joined(separator: copyForLocale(", ", "、"))
+        return copyForLocale(
+            "Add your profile details, photo and voice intro before dating. Still needed: \(missing)",
+            "开始交友前，请先补齐资料、照片和语音介绍。还缺：\(missing)")
     }
     private var pollID: String {
         guard visible, phase == .active, !rules, !showLog, profileEdit == nil, !showingConsent, voice == nil else { return "" }
@@ -229,6 +245,13 @@ struct MuseDatesView: View {
             Alert(title: Text(item.title), message: Text(item.detail),
                   primaryButton: .default(Text(copyForLocale("Confirm", "确认"))) { confirm(item) },
                   secondaryButton: .cancel())
+        }
+        .alert(copyForLocale("Complete your profile first", "先补齐资料再开始交友"),
+               isPresented: $showProfileIncomplete) {
+            Button(copyForLocale("Complete my profile", "去补齐资料")) { onRecord() }
+            Button(copyForLocale("Not now", "稍后再说"), role: .cancel) {}
+        } message: {
+            Text(profileIncompleteMessage)
         }
         .onAppear { visible = tabIsActive }
         .onChange(of: tabIsActive) { _, active in
@@ -339,7 +362,7 @@ struct MuseDatesView: View {
                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 if !s.seed {
                     Button {
-                        if !s.eligible { onRecord() }
+                        if !s.eligible { showProfileIncomplete = true }
                         else if s.pending { page = .ai }
                         else if !s.enabled { openConsent(s) }
                         else if s.price > 0 { prompt = .pay }
@@ -688,6 +711,10 @@ struct MuseDatesView: View {
     }
 
     private func openConsent(_ s: MassState) {
+        guard s.eligible else {
+            showProfileIncomplete = true
+            return
+        }
         inviteChoice = s.inviteLimit
         error = nil
         showingConsent = true

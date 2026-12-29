@@ -30,9 +30,36 @@ struct MainTabView: View {
     /// dock used to ride up on top of the keyboard. Hide it while the
     /// keyboard is up (the keyboard covers that space anyway) and
     /// while a chat is open, so the chat input bar owns the bottom.
+    @State private var showProfileIncomplete = false
     @State private var keyboardVisible = false
     @State private var chatActive = false
     private var dockVisible: Bool { !keyboardVisible && !chatActive }
+
+    private var isChinese: Bool {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
+    }
+    private var profileIncompleteTitle: String {
+        isChinese ? "先补齐资料再开始交友" : "Complete your profile first"
+    }
+    private var profileIncompleteAction: String {
+        isChinese ? "去补齐资料" : "Complete my profile"
+    }
+    private var profileIncompleteCancel: String {
+        isChinese ? "稍后再说" : "Not now"
+    }
+    private var profileIncompleteMessage: String {
+        let labels = ["name": isChinese ? "名字" : "name",
+                      "birthdate": isChinese ? "出生日期" : "birthdate",
+                      "gender": isChinese ? "性别" : "gender",
+                      "interestedIn": isChinese ? "想认识谁" : "who you want to meet",
+                      "photo": isChinese ? "照片" : "photo",
+                      "voice": isChinese ? "语音介绍" : "voice intro"]
+        let missing = (session.me?.missingProfileItems ?? ["photo", "voice"])
+            .map { labels[$0] ?? $0 }.joined(separator: isChinese ? "、" : ", ")
+        return isChinese
+            ? "开始交友前，请先补齐资料、照片和语音介绍。还缺：\(missing)"
+            : "Add your profile details, photo and voice intro before dating. Still needed: \(missing)"
+    }
 
     @ViewBuilder
     private func tabPage<Content: View>(_ tab: MainTab, @ViewBuilder content: () -> Content) -> some View {
@@ -50,7 +77,10 @@ struct MainTabView: View {
         // the tabIsActive environment value.
         ZStack {
             tabPage(.tonight) {
-                TonightView(onStartSlapping: { selection = .discover },
+                TonightView(onStartSlapping: {
+                                if session.canParticipate { selection = .discover }
+                                else { showProfileIncomplete = true }
+                            },
                             onNearbyLoaded: { tonightPeople = $0 },
                             onRecord: { selection = .profile })
             }
@@ -88,9 +118,18 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.easeOut(duration: 0.25)) { keyboardVisible = false }
         }
+        .alert(profileIncompleteTitle, isPresented: $showProfileIncomplete) {
+            Button(profileIncompleteAction) { selection = .profile }
+            Button(profileIncompleteCancel, role: .cancel) {}
+        } message: {
+            Text(profileIncompleteMessage)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if dockVisible {
-                PeachDock(selection: $selection)
+                PeachDock(selection: $selection, onDiscover: {
+                    if session.canParticipate { selection = .discover }
+                    else { showProfileIncomplete = true }
+                })
                     .padding(.horizontal, 14)
                     .padding(.top, 6)
                     .padding(.bottom, 2)
@@ -199,13 +238,14 @@ private struct DockPeachButton: View {
 private struct PeachDock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: MainTab
+    var onDiscover: () -> Void = {}
 
     var body: some View {
         // Keep the four tabs centered. Only the peach floats above the glass.
         HStack(alignment: .center, spacing: 0) {
             tabButton(.tonight, title: "Tonight", icon: "flame.fill")
             tabButton(.muse, title: "M ass", icon: "sparkles")
-            Button { selection = .discover } label: {
+            Button(action: onDiscover) {
                 DockPeachButton()
                     .shadow(color: Theme.apricot.opacity(selection == .discover ? 0.40 : 0), radius: 6)
                     .scaleEffect(selection == .discover && !reduceMotion ? 1.035 : 1)

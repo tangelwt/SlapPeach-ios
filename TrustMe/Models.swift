@@ -72,10 +72,22 @@ struct Profile: Codable, Identifiable, Hashable {
     var email: String?
     var birthdate: String?
     var profileComplete: Bool?
+    var profileMissing: [String]?
     var onboardingComplete: Bool?
     var preferencesConfigured: Bool?
     var datingGoal: String?
     var canParticipate: Bool { profileComplete == true && voiceUrl != nil && !photos.isEmpty }
+    var missingProfileItems: [String] {
+        if let profileMissing { return profileMissing }
+        var missing: [String] = []
+        if displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { missing.append("name") }
+        if birthdate == nil || age < 18 { missing.append("birthdate") }
+        if !["woman", "man", "nonbinary"].contains(gender) { missing.append("gender") }
+        if interestedIn.isEmpty { missing.append("interestedIn") }
+        if photos.isEmpty { missing.append("photo") }
+        if voiceUrl == nil { missing.append("voice") }
+        return missing
+    }
     var preferences: Preferences?
     var locked: Bool?
     var voiceUrl: String?

@@ -42,7 +42,7 @@ struct TonightView: View {
                                         .font(.subheadline)
                                     Button(account.me?.photos.isEmpty == true ? "去添加照片" : "去录语音", action: onRecord)
                                         .buttonStyle(.jellyPrimary)
-                                    Button("听示例语音", action: onStartSlapping).buttonStyle(.jelly)
+                                    Button("开始交友", action: onStartSlapping).buttonStyle(.jelly)
                                 }.profileCard()
                             }
                             if let errorMessage {
@@ -198,7 +198,7 @@ struct TonightView: View {
                 if account.canParticipate {
                     Label("Discover people", systemImage: "hand.raised.fill")
                 } else {
-                    Label("Try a sample", systemImage: "play.fill")
+                    Label("Complete my profile", systemImage: "person.crop.circle.badge.exclamationmark")
                 }
             }
             .lineLimit(1)
