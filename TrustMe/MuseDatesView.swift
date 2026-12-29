@@ -35,6 +35,8 @@ struct MassState: Decodable {
     // pending below) and a malformed value decodes to nil instead of
     // failing the whole state response.
     var verified: MassFlexibleBool? = nil
+    var expired: MassFlexibleBool? = nil
+    var connectionStatus: MassFlexibleText? = nil
     var expiresAt: MassFlexibleMillis? = nil
     var keyExpiresAt: MassFlexibleMillis? = nil
     var expiringSoon: MassFlexibleBool? = nil
@@ -132,13 +134,16 @@ extension MassState {
     /// Expiry only counts once a key exists; a never-connected account
     /// has nothing to expire.
     var massExpired: Bool {
+        if expired?.value == true || connectionStatus?.value == "expired" { return true }
         guard connected || pending || enabled, let expiry = massExpiresAt else { return false }
         return expiry <= Date()
     }
 
     var massExpiringSoon: Bool {
         if massExpired { return false }
-        if expiringSoon?.value == true { return connected || pending || enabled }
+        if expiringSoon?.value == true || connectionStatus?.value == "expiring_soon" {
+            return connected || pending || enabled
+        }
         guard let expiry = massExpiresAt else { return false }
         return expiry > Date() && expiry <= Date().addingTimeInterval(7 * 24 * 60 * 60)
     }
@@ -195,6 +200,14 @@ extension MassState {
             || reason.contains("401") || reason.contains("key") {
             return copyForLocale("The key did not pass verification. Your connector may still hold an old key.",
                                  "密钥没通过验证，连接器里可能还是旧密钥。")
+        }
+        if reason.contains("consent") {
+            return copyForLocale("Free-chat permission needs your confirmation again.",
+                                 "自由聊天授权需要你重新确认。")
+        }
+        if reason.contains("disabled") {
+            return copyForLocale("The connection is currently disabled.",
+                                 "连接目前处于停用状态。")
         }
         if reason.contains("timeout") || reason.contains("network") {
             return copyForLocale("The last connection timed out.",
@@ -261,6 +274,9 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
                                      "服务器暂时没响应。稍等一会儿再重试，你的连接不会因此失效。")
             }
             let plain = NSLocalizedString(text, comment: "")
+            if action == "reconnect" {
+                return plain
+            }
             if action == "authorize" {
                 return plain + copyForLocale(" Your old key still works, so leave your connector as it is and try again in a bit.",
                                              "旧密钥还能继续用，先别改连接器，稍后再试一次。")
@@ -268,7 +284,7 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
             return plain
         }
     }
-    if action == "authorize" {
+    if action == "authorize" || action == "reconnect" {
         return copyForLocale("We could not generate a new key. Your old key still works, so leave your connector as it is and try again in a bit.",
                              "没能生成新密钥。旧密钥还能继续用，先别改连接器，稍后再试一次。")
     }
@@ -1108,9 +1124,11 @@ struct MuseDatesView: View {
         }
     }
 
-    /// One-tap reconnect: already-consented users get a fresh key
-    /// directly (keeping their invite limit); a pending free-chat
-    /// consent still goes through the consent sheet first.
+    /// One-tap reconnect: already-consented users get a fresh key via
+    /// the dedicated reconnect action, which preserves their
+    /// introduction, badge, invite limit and pause state. First-time
+    /// authorization and pending free-chat consent still go through
+    /// the consent sheet and authorize.
     private func reconnect(_ s: MassState) {
         guard visible, tabIsActive else { return }
         guard s.eligible else {
@@ -1121,8 +1139,12 @@ struct MuseDatesView: View {
             openConsent(s, reconnect: true)
             return
         }
+        guard s.connected || s.pending || s.enabled || s.massNeedsReconnect else {
+            openConsent(s)
+            return
+        }
         page = .ai
-        Task { await perform("authorize", ["inviteLimit": s.inviteLimit]) }
+        Task { await perform("reconnect", ["inviteLimit": s.inviteLimit]) }
     }
 
     private func badgePicker(_ s: MassState) -> some View {
@@ -1233,7 +1255,9 @@ struct MuseDatesView: View {
                     Button {
                         let limit = inviteChoice
                         Task {
-                            if s.connected && !reconnecting {
+                            if reconnecting && !s.needsConsent {
+                                await perform("reconnect", ["inviteLimit": limit])
+                            } else if s.connected && !reconnecting {
                                 await perform("settings", ["enabled": true, "inviteLimit": limit])
                             } else {
                                 await perform("authorize", ["inviteLimit": limit])
@@ -1385,7 +1409,7 @@ struct MuseDatesView: View {
         defer { busy = false; revision += 1 }
         do {
             var next = try await APIClient.shared.mass(action, fields)
-            if action == "authorize" {
+            if action == "authorize" || action == "reconnect" {
                 key = next.key
                 copied = nil
                 reconnecting = false
@@ -1396,9 +1420,9 @@ struct MuseDatesView: View {
             if let profile = next.profile { voice = profile; next.profile = nil }
             if action == "reopen" && next.room != nil { page = .live }
             if action == "start" { requestID = UUID().uuidString }
-            if showingConsent && (action == "authorize" || action == "settings") {
+            if showingConsent && (action == "authorize" || action == "reconnect" || action == "settings") {
                 showingConsent = false
-                if action == "authorize" { page = .ai }
+                if action == "authorize" || action == "reconnect" { page = .ai }
                 if action == "settings" { page = .live }
             }
             update(next)
