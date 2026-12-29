@@ -22,6 +22,10 @@ Sign up and sign in, 18+ age gate, voice intros, profile photos and prompts, swi
 
 Haptics: slapping someone away plays a short tap. A successful match plays the peach jelly pattern. The iOS Simulator does not play these vibrations; a physical iPhone does. The app UI is Simplified Chinese.
 
+## Peach Town / 桃子小镇
+
+[施工说明与接口草案](https://github.com/tangelwt/SlapPeach-backpack/blob/main/peach-town/README.md)保存在后端仓库。现在仅由 `TrustMe/MuseDatesView.swift` 的 `MassState.town` 读取可选状态。没有入口、额外请求或采集。后续从 My AI 私人住宅开始，先做主人独立授权和私宅预览，再评估开放广场。
+
 ## TestFlight
 
 Internal TestFlight packaging runs in GitHub Actions (`TrustMe iOS`
