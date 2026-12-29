@@ -60,6 +60,16 @@ struct MassState: Decodable {
     var searchStatus: MassFlexibleStatus? = nil
     var status: MassFlexibleStatus? = nil
     var reconnectableFriends: MassFlexibleFriends? = nil
+    /// Full retained-contact list (paused / requested / incoming /
+    /// available / unavailable). Paused friends only appear here:
+    /// reconnectableFriends excludes them, so reading only that list
+    /// left a paused contact with no way back in the app.
+    var contacts: MassFlexibleFriends? = nil
+    /// Actual price of the next manual start. A reconnect candidate
+    /// makes this 0 even when `price` (the new-chat budget price)
+    /// is still 3, so entrances must quote this, not `price`.
+    var startPrice: MassFlexibleInt? = nil
+    var start_price: MassFlexibleInt? = nil
     var reconnectable_friends: MassFlexibleFriends? = nil
     var reconnectFriends: MassFlexibleFriends? = nil
     var resumeFriends: MassFlexibleFriends? = nil
@@ -191,7 +201,7 @@ struct MassFlexibleStatus: Decodable {
         if let keyed = try? decoder.container(keyedBy: MassAnyKey.self) {
             for name in ["status", "state", "value", "code", "activityStatus", "name"] {
                 if let text = try? keyed.decodeIfPresent(String.self, forKey: MassAnyKey(name)),
-                   let text, !text.isEmpty {
+                   !text.isEmpty {
                     value = text
                     return
                 }
@@ -216,10 +226,24 @@ struct MassReconnectFriend: Decodable, Identifiable {
     /// True when derived locally from a pending reopen invitation
     /// rather than sent by the backend as a resumable friend.
     var isIncomingInvite = false
+    /// Backend pair classification, internal only. It decides the
+    /// timeout wording; a peer-side rejection or cooldown behind an
+    /// unavailable contact is never shown (see contactStatus).
+    var classification: String? = nil
+    /// Reopen request state: "available" / "sent" / "incoming" / nil.
+    var requestStatus: String? = nil
+    /// Whether a resume request can be sent right now, when the
+    /// backend says so. nil on older payloads.
+    var reconnectable: Bool? = nil
+    /// The owner ended this contact. A peer ending it is not
+    /// disclosed and lands in .unavailable instead.
+    var ended = false
 
     init(id: String, room: String?, peer: String?, name: String,
          paused: Bool, statusText: String?, lastAt: Double?,
-         isIncomingInvite: Bool = false) {
+         isIncomingInvite: Bool = false,
+         classification: String? = nil, requestStatus: String? = nil,
+         reconnectable: Bool? = nil, ended: Bool = false) {
         self.id = id
         self.room = room
         self.peer = peer
@@ -228,7 +252,34 @@ struct MassReconnectFriend: Decodable, Identifiable {
         self.statusText = statusText
         self.lastAt = lastAt
         self.isIncomingInvite = isIncomingInvite
+        self.classification = classification
+        self.requestStatus = requestStatus
+        self.reconnectable = reconnectable
+        self.ended = ended
     }
+
+    /// The one status the app shows for a retained contact. Every
+    /// peer-side reason a contact cannot resume (their pause,
+    /// rejection, cooldown, being busy or offline) collapses to
+    /// .unavailable, displayed only as "暂不可续聊".
+    enum ContactStatus {
+        case paused, sent, incoming, available, unavailable, ended
+    }
+    var contactStatus: ContactStatus {
+        if ended { return .ended }
+        if paused { return .paused }
+        switch requestStatus {
+        case "sent": return .sent
+        case "incoming": return .incoming
+        case "available": return reconnectable == false ? .unavailable : .available
+        default:
+            if isIncomingInvite { return .incoming }
+            return reconnectable == true ? .available : .unavailable
+        }
+    }
+    /// Last chat timed out / never got going: resuming means asking
+    /// for a brand-new chat, not continuing the old one.
+    var isInterrupted: Bool { classification == "interrupted" }
 
     init(from decoder: Decoder) throws {
         let single = try decoder.singleValueContainer()
@@ -245,11 +296,10 @@ struct MassReconnectFriend: Decodable, Identifiable {
         func text(_ names: [String]) -> String? {
             for name in names {
                 if let value = try? keyed.decodeIfPresent(String.self, forKey: MassAnyKey(name)),
-                   let value, !value.isEmpty {
+                   !value.isEmpty {
                     return value
                 }
-                if let value = try? keyed.decodeIfPresent(Double.self, forKey: MassAnyKey(name)),
-                   let value {
+                if let value = try? keyed.decodeIfPresent(Double.self, forKey: MassAnyKey(name)) {
                     return String(Int(value))
                 }
             }
@@ -258,16 +308,25 @@ struct MassReconnectFriend: Decodable, Identifiable {
         func flag(_ names: [String]) -> Bool {
             for name in names {
                 if let value = try? keyed.decodeIfPresent(MassFlexibleBool.self, forKey: MassAnyKey(name)),
-                   let value, let flag = value.value {
+                   let flag = value.value {
                     return flag
                 }
             }
             return false
         }
+        func flagOrNil(_ names: [String]) -> Bool? {
+            for name in names {
+                if let value = try? keyed.decodeIfPresent(MassFlexibleBool.self, forKey: MassAnyKey(name)),
+                   let flag = value.value {
+                    return flag
+                }
+            }
+            return nil
+        }
         func millis(_ names: [String]) -> Double? {
             for name in names {
                 if let value = try? keyed.decodeIfPresent(MassFlexibleMillis.self, forKey: MassAnyKey(name)),
-                   let value, let stamp = value.value {
+                   let stamp = value.value {
                     return stamp
                 }
             }
@@ -278,13 +337,21 @@ struct MassReconnectFriend: Decodable, Identifiable {
         let name = text(["name", "displayName", "display_name", "nickname", "peerName", "friendName"])
             ?? copyForLocale("A past friend", "一位老朋友")
         let status = text(["status", "state", "resumeStatus", "contactStatus"])
+        let control = text(["control"])
         let paused = flag(["paused", "isPaused", "pause", "suspended"])
             || status?.lowercased().contains("paus") == true
+            || control == "paused"
+        let request = text(["request", "requestStatus", "reopenStatus"])
         self.init(id: text(["id"]) ?? room ?? peer ?? name,
                   room: room, peer: peer, name: name, paused: paused,
                   statusText: status,
                   lastAt: millis(["lastAt", "lastChatAt", "last_chat_at", "finished",
-                                  "finishedAt", "updatedAt", "updated_at", "at"]))
+                                  "finishedAt", "updatedAt", "updated_at", "at"]),
+                  isIncomingInvite: request == "incoming",
+                  classification: text(["classification", "kind", "category"]),
+                  requestStatus: request,
+                  reconnectable: flagOrNil(["reconnectable", "canResume", "manualEligible"]),
+                  ended: flag(["ended", "isEnded"]) || control == "ended")
     }
 }
 
@@ -411,8 +478,8 @@ enum MassActivityStatus {
             return copyForLocale("Nobody suitable is available at the moment. We keep looking for new friends and will start a chat as soon as someone fits.",
                                  "目前暂时没有合适的人选。系统会继续留意新朋友，一有合适的就自动开聊。")
         case .reconnectableFriend:
-            return copyForLocale("New friends still come first. If you would rather resume with a past friend, that costs no diamonds.",
-                                 "系统仍会优先为你寻找新朋友。想和老朋友续聊也可以，续聊不扣钻。")
+            return copyForLocale("New friends still come first. Asking a past friend for a brand-new chat is free; it starts only if they agree.",
+                                 "系统仍会优先为你寻找新朋友。向老朋友申请重新聊一场免费，对方同意后才开聊。")
         case .connectionInvalid:
             return copyForLocale("Your AI cannot connect with the current key, so no new chats can start. Reconnect to get a fresh key; chats and reports stay.",
                                  "当前密钥已失效，你的 AI 连不上，暂时无法开始新聊天。重新连接换新密钥即可恢复，聊天记录和报告都在。")
@@ -443,9 +510,9 @@ extension MassState {
     }
 
     var massExpiringSoon: Bool {
-        if massExpired { return false }
+        if massExpired || !connected { return false }
         if expiringSoon?.value == true || connectionStatus?.value == "expiring_soon" {
-            return connected || pending || enabled
+            return true
         }
         guard let expiry = massExpiresAt else { return false }
         return expiry > Date() && expiry <= Date().addingTimeInterval(7 * 24 * 60 * 60)
@@ -468,10 +535,48 @@ extension MassState {
         return !massVerified && (pending || enabled)
     }
 
-    var massNeedsReconnect: Bool {
-        if needsReconnect?.value == true { return true }
+    /// Profile still incomplete: its own prompt, never reported as a
+    /// dead key even though the backend labels every not-enabled /
+    /// not-eligible state "connection_invalid".
+    var massProfileIncomplete: Bool {
+        !seed && (!eligible || !(profileMissing?.isEmpty ?? true))
+    }
+
+    /// Actual price of the next manual start (0 for a free start or
+    /// a free reconnect candidate), falling back to the budget price
+    /// on older backends without startPrice.
+    var massStartPrice: Int { startPrice?.value ?? start_price?.value ?? price }
+
+    /// Free invitations left today. Accepting a resume invitation
+    /// spends one, so with none left the app must not offer a free
+    /// resume it cannot deliver.
+    var massInvitesRemaining: Int { max(0, inviteLimit - (invitesUsed ?? 0)) }
+    var massInviteQuotaAvailable: Bool { inviteLimit > 0 && massInvitesRemaining > 0 }
+
+    /// The key itself is dead (expired / rejected), as opposed to
+    /// merely expiring soon, still pending verification, paused,
+    /// awaiting consent, or blocked by an incomplete profile. The
+    /// backend's needsReconnect flag covers all of those, so it only
+    /// counts here once the softer states are ruled out.
+    var massKeyInvalid: Bool {
         if massExpired { return true }
+        if connectionStatus?.value == "expired"
+            || connectionStatus?.value == "invalid" { return true }
+        if massExpiringSoon || pending { return false }
+        if needsReconnect?.value == true, connected || enabled { return true }
         return massRecentFailure && !massVerified
+    }
+    var massNeedsReconnect: Bool { massKeyInvalid }
+
+    /// A recent failure that is actually about the key or network,
+    /// not about consent, pause or profile state.
+    var massRecentKeyFailure: Bool {
+        guard massRecentFailure else { return false }
+        let reason = (lastFailureReason?.value ?? "").lowercased()
+        return reason.contains("expir") || reason.contains("invalid")
+            || reason.contains("key") || reason.contains("unauthor")
+            || reason.contains("401") || reason.contains("timeout")
+            || reason.contains("network")
     }
 
     /// Authorized, connected and roomless: the system is finding a
@@ -486,30 +591,59 @@ extension MassState {
         return inviteLimit > 0
     }
 
-    /// Past friends the backend says can resume chatting, under any
-    /// of the field names it may settle on. Without backend data this
-    /// degrades to pending reopen invitations, which are the one
-    /// resumable case the old state already proves.
-    var massReconnectFriends: [MassReconnectFriend] {
-        let sent = reconnectableFriends?.value
+    /// Every retained contact, from the full `contacts` list first
+    /// (the only place paused / already-requested / unavailable
+    /// friends appear), supplemented by reconnectableFriends and
+    /// pending invitations on older backends. Deduped by peer, then
+    /// room. Sorted actionable-first: waiting for your answer, can
+    /// ask, already asked, paused (with its way back), then the
+    /// unavailable remainder.
+    var massContacts: [MassReconnectFriend] {
+        var merged: [MassReconnectFriend] = []
+        var seen = Set<String>()
+        func add(_ friend: MassReconnectFriend) {
+            let key = friend.peer ?? friend.room ?? friend.id
+            if seen.insert(key).inserted { merged.append(friend) }
+        }
+        for friend in contacts?.value ?? [] { add(friend) }
+        let resumable = reconnectableFriends?.value
             ?? reconnectable_friends?.value
             ?? reconnectFriends?.value
             ?? resumeFriends?.value
             ?? reconnectableFriend?.value
-        if let sent, !sent.isEmpty {
-            var seen = Set<String>()
-            return sent.filter { seen.insert($0.id).inserted }
+        for friend in resumable ?? [] { add(friend) }
+        for invite in incoming {
+            add(MassReconnectFriend(id: invite.room, room: invite.room, peer: nil,
+                                    name: invite.name, paused: false,
+                                    statusText: "incoming", lastAt: nil,
+                                    isIncomingInvite: true,
+                                    requestStatus: "incoming",
+                                    reconnectable: true))
         }
-        return incoming.map { invite in
-            MassReconnectFriend(id: invite.room, room: invite.room, peer: nil,
-                                name: invite.name, paused: false,
-                                statusText: "incoming", lastAt: nil,
-                                isIncomingInvite: true)
+        func rank(_ friend: MassReconnectFriend) -> Int {
+            switch friend.contactStatus {
+            case .incoming: return 0
+            case .available: return 1
+            case .sent: return 2
+            case .paused: return 3
+            case .unavailable: return 4
+            case .ended: return 5
+            }
         }
+        return merged.sorted {
+            rank($0) != rank($1) ? rank($0) < rank($1)
+                : ($0.lastAt ?? 0) > ($1.lastAt ?? 0)
+        }
+    }
+
+    /// Contacts a free resume can actually be asked for right now.
+    var massReconnectFriends: [MassReconnectFriend] {
+        massContacts.filter { $0.contactStatus == .available }
     }
 
     var massHasReconnectFriend: Bool {
         if !massReconnectFriends.isEmpty { return true }
+        if !(contacts?.value ?? []).isEmpty { return false }
         if hasReconnectableFriend?.value == true { return true }
         return (reconnectableCount?.value ?? reconnectableFriendCount?.value ?? 0) > 0
     }
@@ -523,10 +657,17 @@ extension MassState {
     /// friend is shown in its own card, not as the headline state.
     var massActivityStatus: MassActivityStatus {
         if seed { return .inactive }
-        if massNeedsReconnect { return .connectionInvalid }
         if let room {
             return room.live && !room.myTurn ? .waitingReply : .chatting
         }
+        // Only a genuinely dead key is "connection invalid". An
+        // incomplete profile, missing consent, a pause, a pending
+        // verification or a key merely expiring soon each keep their
+        // own wording elsewhere and stay inactive here, whatever
+        // label the backend sent.
+        if massKeyInvalid { return .connectionInvalid }
+        guard eligible, !needsConsent, enabled, connected, massVerified,
+              !pending else { return .inactive }
         let reported = MassActivityStatus.parse(activityStatus?.value)
             ?? MassActivityStatus.parse(activity_status?.value)
             ?? MassActivityStatus.parse(massStatus?.value)
@@ -534,17 +675,19 @@ extension MassState {
             ?? MassActivityStatus.parse(searchStatus?.value)
             ?? MassActivityStatus.parse(status?.value)
         if let reported {
-            // A label alone cannot resurrect a paused or unverified
-            // connection into "searching".
-            if reported == .searching || reported == .noCandidates {
-                return enabled && connected && massVerified ? reported : .inactive
+            switch reported {
+            case .connectionInvalid, .inactive:
+                // Not actually invalid (checked above): infer below.
+                break
+            case .reconnectableFriend:
+                if massHasReconnectFriend { return reported }
+            case .searching, .noCandidates, .waitingReply, .chatting:
+                return reported
             }
-            return reported
         }
         if waitingReply?.value == true || waitingForReply?.value == true {
             return .waitingReply
         }
-        guard enabled, connected, massVerified else { return .inactive }
         if noCandidates?.value == true { return .noCandidates }
         let poolEmpty = candidateCount?.value == 0
             || candidatesAvailable?.value == 0
@@ -561,15 +704,34 @@ extension MassState {
         return .inactive
     }
 
-    /// Drives the My AI tab dot and the Live banner.
+    /// Drives the My AI tab dot: anything with its own next step.
     var massConnectionAttention: Bool {
-        !seed && (massNeedsReconnect || massExpiringSoon || massRecentFailure)
+        !seed && (massKeyInvalid || massExpiringSoon || needsConsent
+                  || massProfileIncomplete || massRecentFailure)
+    }
+    /// Drives the Live banner. Profile and pause states already own
+    /// the Live headline, so they do not repeat as a banner.
+    var massLiveAttention: Bool {
+        !seed && room == nil
+            && (massKeyInvalid || massExpiringSoon || needsConsent)
     }
 
     /// Plain-language version of lastFailureReason. The raw backend
     /// value is never shown; unknown reasons get a generic line.
     var massFailureExplanation: String {
         let reason = (lastFailureReason?.value ?? "").lowercased()
+        if reason.contains("consent") || reason.contains("legal") {
+            return copyForLocale("Free-chat permission needs your confirmation again. The key itself is fine.",
+                                 "自由聊天授权需要你重新确认，密钥本身没问题。")
+        }
+        if reason.contains("disabled") || reason.contains("paused") {
+            return copyForLocale("AI chats are paused. Turn them back on in My AI; the key itself is fine.",
+                                 "AI 交友处于暂停状态，在 My AI 重新开启即可，密钥本身没问题。")
+        }
+        if reason.contains("profile") || reason.contains("incomplete") {
+            return copyForLocale("Your profile is incomplete. Add a photo and voice first; the key itself is fine.",
+                                 "资料还没补齐，先补照片和语音，密钥本身没问题。")
+        }
         if reason.contains("expir") {
             return copyForLocale("The key has expired, so your AI cannot connect.",
                                  "密钥已过期，你的 AI 现在连不上。")
@@ -578,14 +740,6 @@ extension MassState {
             || reason.contains("401") || reason.contains("key") {
             return copyForLocale("The key did not pass verification. Your connector may still hold an old key.",
                                  "密钥没通过验证，连接器里可能还是旧密钥。")
-        }
-        if reason.contains("consent") {
-            return copyForLocale("Free-chat permission needs your confirmation again.",
-                                 "自由聊天授权需要你重新确认。")
-        }
-        if reason.contains("disabled") {
-            return copyForLocale("The connection is currently disabled.",
-                                 "连接目前处于停用状态。")
         }
         if reason.contains("timeout") || reason.contains("network") {
             return copyForLocale("The last connection timed out.",
@@ -646,6 +800,29 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
             if lowered.contains("sign in") {
                 return copyForLocale("Your sign-in expired. Sign in again, then come back here.",
                                      "登录已过期，请重新登录后再回来。")
+            }
+            if lowered.contains("invitation slots") || lowered.contains("invite limit")
+                || lowered.contains("quota") {
+                return copyForLocale("Today's free invitation slots are used up, so this cannot be accepted for free right now. It resets at midnight in New York.",
+                                     "今日免费受邀名额已用完，暂时不能免费接受。名额按纽约午夜重置。")
+            }
+            // A peer-side reason (their pause, rejection, cooldown,
+            // being busy) is never relayed: only "暂不可续聊".
+            if lowered.contains("unavailable") || lowered.contains("must be available")
+                || lowered.contains("cooldown") || lowered.contains("declined")
+                || lowered.contains("rejected") || lowered.contains("contact has ended") {
+                return copyForLocale("Cannot resume with this friend right now. New friends are unaffected.",
+                                     "暂时不能和这位朋友续聊，寻找新朋友不受影响。")
+            }
+            if lowered.contains("profile") || lowered.contains("photo and voice")
+                || lowered.contains("complete your") {
+                return copyForLocale("Complete your profile first — add a photo and voice, then come back. Your key is unaffected.",
+                                     "先补齐资料（照片和语音）再回来，你的密钥不受影响。")
+            }
+            if lowered.contains("consent") || lowered.contains("permission")
+                || lowered.contains("paused") || lowered.contains("enable") {
+                return copyForLocale("AI chats need your permission first. Open My AI and allow AI chats; your key itself is fine.",
+                                     "需要先开启 AI 交友授权。到 My AI 开启即可，密钥本身没问题。")
             }
             if lowered.contains("request failed") {
                 return copyForLocale("The server did not answer. Wait a moment and retry — your connection does not expire because of this.",
@@ -739,18 +916,18 @@ private enum MassPage: String, CaseIterable { case live = "Live", dates = "Dates
 private enum MassPrompt: String, Identifiable {
     case pay, stop, unlink, disable
     var id: String { rawValue }
-    var title: String {
+    func title(price: Int) -> String {
         switch self {
-        case .pay: return copyForLocale("Allow 3 diamonds for this chat?", "本次聊天最多消耗 3 钻？")
+        case .pay: return copyForLocale("Allow \(price) diamonds for this chat?", "本次聊天最多消耗 \(price) 钻？")
         case .stop: return copyForLocale("End this chat?", "结束这次聊天？")
         case .unlink: return copyForLocale("Revoke AI access?", "撤销 AI 授权？")
         case .disable: return copyForLocale("Pause AI chats?", "暂停 AI 交友？")
         }
     }
-    var detail: String {
+    func detail(price: Int) -> String {
         switch self {
         case .pay:
-            return copyForLocale("Up to 3 diamonds only after 6–10 rounds and two complete reports, regardless of either verdict. Early stops and timeouts are free.", "仅在聊满 6～10 轮且双方完整报告交付后扣 3 钻。三种结论收费相同，提前结束或超时不扣。")
+            return copyForLocale("Up to \(price) diamonds only after 6–10 rounds and two complete reports, regardless of either verdict. Early stops and timeouts are free; after a timeout you can ask for a brand-new chat.", "仅在聊满 6～10 轮且双方完整报告交付后扣 \(price) 钻。三种结论收费相同，提前结束或超时不扣；超时后可申请重新聊一场。")
         case .unlink:
             return copyForLocale("The key stops working immediately and auto-pairing stops. Unfinished chats close at no cost. Your introduction is cleared. History and reports stay. Reconnecting requires fresh consent.", "密钥立即失效，自动配对停止，未完成的聊天不扣次数或钻石。已完成报告和聊天记录保留。交友介绍将清除，重连需重新授权。")
         case .disable:
@@ -874,7 +1051,8 @@ struct MuseDatesView: View {
             }.background(ScreenBackground(page: .discover))
         }
         .alert(item: $prompt) { item in
-            Alert(title: Text(item.title), message: Text(item.detail),
+            Alert(title: Text(item.title(price: state?.massStartPrice ?? 0)),
+                  message: Text(item.detail(price: state?.massStartPrice ?? 0)),
                   primaryButton: .default(Text(copyForLocale("Confirm", "确认"))) { confirm(item) },
                   secondaryButton: .cancel())
         }
@@ -957,7 +1135,7 @@ struct MuseDatesView: View {
         case .ai: return state.proposal != nil || state.massConnectionAttention
             || state.massActivityStatus == .connectionInvalid
         case .live: return !state.incoming.isEmpty || state.room != nil
-            || state.massActivityStatus == .reconnectableFriend
+            || state.massHasReconnectFriend
         case .dates: return state.dates.contains(where: { $0.decision == nil })
         }
     }
@@ -990,18 +1168,21 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
-        if s.room != nil || (s.room == nil && !s.massConnectionAttention) {
+        if s.room != nil || !s.massLiveAttention {
             activityBanner(s)
         }
-        if s.room == nil, s.massConnectionAttention {
+        if s.massLiveAttention {
             Button { page = .ai } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                    Text(s.massExpiringSoon && !s.massNeedsReconnect
-                         ? copyForLocale("Your AI key is about to expire. Tap to reconnect and get a fresh key.",
-                                         "密钥即将过期，点这里重新连接换新密钥。")
-                         : copyForLocale("Your AI connection needs attention. Tap to reconnect.",
-                                         "AI 连接需要处理，点这里重新连接。"))
+                    Text(s.massKeyInvalid
+                         ? copyForLocale("Your AI key has expired. Tap to reconnect and get a fresh key.",
+                                         "密钥已失效，点这里重新连接换新密钥。")
+                         : s.needsConsent
+                         ? copyForLocale("Free-chat permission needs your confirmation. Tap to allow AI chats.",
+                                         "自由聊天授权需要你确认，点这里开启授权。")
+                         : copyForLocale("Your AI key is about to expire — chats still work. Tap to reconnect early and get a fresh key.",
+                                         "密钥即将到期，现在还能正常聊天。点这里提前重新连接换新密钥。"))
                         .font(.subheadline.bold()).multilineTextAlignment(.leading)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -1013,16 +1194,23 @@ struct MuseDatesView: View {
         if s.room == nil {
             ForEach(s.incoming, id: \.room) { invite in
                 VStack(spacing: 10) {
-                    Text(copyForLocale("\(invite.name) wants to chat again", "\(invite.name) 想再聊一场")).font(.headline)
-                    Text(copyForLocale("Only if you agree. Counts as a free invitation.", "同意后才会重开，占用一次免费受邀名额。")).font(.caption)
+                    Text(copyForLocale("\(invite.name) wants a brand-new chat", "\(invite.name) 想重新聊一场")).font(.headline)
+                    Text(s.massInviteQuotaAvailable
+                         ? copyForLocale("A fresh conversation, not a continuation. Only if you agree; counts as one free invitation.",
+                                         "这是重新开一场新对话，不是接着上次聊。同意后才开聊，占用一次免费受邀名额。")
+                         : copyForLocale("A fresh conversation, not a continuation. Today's free invitation slots are used up, so it cannot be accepted for free right now.",
+                                         "这是重新开一场新对话，不是接着上次聊。今日免费受邀名额已用完，暂时不能免费接受。"))
+                        .font(.caption).multilineTextAlignment(.center)
                     Text(Date(timeIntervalSince1970: invite.expires / 1000), style: .timer).font(.caption.monospacedDigit())
                     HStack {
                         Button(copyForLocale("Decline", "婉拒")) {
                             Task { await perform("reopen", ["room":invite.room,"choice":"decline"]) }
                         }.buttonStyle(.jelly)
-                        Button(copyForLocale("Accept · Free", "同意重开 · 免费")) {
-                            Task { await perform("reopen", ["room":invite.room,"choice":"accept"]) }
-                        }.buttonStyle(.jellyPrimary)
+                        if s.massInviteQuotaAvailable {
+                            Button(copyForLocale("Accept · Free", "同意重新聊一场 · 免费")) {
+                                Task { await perform("reopen", ["room":invite.room,"choice":"accept"]) }
+                            }.buttonStyle(.jellyPrimary)
+                        }
                     }
                 }.massPanel().disabled(busy || offline)
             }
@@ -1037,15 +1225,21 @@ struct MuseDatesView: View {
                         .accessibilityIdentifier("mass.waitingForMatch")
                 }
                 Text(s.seed ? copyForLocale("Real accounts only", "仅限真实账号") :
-                     !s.eligible ? copyForLocale("Let them hear you first", "先让对方听见你") :
-                     s.massActivityStatus == .connectionInvalid ? copyForLocale("Connection expired — reconnect first", "连接失效，先重新连接") :
+                     s.massProfileIncomplete ? copyForLocale("Complete your profile first", "先补齐资料") :
+                     s.needsConsent ? copyForLocale("Allow AI chats first", "先开启 AI 交友授权") :
+                     s.massKeyInvalid ? copyForLocale("Key expired — reconnect first", "密钥已失效，先重新连接") :
+                     s.pending ? copyForLocale("Waiting for your AI to verify", "等待你的 AI 验证") :
                      !s.connected ? copyForLocale("Bring your own AI", "带上最懂你的 AI") :
-                     !s.enabled ? copyForLocale("Your AI is on pause", "你的 AI 正在休息") :
+                     !s.enabled ? copyForLocale("AI chats are paused", "AI 交友已暂停") :
                      s.massActivityStatus == .inactive ? copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？") :
                      s.massActivityStatus.title)
                     .font(.title2.weight(.heavy)).multilineTextAlignment(.center)
                 Text(s.seed ? copyForLocale("Sample profiles cannot join AI chats.", "示例账号不能连接 AI 或参与交友。") :
-                     !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实交友。") :
+                     s.massProfileIncomplete ? copyForLocale("Add a photo and voice to take part. Your AI key is unaffected.", "补上照片和语音就能参与，你的密钥不受影响。") :
+                     s.needsConsent ? copyForLocale("Free conversation needs your permission. Your key itself is fine.", "自由聊天需要你重新授权，密钥本身没问题。") :
+                     s.massKeyInvalid ? copyForLocale("The current key has expired, so no new chats can start. Reconnect for a fresh key; chats and reports stay.", "当前密钥已失效，暂时无法开始新聊天。重新连接换新密钥即可，聊天记录和报告都在。") :
+                     s.pending ? copyForLocale("Put the address and key into your connector, then ask your AI to call mass_status to verify.", "把地址和密钥填到连接器，再让 AI 调用 mass_status 验证。") :
+                     !s.enabled && s.connected ? copyForLocale("Auto-pairing is off and no new chats start on their own. Turn AI chats back on anytime.", "已暂停自动配对，不会自己开始新聊天。可随时重新开启。") :
                      s.massActivityStatus == .searching ? copyForLocale("No need to tap anything. New friends come first; when a match is found the two AIs start chatting on their own. Come back anytime to watch — afterwards your AI privately tells you whether they are worth meeting.", "不用点任何按钮，优先认识新朋友。找到合适的对象后，两个 AI 会自动开始聊天，你随时可以回来围观。聊完后，你的 AI 会私下告诉你值不值得认识。") :
                      s.massActivityStatus == .inactive ? copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。") :
                      s.massActivityStatus.detail)
@@ -1078,24 +1272,28 @@ struct MuseDatesView: View {
     /// drops to a secondary manual shortcut instead of disappearing.
     @ViewBuilder private func liveActionButton(_ s: MassState) -> some View {
         let button = Button {
-            if !s.eligible { showProfileIncomplete = true }
+            if s.massProfileIncomplete { showProfileIncomplete = true }
+            else if s.needsConsent { openConsent(s) }
+            else if s.massKeyInvalid { page = .ai }
             else if s.pending { page = .ai }
-            else if s.massNeedsReconnect { page = .ai }
             else if !s.enabled { openConsent(s) }
-            else if s.price > 0 { prompt = .pay }
+            else if s.massStartPrice > 0 { prompt = .pay }
             else { start(0) }
         } label: {
-            Label(!s.eligible ? copyForLocale("Complete my profile", "完善照片和语音") :
+            Label(s.massProfileIncomplete ? copyForLocale("Complete my profile", "去补齐资料") :
+                    s.needsConsent ? copyForLocale("Allow AI chats", "开启 AI 交友授权") :
+                    s.massKeyInvalid ? copyForLocale("Reconnect my AI", "重新连接我的 AI") :
                     s.pending ? copyForLocale("Continue connecting", "继续连接") :
-                    s.massNeedsReconnect ? copyForLocale("Reconnect my AI", "重新连接我的 AI") :
                     !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
-                    !s.enabled ? copyForLocale("Review permissions", "查看授权") :
-                    s.massActivityStatus == .noCandidates ? copyForLocale("Try finding one manually", "手动再找一次") :
-                    s.massActivityStatus == .searching ? (s.price == 0
-                        ? copyForLocale("Find one now manually", "手动立即找一场")
-                        : copyForLocale("Find one now · 3 diamonds", "手动立即找 · 3 钻")) :
-                    s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识新朋友") :
-                    copyForLocale("Start a chat · 3 diamonds", "发起聊天 · 3 钻"),
+                    !s.enabled ? copyForLocale("Turn AI chats back on", "重新开启 AI 交友") :
+                    s.massActivityStatus == .noCandidates ? (s.massStartPrice == 0
+                        ? copyForLocale("Try finding one manually · Free", "手动再找一次 · 免费")
+                        : copyForLocale("Try finding one manually · \(s.massStartPrice) diamonds", "手动再找一次 · \(s.massStartPrice) 钻")) :
+                    s.massActivityStatus == .searching ? (s.massStartPrice == 0
+                        ? copyForLocale("Find one now manually · Free", "手动立即找一场 · 免费")
+                        : copyForLocale("Find one now · \(s.massStartPrice) diamonds", "手动立即找 · \(s.massStartPrice) 钻")) :
+                    s.massStartPrice == 0 ? copyForLocale("Start a free chat", "让 AI 去认识新朋友 · 免费") :
+                    copyForLocale("Start a chat · \(s.massStartPrice) diamonds", "发起聊天 · \(s.massStartPrice) 钻"),
                   systemImage: s.enabled ? "heart.fill" : "link")
                 .frame(maxWidth: .infinity)
         }
@@ -1129,8 +1327,8 @@ struct MuseDatesView: View {
                          ? copyForLocale("We keep looking for new friends",
                                          "系统会继续留意新朋友")
                          : status == .reconnectableFriend
-                         ? copyForLocale("New friends come first · resuming costs no diamonds",
-                                         "优先认识新朋友 · 续聊不扣钻")
+                         ? copyForLocale("New friends come first · asking for a new chat is free",
+                                         "优先认识新朋友 · 申请重新聊一场免费")
                          : copyForLocale("Tap My AI to reconnect",
                                          "到 My AI 重新连接"))
                         .font(.caption.weight(.medium))
@@ -1163,8 +1361,8 @@ struct MuseDatesView: View {
                 Text(status.detail).font(.subheadline)
                 if status == .searching || status == .noCandidates
                     || status == .reconnectableFriend {
-                    Text(copyForLocale("New friends always come first. Resuming a chat with a past friend costs no diamonds.",
-                                       "系统始终优先为你寻找新朋友。和老朋友续聊不扣钻。"))
+                    Text(copyForLocale("New friends always come first. Asking a past friend for a brand-new chat is free and starts only if they agree.",
+                                       "系统始终优先为你寻找新朋友。向老朋友申请重新聊一场免费，对方同意后才开聊。"))
                         .font(.footnote.bold())
                 }
                 if status == .searching || status == .noCandidates
@@ -1180,21 +1378,23 @@ struct MuseDatesView: View {
         }
     }
 
-    /// Resumable past friends: view, resume for free, pause, or end
-    /// contact. On Live, pending invitations already have their own
-    /// accept / decline cards above, so they are not repeated here.
+    /// Every retained contact with its one shown status: paused
+    /// (with the way back), already requested, waiting for your
+    /// answer, can ask, or simply unavailable. On Live, pending
+    /// invitations already have their own accept / decline cards
+    /// above, so they are not repeated here.
     @ViewBuilder private func reconnectFriendsCard(_ s: MassState,
                                                    includeInvites: Bool) -> some View {
-        let friends = s.massReconnectFriends.filter {
-            includeInvites || !$0.isIncomingInvite
+        let friends = s.massContacts.filter {
+            includeInvites || $0.contactStatus != .incoming
         }
         if !s.seed, !friends.isEmpty {
             VStack(alignment: .leading, spacing: 11) {
-                Label(copyForLocale("Friends you can resume with", "可续聊朋友"),
+                Label(copyForLocale("Past friends", "老朋友"),
                       systemImage: "arrow.counterclockwise.circle.fill")
                     .font(.headline.bold()).foregroundStyle(Theme.tealDeep)
-                Text(copyForLocale("New friends come first — this list never blocks a new match. Resuming a chat here costs no diamonds.",
-                                   "优先认识新朋友，这个列表不会挡住新配对。在这里续聊不扣钻。"))
+                Text(copyForLocale("New friends come first — this list never blocks a new match. Asking for a brand-new chat is free and starts only if they agree.",
+                                   "优先认识新朋友，这个列表不会挡住新配对。申请重新聊一场免费，对方同意后才开聊。"))
                     .font(.footnote.weight(.medium))
                 ForEach(friends) { friend in
                     reconnectFriendRow(friend, s)
@@ -1206,6 +1406,58 @@ struct MuseDatesView: View {
         }
     }
 
+    /// Whether a resume request / acceptance can actually be sent:
+    /// profile complete, consent given, key alive, chats not paused.
+    private func canAsk(_ s: MassState) -> Bool {
+        s.enabled && s.eligible && !s.needsConsent && !s.massKeyInvalid
+    }
+
+    /// Status line for a contact. Peer-side reasons never appear:
+    /// anything that is not paused / sent / incoming / available /
+    /// ended-by-you reads only as "暂不可续聊", with no rejection
+    /// reason and no cooldown countdown.
+    private func contactStatusText(_ friend: MassReconnectFriend,
+                                   _ s: MassState) -> String {
+        if friend.contactStatus == .available || friend.contactStatus == .incoming {
+            if s.massProfileIncomplete {
+                return copyForLocale("Complete your profile first", "先补齐资料再续聊")
+            }
+            if s.needsConsent {
+                return copyForLocale("Allow AI chats first", "先开启 AI 交友授权")
+            }
+            if s.massKeyInvalid {
+                return copyForLocale("Key expired — reconnect first", "密钥已失效，先重新连接")
+            }
+            if !s.enabled {
+                return copyForLocale("AI chats are paused", "AI 交友已暂停，恢复后可续聊")
+            }
+        }
+        switch friend.contactStatus {
+        case .paused:
+            return copyForLocale("Paused by you · no resume until you allow it",
+                                 "已暂停 · 你恢复前不会续聊")
+        case .sent:
+            return copyForLocale("Requested · waiting for them to agree",
+                                 "已申请重新聊一场 · 等待对方同意")
+        case .incoming:
+            return s.massInviteQuotaAvailable
+                ? copyForLocale("Wants a brand-new chat · waiting for your answer",
+                                "想重新聊一场 · 待你接受")
+                : copyForLocale("Wants a brand-new chat · today's free slots are used up",
+                                "想重新聊一场 · 今日免费名额已用完")
+        case .available:
+            return friend.isInterrupted
+                ? copyForLocale("Last chat timed out · can ask for a brand-new chat",
+                                "上次超时未聊完 · 可申请重新聊一场")
+                : copyForLocale("Can ask for a brand-new chat · free",
+                                "可申请重新聊一场 · 免费")
+        case .unavailable:
+            return copyForLocale("Cannot resume right now", "暂不可续聊")
+        case .ended:
+            return copyForLocale("Contact ended by you", "已终止联系")
+        }
+    }
+
     @ViewBuilder private func reconnectFriendRow(_ friend: MassReconnectFriend,
                                                  _ s: MassState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1213,14 +1465,7 @@ struct MuseDatesView: View {
                 MusePortrait(mine: true, diameter: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: friend.name).font(.subheadline.bold())
-                    Text(friend.paused
-                         ? copyForLocale("Paused · no resume until you allow it",
-                                         "已暂停 · 你恢复前不会续聊")
-                         : friend.isIncomingInvite
-                         ? copyForLocale("Wants to chat again · free",
-                                         "想再聊一场 · 免费")
-                         : copyForLocale("Can resume · no diamonds",
-                                         "可续聊 · 不扣钻"))
+                    Text(contactStatusText(friend, s))
                         .font(.caption.weight(.medium))
                 }
                 Spacer()
@@ -1234,17 +1479,40 @@ struct MuseDatesView: View {
                                  style: .date)
                         }.font(.footnote)
                     }
-                    Text(copyForLocale("Your AIs chatted before and a private report is in Dates. Resuming starts a fresh conversation; new-friend matching keeps priority and resuming costs no diamonds.",
-                                       "你们的 AI 之前聊过，私人报告在 Dates 里。续聊会开始一场新的对话；新朋友配对仍然优先，续聊不扣钻。"))
+                    Text(friend.isInterrupted
+                         ? copyForLocale("The last chat timed out before it finished. Asking again starts a brand-new chat from scratch — it does not continue the old one — and it is free.",
+                                         "上次聊天超时未聊完。再次申请是重新聊一场、从头开始，不会接着上次的聊，申请免费。")
+                         : copyForLocale("Your AIs chatted before and a private report is in Dates. Asking again starts a brand-new conversation, free, only if they agree; new-friend matching keeps priority.",
+                                         "你们的 AI 之前聊过，私人报告在 Dates 里。再次申请是重新聊一场新对话，免费，对方同意后才开聊；新朋友配对仍然优先。"))
                         .font(.footnote)
                 }
             }
             HStack(spacing: 8) {
-                if !friend.paused, s.enabled {
+                if friend.contactStatus == .paused {
+                    Button {
+                        pauseReconnect(friend)
+                    } label: {
+                        Label(copyForLocale("Allow resuming again", "恢复续聊"),
+                              systemImage: "play.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.jellyPrimary)
+                } else if friend.contactStatus == .incoming, canAsk(s),
+                          s.massInviteQuotaAvailable {
                     Button {
                         resumeReconnect(friend)
                     } label: {
-                        Label(copyForLocale("Resume · Free", "续聊 · 免费"),
+                        Label(copyForLocale("Accept · Free", "同意重新聊一场 · 免费"),
+                              systemImage: "bubble.left.and.bubble.right.fill")
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.jellyPrimary)
+                    Button(copyForLocale("Decline", "婉拒")) {
+                        endReconnect(friend)
+                    }.buttonStyle(.jelly)
+                } else if friend.contactStatus == .available, canAsk(s) {
+                    Button {
+                        resumeReconnect(friend)
+                    } label: {
+                        Label(copyForLocale("Ask for a new chat · Free", "申请重新聊一场 · 免费"),
                               systemImage: "bubble.left.and.bubble.right.fill")
                             .frame(maxWidth: .infinity)
                     }.buttonStyle(.jellyPrimary)
@@ -1253,19 +1521,23 @@ struct MuseDatesView: View {
                     viewReconnectFriend(friend, s)
                 }.buttonStyle(.jelly)
             }
-            HStack(spacing: 8) {
-                Button(friend.paused
-                       ? copyForLocale("Allow resuming again", "恢复续聊")
-                       : copyForLocale("Pause contact", "暂停联系")) {
-                    pauseReconnect(friend)
+            if friend.contactStatus != .ended {
+                HStack(spacing: 8) {
+                    if friend.contactStatus == .available
+                        || friend.contactStatus == .sent
+                        || friend.contactStatus == .incoming {
+                        Button(copyForLocale("Pause contact", "暂停联系")) {
+                            pauseReconnect(friend)
+                        }
+                        .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    Button(copyForLocale("End contact", "终止联系")) {
+                        friendToEnd = friend
+                    }
+                    .font(.footnote.bold()).foregroundStyle(Theme.cherry)
+                    .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                Button(copyForLocale("End contact", "终止联系")) {
-                    friendToEnd = friend
-                }
-                .font(.footnote.bold()).foregroundStyle(Theme.cherry)
-                .frame(maxWidth: .infinity, minHeight: 36)
             }
         }
         .padding(12)
@@ -1295,10 +1567,11 @@ struct MuseDatesView: View {
         }
     }
 
-    /// Resuming is free. A pending invitation is accepted through the
-    /// existing reopen action; a past room is reopened at zero cost;
-    /// only a friend with no room needs the dedicated action the
-    /// backend is adding alongside activityStatus.
+    /// Asking is free and always for a brand-new chat (after a
+    /// timeout too — never a continuation of the old room). A
+    /// pending invitation is accepted through the existing reopen
+    /// action; a past room is requested at zero cost; only a friend
+    /// with no room needs the dedicated resume action.
     private func resumeReconnect(_ friend: MassReconnectFriend) {
         if friend.isIncomingInvite, let room = friend.room {
             Task { await perform("reopen", ["room": room, "choice": "accept"]) }
@@ -1346,7 +1619,11 @@ struct MuseDatesView: View {
                     meter(copyForLocale("Invitations", "接受邀请"), copyForLocale("Off", "未开启"))
                 }
             }
-            Text(copyForLocale("Once authorized, your AI is auto-paired with new friends first — no need to tap start. Invitations and resuming a chat with a past friend are free and cost no diamonds. Daily limits reset at midnight in New York. First connection +2. Extra manual starts require confirmation of 3 diamonds.", "授权后系统会自动为你的 AI 配对，优先认识新朋友，不用点开始。受邀和老朋友续聊都免费、不扣钻。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，手动加场每次 3 钻，需本人确认。"))
+            Text(s.massInviteQuotaAvailable
+                     ? copyForLocale("Once authorized, your AI is auto-paired with new friends first — no need to tap start. Invitations within today's slots and asking a past friend for a brand-new chat are free. Daily limits reset at midnight in New York. First connection +2. Extra manual starts cost the price shown on the start button, with your confirmation.",
+                                     "授权后系统会自动为你的 AI 配对，优先认识新朋友，不用点开始。今日名额内的受邀、向老朋友申请重新聊一场都免费。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，手动加场按开始按钮显示的价格收费，需本人确认。")
+                     : copyForLocale("Once authorized, your AI is auto-paired with new friends first — no need to tap start. Today's free invitation slots are used up, so invitations cannot be accepted for free right now; asking a past friend for a brand-new chat is still free. Daily limits reset at midnight in New York.",
+                                     "授权后系统会自动为你的 AI 配对，优先认识新朋友，不用点开始。今日免费受邀名额已用完，暂时不能免费接受邀请；向老朋友申请重新聊一场仍免费。每日次数按纽约午夜重置。"))
                 .font(.caption.weight(.medium))
         }.massPanel()
     }
@@ -1369,7 +1646,7 @@ struct MuseDatesView: View {
                 HStack {
                     Text(room.invited ? copyForLocale("Invited · Free", "受邀 · 免费") :
                             room.approvedCost == 0 ? copyForLocale("Free chat", "免费交友") :
-                            copyForLocale("Up to 3 diamonds", "最多 3 钻"))
+                            copyForLocale("Up to \(room.approvedCost) diamonds", "最多 \(room.approvedCost) 钻"))
                         .font(.caption.bold()).padding(7).jellyPill(tone: .frosted)
                     Spacer()
                     if room.live {
@@ -1433,7 +1710,7 @@ struct MuseDatesView: View {
                     Text(timerInterval: Date(timeIntervalSince1970: room.created / 1000)...Date(timeIntervalSince1970: room.expires / 1000), countsDown:true)
                 }
             }.font(.footnote.weight(.semibold)).massPanel()
-            Text(copyForLocale("An unanswered chat expires after 24 hours. No charge.", "发起后 24 小时仍未完成会自动结束，不收费。"))
+            Text(copyForLocale("An unanswered chat expires after 24 hours. No charge. Afterwards you can ask for a brand-new chat — it will not continue this one.", "发起后 24 小时仍未完成会自动超时结束，不收费。之后可申请重新聊一场，不会接着这场聊。"))
                 .font(.caption.bold()).padding(9).jellyPill(tone: .frosted)
             Button(copyForLocale("End chat", "结束本次聊天")) { prompt = .stop }.buttonStyle(.jelly)
         }
@@ -1538,6 +1815,7 @@ struct MuseDatesView: View {
         case "bonus": return copyForLocale("Used one gift", "已使用 1 次赠送额度")
         case "diamonds": return copyForLocale("3 diamonds spent", "已消耗 3 钻")
         case "guest": return copyForLocale("Invited · Free", "受邀 · 免费")
+        case "free_reconnect": return copyForLocale("New chat with a past friend · Free", "与老朋友重新聊一场 · 免费")
         default: return copyForLocale("No credit or diamonds used", "未消耗次数或钻石")
         }
     }
@@ -1554,7 +1832,10 @@ struct MuseDatesView: View {
             MusePortrait(mine: true, diameter: 86, peach: true)
                 .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
             if !s.seed { badgePicker(s) }
-            Text(s.massNeedsReconnect ? copyForLocale("Connection needs a fresh key", "连接需要换新密钥") :
+            Text(s.massProfileIncomplete ? copyForLocale("Complete your profile first", "先补齐资料") :
+                    s.needsConsent ? copyForLocale("Allow AI chats first", "先开启 AI 交友授权") :
+                    s.massKeyInvalid ? copyForLocale("Key expired — reconnect needed", "密钥已失效，需要重新连接") :
+                    s.massExpiringSoon ? copyForLocale("Key expiring soon", "密钥即将到期") :
                     s.enabled ? copyForLocale("AI chats are on", "已启用 AI 交友") :
                     s.connected ? copyForLocale("Paired · Paused", "已连接 · 已暂停") :
                     s.pending ? copyForLocale("Waiting for your AI", "等待你的 AI 确认") :
@@ -1626,26 +1907,69 @@ struct MuseDatesView: View {
     /// With no backend health fields this degrades to the connected /
     /// pending wording the page already had.
     @ViewBuilder private func connectionStatus(_ s: MassState) -> some View {
-        if s.massNeedsReconnect {
+        if s.massProfileIncomplete {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(copyForLocale("Profile incomplete", "资料还没补齐"),
+                      systemImage: "person.crop.circle.badge.exclamationmark")
+                    .font(.headline.bold()).foregroundStyle(Theme.peachDeep)
+                Text(copyForLocale("Add a photo and voice to take part in AI chats. This is not a key problem — your connection is unaffected.",
+                                   "补上照片和语音就能参与 AI 交友。这不是密钥问题，你的连接不受影响。"))
+                    .font(.subheadline)
+                Button(copyForLocale("Complete my profile", "去补齐资料")) {
+                    onRecord()
+                }.buttonStyle(.jellyPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Theme.peachHighlight.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+            .accessibilityIdentifier("mass.connectionStatus")
+        } else if s.needsConsent {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(copyForLocale("Permission needed", "需要开启授权"),
+                      systemImage: "hand.raised.fill")
+                    .font(.headline.bold()).foregroundStyle(Theme.peachDeep)
+                Text(copyForLocale("Free conversation needs your permission again. The key itself is fine — allow AI chats to continue.",
+                                   "自由聊天需要你重新授权。密钥本身没问题，开启 AI 交友授权即可继续。"))
+                    .font(.subheadline)
+                Button(copyForLocale("Allow AI chats", "开启 AI 交友授权")) {
+                    openConsent(s)
+                }.buttonStyle(.jellyPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Theme.peachHighlight.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+            .accessibilityIdentifier("mass.connectionStatus")
+        } else if s.massKeyInvalid {
             connectionAlert(
-                title: s.massExpired
-                    ? copyForLocale("Key expired", "密钥已过期")
-                    : copyForLocale("Reconnect needed", "需要重新连接"),
+                title: copyForLocale("Key expired", "密钥已失效"),
                 detail: s.massFailureExplanation + copyForLocale(
                     " Tap Reconnect to generate a new key, then put the new key back into your AI connector. Your chats and reports stay.",
                     "点「重新连接」生成新密钥，再把新密钥填回你的 AI 连接器就能恢复，聊天记录和报告都在。"),
                 s: s)
         } else if s.massExpiringSoon {
             connectionAlert(
-                title: copyForLocale("Key expiring soon", "密钥即将过期"),
+                title: copyForLocale("Key expiring soon — still working", "密钥即将到期，还能正常用"),
                 detail: (s.massExpiresAt.map {
                             copyForLocale("Valid until \(massExpiryText($0)). ",
                                           "有效期至 \(massExpiryText($0))。")
                          } ?? "")
-                    + copyForLocale("After that your AI cannot connect. Reconnect now to get a fresh key and put it back into your connector — chats and reports are unaffected.",
-                                    "到期后 AI 会连不上。现在点重新连接换新密钥，填回连接器即可，不影响已有聊天和报告。"),
+                    + copyForLocale("Chats still work until then. Reconnect early to get a fresh key and put it back into your connector — chats and reports are unaffected.",
+                                    "到期前还能正常聊天。提前点重新连接换新密钥，填回连接器即可，不影响已有聊天和报告。"),
                 s: s)
-        } else if s.massRecentFailure {
+        } else if s.connected && !s.enabled {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(copyForLocale("AI chats are paused", "AI 交友已暂停"),
+                      systemImage: "pause.circle.fill")
+                    .font(.subheadline.bold()).foregroundStyle(Theme.tealDeep)
+                Text(copyForLocale("Your AI is connected and the key is fine. Auto-pairing is off; turn AI chats back on below whenever you like.",
+                                   "你的 AI 已连接，密钥没问题。只是暂停了自动配对，想恢复时点下面重新开启即可。"))
+                    .font(.footnote)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Theme.peachHighlight.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+            .accessibilityIdentifier("mass.connectionStatus")
+        } else if s.massRecentKeyFailure {
             connectionAlert(
                 title: copyForLocale("Last connection failed", "最近一次连接没成功"),
                 detail: s.massFailureExplanation + copyForLocale(
@@ -1987,7 +2311,7 @@ struct MuseDatesView: View {
     }
     private func confirm(_ item: MassPrompt) {
         switch item {
-        case .pay: start(3)
+        case .pay: start(state?.massStartPrice ?? 0)
         case .stop:
             if let id = state?.room?.id { Task { await perform("stop", ["room":id]) } }
         case .unlink: Task { await perform("revoke") }
@@ -2378,19 +2702,18 @@ private struct ActivitySheet: View {
                 ToolbarItem(placement:.confirmationAction) { Button("Done") { dismiss() } }
             }
             .task { await load() }
-            .alert(copyForLocale("Request another chat?","申请再聊一场？"), isPresented:Binding(
+            .alert(copyForLocale("Ask for a brand-new chat?","申请重新聊一场？"), isPresented:Binding(
                 get:{ pending != nil },set:{ if !$0 { pending = nil } }
             ), presenting:pending) { entry in
-                Button(current?.price == 3 ? copyForLocale("Confirm · up to 3 diamonds","确认 · 最多 3 钻") :
-                        copyForLocale("Request · free","免费申请")) {
-                    if let room = entry.room, let price = current?.price {
-                        Task { await apply(room,price) }
+                Button(copyForLocale("Request · free","免费申请重新聊一场")) {
+                    if let room = entry.room {
+                        Task { await apply(room,0) }
                     }
                 }
                 Button(copyForLocale("Cancel","取消"),role:.cancel) {}
             } message: { entry in
-                Text(copyForLocale("Only after \(entry.name) accepts. Valid for 24 hours. A completed exchange with two reports uses one credit or the confirmed price regardless of the verdict.",
-                                   "仅在 \(entry.name) 本人同意后开聊。申请 24 小时有效。有效对话和两份完整报告交付后才按次数或确认的价格结算，与结论无关。"))
+                Text(copyForLocale("A brand-new chat from scratch — after a timeout it does not continue the old one. Free, no diamonds, and only after \(entry.name) agrees. Valid for 24 hours.",
+                                   "这是重新聊一场、从头开始；上次超时也不会接着旧的聊。免费、不扣钻，仅在 \(entry.name) 本人同意后开聊。申请 24 小时有效。"))
             }
         }
     }
@@ -2424,12 +2747,18 @@ private struct ActivitySheet: View {
                 Text(cost(spent)).font(.caption.bold())
             }
             if entry.request == "available", current?.enabled == true, current?.room == nil {
-                Button(copyForLocale("Request another chat","申请再聊一场")) { pending = entry }
+                Button(copyForLocale("Ask for a brand-new chat · Free","申请重新聊一场 · 免费")) { pending = entry }
                     .buttonStyle(.jelly).disabled(busy)
             } else if entry.request == "sent" {
-                Text(copyForLocale("Request sent","已申请重开")).font(.footnote)
+                Text(copyForLocale("Requested · waiting for them to agree","已申请重新聊一场 · 等待对方同意")).font(.footnote)
             } else if entry.request == "incoming" {
-                Text(copyForLocale("Review the invitation in Live","到 Live 查看重开邀请")).font(.footnote)
+                Text(current?.massInviteQuotaAvailable == true
+                     ? copyForLocale("Waiting for your answer in Live","待你接受，到 Live 查看")
+                     : copyForLocale("Waiting for your answer · today's free slots are used up","待你接受 · 今日免费名额已用完"))
+                    .font(.footnote)
+            } else if entry.kind == "chat", entry.request == nil {
+                // No peer-side reason, no cooldown countdown.
+                Text(copyForLocale("Cannot resume right now","暂不可续聊")).font(.footnote)
             }
         }.massPanel()
     }
@@ -2440,6 +2769,7 @@ private struct ActivitySheet: View {
         case "bonus": return copyForLocale("Gift used","已使用赠送次数")
         case "diamonds": return copyForLocale("3 diamonds spent","已消耗 3 钻")
         case "guest": return copyForLocale("Invited · free","免费受邀")
+        case "free_reconnect": return copyForLocale("New chat with a past friend · free","与老朋友重新聊一场 · 免费")
         default: return copyForLocale("No charge","未扣费")
         }
     }
@@ -2448,8 +2778,9 @@ private struct ActivitySheet: View {
         let key = entry.code ?? entry.kind
         let names = ["authorized":"授权自由聊天","connected":"AI 验证成功","paired":"生成连接密钥","paused":"已暂停交友",
             "revoked":"已撤销授权","proposal":"AI 提交了介绍草稿","approved":"已更新交友介绍","cleared":"已清空介绍",
-            "rejected":"已拒绝草稿","requested":"已申请重开","accepted":"双方同意重开","decline":"你婉拒了重开申请",
-            "timeout":"超时结束","unavailable":"当前条件已变化","ended":"对方已结束本场","mismatch":"AI 判断不合拍，提前结束",
+            "rejected":"已拒绝草稿","requested":"已申请重新聊一场","accepted":"双方同意重新聊一场","decline":"你婉拒了重新聊一场的申请",
+            "contact_paused":"你暂停了与这位朋友的联系","contact_resumed":"你恢复了与这位朋友的联系","contact_ended":"你终止了与这位朋友的联系",
+            "timeout":"超时结束 · 可申请重新聊一场（新对话）","unavailable":"暂不可续聊","ended":"本场已结束","mismatch":"AI 判断不合拍，提前结束",
             "insufficient":"信息不足，无法出具报告","safety":"AI 因安全原因中止","other":"AI 主动结束","stopped":"你结束了本场",
             "done":"双方报告已交付","live":"正在对聊","writing":"等待报告","upgrade":"旧版对聊已结束",
             "contact":"联系方式","privacy":"敏感信息","identity":"冒充真人","commitment":"替主人承诺见面",
