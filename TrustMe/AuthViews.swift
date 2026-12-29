@@ -716,13 +716,25 @@ struct LegalReviewScreen: View {
             if let error = session.errorMessage {
                 Text(error).font(.footnote.bold()).editorCard()
             }
-            Button(authCopy("Agree and continue", "同意并继续")) {
-                guard let choice = input.choice else { return }
-                Task { await session.updateLegal(choice) }
-            }.buttonStyle(.jellyPrimary).disabled(session.isBusy || input.choice == nil)
-            Button(authCopy("Decline and sign out", "不同意并退出登录")) {
-                Task { await session.signOut() }
-            }.buttonStyle(.jelly).disabled(session.isBusy)
+            HStack(spacing: 12) {
+                Button {
+                    Task { await session.signOut() }
+                } label: {
+                    Text(authCopy("Decline", "不同意"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.jelly).disabled(session.isBusy)
+                Button {
+                    guard let choice = input.choice else { return }
+                    Task { await session.updateLegal(choice) }
+                } label: {
+                    Text(authCopy("Agree and continue", "同意并继续"))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                }.buttonStyle(.jellyPrimary).disabled(session.isBusy || input.choice == nil)
+            }
             LegalContact()
         }
     }
