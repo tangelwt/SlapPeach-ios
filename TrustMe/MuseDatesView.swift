@@ -11,8 +11,9 @@ struct MassState: Decodable {
         let available: Bool
     }
     let town: TownCapability?
-    let eligible, seed, connected, pending, enabled: Bool
-    let profileMissing: [String]?
+    var eligible: Bool
+    let seed, connected, pending, enabled: Bool
+    var profileMissing: [String]?
     let inviteLimit, daily, bonus, price, diamonds: Int
     let showIntro: Bool?
     let invitesUsed: Int?
@@ -148,6 +149,7 @@ struct MuseDatesView: View {
     @State private var requestID = UUID().uuidString
     @State private var selected: String?
     @State private var visible = false
+    @State private var reviewedIntro = false
 
     private var watchingID: String? {
         guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
@@ -155,18 +157,8 @@ struct MuseDatesView: View {
         return room.id
     }
     private var profileIncompleteMessage: String {
-        let labels = ["name": copyForLocale("name", "名字"),
-                      "birthdate": copyForLocale("birthdate", "出生日期"),
-                      "gender": copyForLocale("gender", "性别"),
-                      "interestedIn": copyForLocale("who you want to meet", "想认识谁"),
-                      "photo": copyForLocale("photo", "照片"),
-                      "voice": copyForLocale("voice intro", "语音介绍")]
-        let missing = (state?.profileMissing ?? session.me?.missingProfileItems ?? ["photo", "voice"])
-            .map { labels[$0] ?? $0 }
-            .joined(separator: copyForLocale(", ", "、"))
-        return copyForLocale(
-            "Add your profile details, photo and voice intro before dating. Still needed: \(missing)",
-            "开始交友前，请先补齐资料、照片和语音介绍。还缺：\(missing)")
+        session.me?.completionHint(missing: state?.profileMissing)
+            ?? copyForLocale("Complete your profile first", "先补齐资料再开始交友")
     }
     private var pollID: String {
         guard visible, phase == .active, !rules, !showLog, profileEdit == nil, !showingConsent, voice == nil else { return "" }
@@ -253,17 +245,32 @@ struct MuseDatesView: View {
         } message: {
             Text(profileIncompleteMessage)
         }
-        .onAppear { visible = tabIsActive }
+        .onAppear {
+            visible = tabIsActive
+            presentIntroIfNeeded()
+        }
+        .onChange(of: session.me?.missingProfileItems) { _, missing in
+            // The profile editor may finish while this tab is hidden.
+            // Invalidate in-flight polls and let the next tap use the edit.
+            revision += 1
+            guard let missing, var current = state else { return }
+            current.profileMissing = missing
+            current.eligible = !current.seed && session.canParticipate && missing.isEmpty
+            state = current
+        }
+        .onChange(of: phase) { _, activePhase in
+            if activePhase == .active { presentIntroIfNeeded() }
+        }
         .onChange(of: tabIsActive) { _, active in
             visible = active
-            if !active { leave(watchingID); key = nil }
+            if active { presentIntroIfNeeded() } else { leave(watchingID); key = nil }
         }
         .onChange(of: page) { _, _ in if !offline { error = nil } }
         .onDisappear { leave(watchingID); visible = false; key = nil }
         .onChange(of: watchingID) { old, new in
             if old != new { leave(old) }
         }
-        .task { if state == nil { await refresh() } }
+        .task { if !tabIsActive && state == nil { await refresh() } }
         .task(id: pollID) {
             guard !pollID.isEmpty else { return }
             while !Task.isCancelled {
@@ -710,7 +717,17 @@ struct MuseDatesView: View {
         }
     }
 
+    private func presentIntroIfNeeded() {
+        guard visible, tabIsActive, phase == .active, !reviewedIntro,
+              let s = state, !s.seed, !rules, !showLog, !showingConsent,
+              !showProfileIncomplete, profileEdit == nil, voice == nil, prompt == nil else { return }
+        reviewedIntro = true
+        // Incomplete accounts see the reminder only on an explicit action.
+        if s.eligible && (s.showIntro == true || s.needsConsent) { openConsent(s) }
+    }
+
     private func openConsent(_ s: MassState) {
+        guard visible, tabIsActive else { return }
         guard s.eligible else {
             showProfileIncomplete = true
             return
@@ -925,9 +942,6 @@ struct MuseDatesView: View {
     }
     @MainActor private func update(_ next: MassState) {
         let previous = state?.room?.id
-        if state == nil && (next.showIntro == true || next.needsConsent) && !next.seed && !rules {
-            openConsent(next)
-        }
         if !next.pending { key = nil; copied = nil }
         if next.room != nil { requestID = UUID().uuidString }
         if let previous, next.room == nil, page == .live, next.dates.contains(where: { $0.id == previous }) {
@@ -937,6 +951,7 @@ struct MuseDatesView: View {
         if session.me?.diamonds != next.diamonds { session.me?.diamonds = next.diamonds }
         state = next
         offline = false
+        presentIntroIfNeeded()
     }
 }
 

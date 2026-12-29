@@ -2,7 +2,13 @@ import SwiftUI
 import AVFoundation
 
 private struct TabIsActiveKey: EnvironmentKey { static let defaultValue = true }
+private struct LocationPendingKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+    var locationPending: Bool {
+        get { self[LocationPendingKey.self] }
+        set { self[LocationPendingKey.self] = newValue }
+    }
+
     var tabIsActive: Bool {
         get { self[TabIsActiveKey.self] }
         set { self[TabIsActiveKey.self] = newValue }
@@ -25,6 +31,7 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var phase
     @State private var selection: MainTab = .discover
     @State private var tonightPeople: [Profile]?
+    @State private var locationPending = true
     /// The dock must stay pinned to the physical bottom of the screen.
     /// A bottom safeAreaInset follows the keyboard safe area, so the
     /// dock used to ride up on top of the keyboard. Hide it while the
@@ -48,17 +55,7 @@ struct MainTabView: View {
         isChinese ? "稍后再说" : "Not now"
     }
     private var profileIncompleteMessage: String {
-        let labels = ["name": isChinese ? "名字" : "name",
-                      "birthdate": isChinese ? "出生日期" : "birthdate",
-                      "gender": isChinese ? "性别" : "gender",
-                      "interestedIn": isChinese ? "想认识谁" : "who you want to meet",
-                      "photo": isChinese ? "照片" : "photo",
-                      "voice": isChinese ? "语音介绍" : "voice intro"]
-        let missing = (session.me?.missingProfileItems ?? ["photo", "voice"])
-            .map { labels[$0] ?? $0 }.joined(separator: isChinese ? "、" : ", ")
-        return isChinese
-            ? "开始交友前，请先补齐资料、照片和语音介绍。还缺：\(missing)"
-            : "Add your profile details, photo and voice intro before dating. Still needed: \(missing)"
+        session.me?.completionHint() ?? profileIncompleteTitle
     }
 
     @ViewBuilder
@@ -99,7 +96,17 @@ struct MainTabView: View {
             tabPage(.profile) { ProfileHomeView() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Discover supplies the nearby snapshot from the same request as the cards.
+        // Start the clock and the first card alongside the shared location
+        // report. A denial or timeout also releases the regular daily deck.
+        .environment(\.locationPending, session.canParticipate && locationPending)
+        .task(id: session.canParticipate) {
+            guard session.canParticipate else {
+                locationPending = true
+                return
+            }
+            _ = await LocationManager.shared.reportLocationIfNeeded()
+            if !Task.isCancelled { locationPending = false }
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             var foreground = true

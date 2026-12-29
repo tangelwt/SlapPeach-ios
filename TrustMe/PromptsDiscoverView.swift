@@ -5,6 +5,9 @@ import SwiftUI
 /// and cannot be liked from topics until the intro has finished and
 /// the profile is unlocked.
 struct PromptsDiscoverView: View {
+    @Environment(\.locationPending) private var locationPending
+    @Environment(\.tabIsActive) private var tabIsActive
+    @State private var hasLoaded = false
     @State private var profiles: [Profile] = []
     @State private var selectedTopic: String?
     @State private var comment = ""
@@ -124,7 +127,9 @@ struct PromptsDiscoverView: View {
             }
             .presentationDetents([.medium])
         }
-        .task { await load() }
+        .task(id: "\(tabIsActive)-\(locationPending)") {
+            if tabIsActive { await load() }
+        }
     }
 
     private var header: some View {
@@ -175,14 +180,17 @@ struct PromptsDiscoverView: View {
     }
 
     private func load() async {
-        loading = true
-        defer { loading = false }
-        _ = await LocationManager.shared.reportLocationIfNeeded()
+        loading = !hasLoaded
+        defer { if !Task.isCancelled { loading = false } }
+        let previous = profiles
         do {
-            profiles = try await APIClient.shared.discover(mode: "prompts")
+            let response = try await APIClient.shared.discoverDeck(mode: "prompts", locationPending: locationPending)
+            guard !Task.isCancelled, profiles == previous else { return }
+            profiles = response.profiles
+            hasLoaded = true
             errorMessage = nil
         } catch {
-            errorMessage = error.localizedDescription
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 

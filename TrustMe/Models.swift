@@ -77,7 +77,9 @@ struct Profile: Codable, Identifiable, Hashable {
     var onboardingComplete: Bool?
     var preferencesConfigured: Bool?
     var datingGoal: String?
-    var canParticipate: Bool { profileComplete == true && voiceUrl != nil && !photos.isEmpty }
+    var canParticipate: Bool {
+        profileComplete == true && voiceUrl != nil && !photos.isEmpty && (profileMissing?.isEmpty ?? true)
+    }
     var missingProfileItems: [String] {
         if let profileMissing { return profileMissing }
         var missing: [String] = []
@@ -88,6 +90,23 @@ struct Profile: Codable, Identifiable, Hashable {
         if photos.isEmpty { missing.append("photo") }
         if voiceUrl == nil { missing.append("voice") }
         return missing
+    }
+    func completionHint(missing: [String]? = nil) -> String {
+        let chinese = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
+        let photo = photos.isEmpty ? (chinese ? "照片" : "photo") :
+            (chinese ? "首张照片不可用，请删除后更换" : "first photo unavailable, please replace it")
+        let labels = ["name": chinese ? "名字" : "name",
+                      "birthdate": chinese ? "出生日期" : "birthdate",
+                      "gender": chinese ? "性别" : "gender",
+                      "interestedIn": chinese ? "想认识谁" : "who you want to meet",
+                      "photo": photo, "voice": chinese ? "语音介绍" : "voice intro"]
+        let items = (missing ?? missingProfileItems).map { labels[$0] ?? $0 }
+        guard !items.isEmpty else {
+            return chinese ? "请检查资料、首张照片和语音介绍，保存后再试。" :
+                "Check your profile, first photo and voice intro, then save and try again."
+        }
+        let text = items.joined(separator: chinese ? "、" : ", ")
+        return chinese ? "开始交友前还需补齐：\(text)" : "Before you start, please check: \(text)"
     }
     var preferences: Preferences?
     var locked: Bool?

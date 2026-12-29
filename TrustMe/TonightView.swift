@@ -8,6 +8,9 @@ struct TonightView: View {
     var onNearbyLoaded: ([Profile]) -> Void = { _ in }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.locationPending) private var locationPending
+    @State private var loadRevision = 0
+    @State private var awaitingFullDeck = false
     @EnvironmentObject private var account: SessionStore
     var onRecord: () -> Void = {}
     @State private var session: SessionResponse?
@@ -56,10 +59,10 @@ struct TonightView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task(id: "\(scenePhase)-\(tabIsActive)") {
-                // Prefetch once in the background so the first switch
-                // is instant; refreshes only run while visible.
-                if scenePhase == .active && (tabIsActive || session == nil) { await load() }
+            .task(id: "\(scenePhase)-\(tabIsActive)-\(locationPending)-\(account.canParticipate)") {
+                if scenePhase == .active && (tabIsActive || session == nil || awaitingFullDeck) {
+                    await load()
+                }
             }
             .task(id: session?.quota?.changesAt) {
                 // A midnight refresh replenishes the deck even though the next
@@ -67,7 +70,7 @@ struct TonightView: View {
                 guard let quota = session?.quota else { return }
                 do {
                     try await quota.waitForChange()
-                    if scenePhase == .active { await load() }
+                    if scenePhase == .active && tabIsActive { await load() }
                 } catch { /* cancelled on a new period or tab change */ }
             }
             .fullScreenCover(isPresented: $showPreferences, onDismiss: {
@@ -301,11 +304,17 @@ struct TonightView: View {
                     .font(.title2.weight(.heavy))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("\(nearbyPeople.count) people in today’s deck")
+                Group {
+                    if locationPending || awaitingFullDeck {
+                        Text("Finding people")
+                    } else {
+                        Text("\(nearbyPeople.count) people in today’s deck")
+                    }
+                }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.82))
             }
-            if loading && nearbyPeople.isEmpty {
+            if (loading || locationPending || awaitingFullDeck) && nearbyPeople.isEmpty {
                 ProgressView("Loading Peach Hour")
                     .tint(.white)
                     .frame(maxWidth: .infinity)
@@ -347,12 +356,14 @@ struct TonightView: View {
 
     private func load() async {
         // Cached content stays on screen while refreshing.
+        loadRevision += 1
+        let revision = loadRevision
         loading = session == nil
-        defer { loading = false }
+        defer { if loadRevision == revision { loading = false } }
         do {
-            if account.canParticipate { _ = await LocationManager.shared.reportLocationIfNeeded() }
-            let fresh = try await APIClient.shared.session()
-            try Task.checkCancellation()
+            let fresh = try await APIClient.shared.session(locationPending: locationPending)
+            guard !Task.isCancelled, revision == loadRevision else { return }
+            awaitingFullDeck = locationPending
             session = fresh
             onNearbyLoaded(nearbyPeople)
             loadedAt = Date()
@@ -361,6 +372,8 @@ struct TonightView: View {
                 await TonightReminder.schedule()
             }
         } catch {
+            guard !Task.isCancelled, revision == loadRevision else { return }
+            awaitingFullDeck = false
             errorMessage = error.localizedDescription
         }
     }

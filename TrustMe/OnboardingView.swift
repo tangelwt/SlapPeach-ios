@@ -29,6 +29,7 @@ private extension View {
 
 /// Profile setup and later edits use the same draft and the same controls.
 struct ProfileEditor: View {
+    @Environment(\.tabIsActive) private var tabIsActive
     @EnvironmentObject private var session: SessionStore
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Profile
@@ -257,6 +258,14 @@ struct ProfileEditor: View {
                 photoToDelete = photo
                 preview = nil
             })
+        }
+        .onChange(of: tabIsActive) { _, active in
+            // A retained tab does not disappear. Never continue recording
+            // off screen, including after a late microphone permission reply.
+            guard !active else { return }
+            requestingMic = false
+            player.stop()
+            if recorder.isRecording { recorder.stop() }
         }
         .onDisappear {
             requestingMic = false
@@ -632,7 +641,7 @@ struct ProfileEditor: View {
                         status = String(localized: "Allow microphone access in Settings to record an intro.")
                         return
                     }
-                    guard requestingMic else { return }
+                    guard requestingMic, tabIsActive else { return }
                     do {
                         try recorder.start()
                         status = nil
@@ -726,6 +735,10 @@ struct ProfileEditor: View {
         }
         draft.photos = update.photos
         me.photos = update.photos
+        // Older servers omit this list. Clear the old one so Profile
+        // falls back to the photos and voice on the updated account.
+        me.profileMissing = update.profileMissing
+        draft.profileMissing = update.profileMissing
         if let founding = update.founding {
             me.founding = founding
             me.foundingBadge = founding.visible

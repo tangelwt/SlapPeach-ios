@@ -353,6 +353,11 @@ struct DiscoverView: View {
     @State private var profiles: [Profile] = []
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabIsActive) private var tabIsActive
+    @Environment(\.locationPending) private var locationPending
+    @State private var hasLoaded = false
+    @State private var loadRevision = 0
+    @State private var refreshAfterReaction = false
+    @State private var awaitingFullDeck = false
     @State private var quota: PeachQuota?
     @State private var notice: String?
     @State private var charmTrigger = 0
@@ -426,46 +431,69 @@ struct DiscoverView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { kissSentName = nil }
         }
-        .task(id: tabIsActive) {
-            // First visit loads; returning shows the cached deck
-            // instantly and only refreshes the quota period.
+        .task(id: "\(tabIsActive)-\(locationPending)") {
             guard tabIsActive else { return }
-            if profiles.isEmpty { await load() } else { await refreshPeriod() }
+            await load()
+        }
+        .onChange(of: sendingReaction) { _, sending in
+            guard !sending, refreshAfterReaction else { return }
+            refreshAfterReaction = false
+            if tabIsActive { Task { await load() } }
         }
         .task(id: quota?.changesAt) {
             guard introduction == nil, let quota else { return }
             do {
                 try await quota.waitForChange()
-                if scenePhase == .active { await refreshPeriod() }
+                if scenePhase == .active && tabIsActive { await load() }
             } catch { /* A newer response or a tab change cancelled this timer. */ }
         }
         .onChange(of: scenePhase) { prior, current in
-            if prior != .active && current == .active && !loading && introduction == nil {
-                Task { await refreshPeriod() }
+            if prior != .active && current == .active && tabIsActive && !loading && introduction == nil {
+                Task { await load() }
             }
         }
     }
 
-    private func refreshPeriod() async {
-        guard !sendingReaction, !loading else { return }
+    private func load() async {
+        if let introduction {
+            if !hasLoaded { profiles = [introduction] }
+            hasLoaded = true
+            loading = false
+            return
+        }
+        guard !sendingReaction else { refreshAfterReaction = true; return }
+        // A successful empty response is cached too. Only the first load
+        // replaces the content with a spinner. New requests supersede old ones.
+        loadRevision += 1
+        let revision = loadRevision
         let previous = profiles
+        loading = !hasLoaded
+        defer { if loadRevision == revision { loading = false } }
         do {
-            let response = try await APIClient.shared.discoverDeck(mode: "swipe")
-            try Task.checkCancellation()
-            guard !sendingReaction, previous == profiles else { return }
+            let response = try await APIClient.shared.discoverDeck(mode: "swipe", locationPending: locationPending)
+            guard !Task.isCancelled, revision == loadRevision else { return }
+            guard !sendingReaction else { refreshAfterReaction = true; return }
+            // An unlock or a reaction may have finished during this fetch.
+            // Never cover an already revealed face or reinsert a passed card.
+            guard profiles == previous else {
+                if tabIsActive { Task { await load() } }
+                return
+            }
             var next = response.profiles.filter { $0.age >= 18 }
-            // Keep the current voice playing when the hour changes.
             if response.quota?.resetsAt == quota?.resetsAt, let id = profiles.first?.id,
                let index = next.firstIndex(where: { $0.id == id }) {
                 let first = next.remove(at: index)
                 next.insert(first, at: 0)
             }
+            hasLoaded = true
+            awaitingFullDeck = locationPending
             profiles = next
             tonightPeople = next
             quota = response.quota
             errorMessage = nil
-        } catch is CancellationError { return }
-        catch { errorMessage = error.localizedDescription }
+        } catch {
+            if !Task.isCancelled && revision == loadRevision { errorMessage = error.localizedDescription }
+        }
     }
 
     private var discoveryContent: some View {
@@ -484,6 +512,8 @@ struct DiscoverView: View {
                 Button("Close") { dismiss() }.buttonStyle(.jelly)
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
+            } else if locationPending || awaitingFullDeck {
+                Text("Finding people").font(.headline).foregroundStyle(Theme.ink)
             } else if let quota, quota.issued >= quota.peopleLimit {
                 VStack(spacing: 12) {
                     Text("You’ve seen today’s picks").font(.headline)
@@ -556,34 +586,9 @@ struct DiscoverView: View {
     @ViewBuilder private var nearbyBanner: some View {
         if introduction == nil {
             Button(action: showTonight) {
-                TonightNearbyBanner(snapshot: tonightPeople, quota: quota)
+                TonightNearbyBanner(snapshot: locationPending || awaitingFullDeck ? nil : tonightPeople, quota: quota)
             }
             .buttonStyle(GelPressStyle())
-        }
-    }
-
-    private func load() async {
-        if let introduction {
-            profiles = [introduction]
-            loading = false
-            return
-        }
-        loading = profiles.isEmpty
-        errorMessage = nil
-        defer { loading = false }
-        // Report the coarse location first (once per session) so the
-        // distances below already reflect it; any failure silently
-        // keeps distance unknown.
-        _ = await LocationManager.shared.reportLocationIfNeeded()
-        do {
-            let response = try await APIClient.shared.discoverDeck(mode: "swipe")
-            try Task.checkCancellation()
-            profiles = response.profiles.filter { $0.age >= 18 }
-            tonightPeople = profiles
-            quota = response.quota
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 
@@ -610,7 +615,7 @@ struct DiscoverView: View {
             }
         } catch {
             notice = error.localizedDescription
-            if introduction == nil, let fresh = try? await APIClient.shared.session() {
+            if introduction == nil, let fresh = try? await APIClient.shared.session(locationPending: locationPending) {
                 quota = fresh.quota
             }
         }

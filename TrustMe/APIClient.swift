@@ -21,6 +21,7 @@ struct PhotoUpdate: Decodable {
     var founding: FoundingPeach?
     // Older versions of the upload endpoint only return photos.
     let profileComplete: Bool?
+    let profileMissing: [String]?
     let onboardingComplete: Bool?
 }
 
@@ -180,8 +181,8 @@ final class APIClient {
         ])
     }
 
-    func session() async throws -> SessionResponse {
-        try await get("/session")
+    func session(locationPending: Bool = false) async throws -> SessionResponse {
+        try await get(locationPending ? "/session?locationPending=1" : "/session")
     }
 
     // Playback has already downloaded the intro using the current session.
@@ -216,8 +217,9 @@ final class APIClient {
         let _: OkResponse = try await post("/session/\(userId)/pass", body: [:] as [String: String])
     }
 
-    func discoverDeck(mode: String) async throws -> DiscoverResponse {
-        try await get("/discover?mode=\(mode)")
+    func discoverDeck(mode: String, locationPending: Bool = false) async throws -> DiscoverResponse {
+        let suffix = locationPending ? "&locationPending=1" : ""
+        return try await get("/discover?mode=\(mode)\(suffix)")
     }
 
     func discover(mode: String) async throws -> [Profile] {
