@@ -68,7 +68,17 @@ final class APIClient {
         try await post("/auth/signin", body: ["email": email, "password": password])
     }
 
-    /// Sends a 6-digit verification code ("signup", "reset" or "delete" purpose).
+    /// Email verification-code sign-in for an existing account. Returns the
+    /// same session response as password sign-in, so the legal-review gate
+    /// in RootView applies identically. An unregistered email or a wrong
+    /// code surfaces as the server's error message.
+    func emailLogin(email: String, code: String) async throws -> AuthResponse {
+        try await post("/auth/email-login", body: ["email": email, "code": code])
+    }
+
+    /// Sends a 6-digit verification code ("signup", "reset", "delete" or
+    /// "login" purpose). For "login", an unregistered email returns an
+    /// error telling the user to create an account first.
     func sendEmailCode(email: String, purpose: String) async throws {
         let _: EmptyResponse = try await post("/auth/email-code",
                                               body: ["email": email, "purpose": purpose])

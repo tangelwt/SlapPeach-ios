@@ -7,7 +7,10 @@ private func authCopy(_ en: String, _ zh: String) -> String {
 }
 
 /// Email verification code field with a 60-second resend countdown.
-/// Used by email signup and password reset; Apple/Google paths skip it.
+/// Used by email signup, password reset and email-code sign-in;
+/// Apple/Google paths skip it. The countdown is backed by SessionStore's
+/// last-send record, so rebuilding this view (toggling sign-in mode,
+/// leaving the screen) cannot reset it and allow an early resend.
 struct EmailCodeField: View {
     @EnvironmentObject private var session: SessionStore
     @Binding var email: String
@@ -15,6 +18,12 @@ struct EmailCodeField: View {
     let purpose: String
     @State private var countdown = 0
     @State private var sent = false
+    @State private var sending = false
+    @State private var countdownTask: Task<Void, Never>?
+
+    private var trimmedEmail: String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -24,28 +33,69 @@ struct EmailCodeField: View {
                     .textContentType(.oneTimeCode)
                     .autocorrectionDisabled()
                     .jellyField()
+                    .onChange(of: code) { _, newValue in
+                        let digits = String(newValue.filter(\.isNumber).prefix(6))
+                        if digits != newValue { code = digits }
+                    }
                 Button(countdown > 0
                        ? authCopy("Resend in \(countdown)s", "\(countdown) 秒后重发")
                        : authCopy("Send code", "发送验证码")) {
+                    sending = true
                     Task {
-                        if await session.sendEmailCode(email: email, purpose: purpose) {
+                        let ok = await session.sendEmailCode(email: trimmedEmail, purpose: purpose)
+                        sending = false
+                        if ok {
                             sent = true
-                            countdown = 60
-                            while countdown > 0 {
-                                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                                countdown -= 1
-                            }
+                            startCountdown(60)
+                        } else {
+                            // Refused as a duplicate (in flight or still
+                            // cooling down): mirror the real countdown.
+                            syncCooldown()
                         }
                     }
                 }
                 .buttonStyle(.jelly)
-                .disabled(countdown > 0 || !email.contains("@"))
+                .disabled(sending || countdown > 0 || !trimmedEmail.contains("@"))
             }
             if sent {
                 Text(authCopy("Code sent. It expires in 10 minutes; check spam if you don't see it.",
                               "验证码已发送，10 分钟内有效，没收到看看垃圾箱。"))
                     .font(.caption).foregroundStyle(Theme.tealDeep)
             }
+        }
+        .onAppear { syncCooldown() }
+        .onChange(of: email) { _, _ in syncCooldown() }
+        .onChange(of: session.emailCodeSentAt) { _, _ in syncCooldown() }
+        .onDisappear { countdownTask?.cancel() }
+    }
+
+    private func startCountdown(_ seconds: Int) {
+        countdownTask?.cancel()
+        countdown = seconds
+        guard seconds > 0 else { return }
+        countdownTask = Task {
+            while countdown > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled { return }
+                countdown -= 1
+            }
+        }
+    }
+
+    /// Adopts SessionStore's remaining cooldown for the current email, e.g.
+    /// after this view was rebuilt mid-countdown or the email was edited.
+    private func syncCooldown() {
+        let remaining = session.emailCodeCooldown(email: trimmedEmail, purpose: purpose)
+        if remaining > 0 {
+            sent = true
+            if countdown < remaining { startCountdown(remaining) }
+        } else {
+            // No cooldown for this email (never sent, expired, or the
+            // email was edited after sending): clear any stale timer so
+            // a corrected address can request its own code immediately.
+            countdownTask?.cancel()
+            countdown = 0
+            sent = false
         }
     }
 }
@@ -124,6 +174,17 @@ struct SignInView: View {
     @State private var showForgotPassword = false
     @State private var email = ""
     @State private var password = ""
+    @State private var emailCode = ""
+    /// false = email + password (the original path), true = email code.
+    @State private var useEmailCode = false
+
+    private var trimmedEmail: String {
+        email.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var validEmailCode: Bool {
+        trimmedEmail.contains("@") && emailCode.count == 6 && emailCode.allSatisfy(\.isNumber)
+    }
 
     var body: some View {
         JellyForm {
@@ -131,32 +192,66 @@ struct SignInView: View {
             SocialSignInButtons()
             VStack(alignment: .leading, spacing: 12) {
                 EditorHeading("Sign in", icon: "key.fill")
+                Picker(selection: $useEmailCode) {
+                    Text(authCopy("Password", "密码登录")).tag(false)
+                    Text(authCopy("Email code", "验证码登录")).tag(true)
+                } label: {
+                    Text(authCopy("Sign-in method", "登录方式"))
+                }
+                .pickerStyle(.segmented)
                 TextField("Email", text: $email)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.emailAddress)
+                    .textContentType(.emailAddress)
                     .autocorrectionDisabled()
                     .jellyField()
-                SecureField("Password", text: $password)
-                    .textContentType(.password)
-                    .jellyField()
+                if useEmailCode {
+                    EmailCodeField(email: $email, code: $emailCode, purpose: "login")
+                    Text(authCopy("No account yet? Create one first, then sign in with a code.",
+                                  "还没有账号？请先注册，再用验证码登录。"))
+                        .font(.footnote).foregroundStyle(Theme.tealDeep)
+                    Button(authCopy("Create account", "创建账号")) { showSignUp = true }
+                        .font(.footnote.bold())
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 40, alignment: .leading)
+                } else {
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                        .jellyField()
+                }
             }
             .editorCard()
             if let errorMessage = session.errorMessage {
                 Text(errorMessage).font(.footnote.bold()).editorCard()
             }
-            Button(session.isBusy ? "Signing in…" : "Sign in") {
-                Task { await session.signIn(email: email, password: password) }
+            // LocalizedStringKey keeps the existing "Sign in" / "Signing in…"
+            // translations; the code-mode title is already bilingual.
+            Button(session.isBusy
+                   ? LocalizedStringKey("Signing in…")
+                   : (useEmailCode
+                      ? LocalizedStringKey(authCopy("Sign in with code", "验证码登录"))
+                      : LocalizedStringKey("Sign in"))) {
+                Task {
+                    if useEmailCode {
+                        await session.signInWithEmailCode(email: trimmedEmail, code: emailCode)
+                    } else {
+                        await session.signIn(email: email, password: password)
+                    }
+                }
             }
             .buttonStyle(.jellyPrimary)
-            .disabled(session.isBusy)
-            Button(authCopy("Forgot password?", "忘记密码？")) { showForgotPassword = true }
-                .buttonStyle(.jelly)
+            .disabled(session.isBusy || (useEmailCode && !validEmailCode))
+            if !useEmailCode {
+                Button(authCopy("Forgot password?", "忘记密码？")) { showForgotPassword = true }
+                    .buttonStyle(.jelly)
+            }
             LegalLinks()
         }
         .navigationTitle("Sign in")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showSignUp) { SignUpView() }
         .sheet(isPresented: $showForgotPassword) { ForgotPasswordView(initialEmail: email) }
+        .onChange(of: useEmailCode) { _, _ in session.errorMessage = nil }
         .onChange(of: session.pendingOAuth != nil) { _, pending in
             if pending { showSignUp = true }
         }

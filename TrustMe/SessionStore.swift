@@ -97,11 +97,49 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// Email verification-code sign-in. Goes through the same authenticate
+    /// path as password sign-in, so token storage and the legal-review
+    /// gate behave identically.
+    func signInWithEmailCode(email: String, code: String) async {
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        await authenticate {
+            try await APIClient.shared.emailLogin(email: email, code: code)
+        }
+    }
+
+    /// Last successful code send per "purpose|email". Kept here (not in the
+    /// code field's local state) so the 60-second resend countdown survives
+    /// toggling sign-in mode or leaving and re-entering the screen.
+    @Published private(set) var emailCodeSentAt: [String: Date] = [:]
+    private var emailCodeInFlight: Set<String> = []
+
+    private func emailCodeKey(email: String, purpose: String) -> String {
+        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return "\(purpose)|\(normalized)"
+    }
+
+    /// Seconds left before another code may be sent to this email.
+    func emailCodeCooldown(email: String, purpose: String) -> Int {
+        guard let sentAt = emailCodeSentAt[emailCodeKey(email: email, purpose: purpose)] else { return 0 }
+        return max(0, 60 - Int(Date().timeIntervalSince(sentAt)))
+    }
+
     /// Returns true when the code was sent; errorMessage explains failures.
+    /// A second send for the same email/purpose is refused while one is in
+    /// flight and for 60 seconds after a successful send, even if the
+    /// caller is a freshly rebuilt view with no local countdown state.
     func sendEmailCode(email: String, purpose: String) async -> Bool {
+        let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = emailCodeKey(email: email, purpose: purpose)
+        guard !emailCodeInFlight.contains(key),
+              emailCodeCooldown(email: email, purpose: purpose) == 0 else { return false }
+        emailCodeInFlight.insert(key)
+        defer { emailCodeInFlight.remove(key) }
         errorMessage = nil
         do {
             try await APIClient.shared.sendEmailCode(email: email, purpose: purpose)
+            emailCodeSentAt[key] = Date()
             return true
         } catch {
             errorMessage = error.localizedDescription
