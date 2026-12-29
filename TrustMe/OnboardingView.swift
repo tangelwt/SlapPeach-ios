@@ -121,7 +121,7 @@ struct ProfileEditor: View {
 
     private var saveTitle: LocalizedStringKey {
         if !onboarding { return "Save" }
-        return voiceURL == nil ? "稍后录音，先体验" : "完成注册，开始匹配"
+        return voiceURL == nil ? "Record a voice intro to finish" : "完成注册，开始匹配"
     }
 
     var body: some View {
@@ -140,7 +140,7 @@ struct ProfileEditor: View {
                 if onboarding {
                     photosCard
                     voiceCard
-                    Text("至少添加 1 张照片，最多 5 张。你可以稍后录音，先看今晚倒计时、听示例。保存语音后才能进入推荐、Slap 和匹配。")
+                    Text("A voice intro is required. Add at least 1 photo (up to 5) and record your voice intro to finish signing up. Without a voice intro you cannot join AI dating or be recommended.")
                         .font(.footnote.weight(.medium)).profileCard()
                 } else {
                     if embedded, let membership = session.me?.founding {
@@ -198,7 +198,7 @@ struct ProfileEditor: View {
                     .frame(maxWidth: 194)
                 }
                 .buttonStyle(.jellyPrimary)
-                .disabled(recorder.isRecording || requestingMic || draft.photos.isEmpty)
+                .disabled(recorder.isRecording || requestingMic || draft.photos.isEmpty || (onboarding && voiceURL == nil))
                 .padding(.top, 3)
                 if embedded && session.me?.canParticipate == true {
                     paidMatchesCard
@@ -816,8 +816,11 @@ struct ProfileEditor: View {
                 if let url = recorder.fileURL {
                     let data = try Data(contentsOf: url)
                     updated = try await APIClient.shared.uploadVoice(data: data, seconds: max(recorder.seconds, 1))
+                } else if voiceURL != nil {
+                    updated = try await APIClient.shared.updateProfile([:])
                 } else {
-                    updated = try await APIClient.shared.updateProfile(["deferVoice": voiceURL == nil])
+                    status = String(localized: "A voice intro is required to finish signing up. Without it you cannot join AI dating or be recommended.")
+                    return
                 }
                 guard updated.onboardingComplete == true else {
                     status = "注册还未完成，请检查照片和语音后重试。"

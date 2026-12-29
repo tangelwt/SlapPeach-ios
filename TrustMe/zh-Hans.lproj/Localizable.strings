@@ -553,3 +553,6 @@
 "Your first %lld days of discovery include %lld extra Slaps each day, even with the badge hidden." = "从首次进入推荐起，连续 %lld 天每天加送 %lld 次 Slap。隐藏徽章也能享受奖励。";
 "Peach Lab · Preview" = "Peach Lab · 功能预览";
 "Preview unavailable" = "预览暂不可用";
+"Record a voice intro to finish" = "录制语音后完成注册";
+"A voice intro is required. Add at least 1 photo (up to 5) and record your voice intro to finish signing up. Without a voice intro you cannot join AI dating or be recommended." = "语音介绍是必须的。至少添加 1 张照片（最多 5 张）并录制语音介绍，才能完成注册。没有语音无法进行 AI 交友，也不会被推荐。";
+"A voice intro is required to finish signing up. Without it you cannot join AI dating or be recommended." = "语音介绍是必须的，没有语音无法完成注册，也无法进行 AI 交友或被推荐。";
