@@ -143,14 +143,11 @@ struct ProfileEditor: View {
                     Text("A voice intro is required. Add at least 1 photo (up to 5) and record your voice intro to finish signing up. Without a voice intro you cannot join AI dating or be recommended.")
                         .font(.footnote.weight(.medium)).profileCard()
                 } else {
+                    if embedded && session.me?.canParticipate == true {
+                        paidMatchesCard
+                    }
                     if embedded, let membership = session.me?.founding {
                         FoundingPeachCard(member: membership, userID: draft.id)
-                    }
-                    if completionPercent < 100 && session.me?.canParticipate == true {
-                        DisclosureGroup("如何提高资料完成度？") {
-                            Text("兴趣选 1 个得 4%，2 个共 7%，3 个及以上共 10%。\n第二张照片 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 在偏好设置中保存年龄和距离 +5%")
-                                .font(.caption).padding(.top, 5)
-                        }.font(.subheadline.bold()).profileCard()
                     }
                     if session.me?.canParticipate != true {
                         Text(draft.photos.isEmpty ? "体验中 · 至少需要一张照片和一段语音才能匹配。" : "体验中 · 录制语音并保存后即可参与匹配。")
@@ -182,6 +179,12 @@ struct ProfileEditor: View {
                         .padding(12)
                         .background { ProfileCloud() }
                 }
+                if !onboarding && completionPercent < 100 && session.me?.canParticipate == true {
+                    DisclosureGroup("如何提高资料完成度？") {
+                        Text("兴趣选 1 个得 4%，2 个共 7%，3 个及以上共 10%。\n第二张照片 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 在偏好设置中保存年龄和距离 +5%")
+                            .font(.caption).padding(.top, 5)
+                    }.font(.subheadline.bold()).profileCard()
+                }
                 Button {
                     Task { await save() }
                 } label: {
@@ -200,9 +203,6 @@ struct ProfileEditor: View {
                 .buttonStyle(.jellyPrimary)
                 .disabled(recorder.isRecording || requestingMic || draft.photos.isEmpty || (onboarding && voiceURL == nil))
                 .padding(.top, 3)
-                if embedded && session.me?.canParticipate == true {
-                    paidMatchesCard
-                }
             }
             .disabled(busy)
             .padding(.horizontal, 17)
@@ -344,7 +344,7 @@ struct ProfileEditor: View {
         .profileCard()
     }
 
-    /// Paid matches entry, last section of the Me tab.
+    /// Paid matches entry, first section of the Me tab.
     private var paidMatchesCard: some View {
         VStack(spacing: 8) {
             NavigationLink {
