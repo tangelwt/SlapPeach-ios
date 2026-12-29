@@ -356,14 +356,17 @@ struct PreferencesView: View {
                 .profileCard()
                 // Plain centered text only: no card, icon, or expanded
                 // hit area, so only tapping the words opens deletion.
-                Button {
-                    showDeleteAccount = true
-                } label: {
-                    Text("Delete account").font(.subheadline).foregroundStyle(.red)
+                HStack {
+                    Spacer()
+                    Button {
+                        showDeleteAccount = true
+                    } label: {
+                        Text("Delete account").font(.subheadline).foregroundStyle(.red)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("profile.deleteAccount")
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .accessibilityIdentifier("profile.deleteAccount")
             }
             .disabled(saving)
             .sheet(isPresented: $showDeleteAccount) {
