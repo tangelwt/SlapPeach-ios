@@ -85,6 +85,49 @@ struct MassState: Decodable {
     var isSearching: MassFlexibleBool? = nil
     var waitingReply: MassFlexibleBool? = nil
     var waitingForReply: MassFlexibleBool? = nil
+    // AI-icon lock: the first chosen icon is locked, and afterwards it
+    // can be changed at most once a week. The backend is adding this
+    // in parallel, so every plausible naming is accepted (timestamp
+    // as epoch millis / seconds / ISO-8601, a locked / can-change
+    // flag, a nested lock object, or just the selection time, from
+    // which the unlock time is selection + 7 days). All optional and
+    // flexibly typed: a missing or malformed field decodes to nil
+    // and simply leaves the picker unlocked, never failing the
+    // whole state response.
+    var iconLockedUntil: MassFlexibleMillis? = nil
+    var iconChangeAvailableAt: MassFlexibleMillis? = nil
+    var icon_locked_until: MassFlexibleMillis? = nil
+    var icon_change_available_at: MassFlexibleMillis? = nil
+    var iconLockUntil: MassFlexibleMillis? = nil
+    var iconUnlockAt: MassFlexibleMillis? = nil
+    var iconUnlocksAt: MassFlexibleMillis? = nil
+    var iconNextChangeAt: MassFlexibleMillis? = nil
+    var nextIconChangeAt: MassFlexibleMillis? = nil
+    var nextIconChangeAvailableAt: MassFlexibleMillis? = nil
+    var iconCooldownUntil: MassFlexibleMillis? = nil
+    var iconChangeCooldownUntil: MassFlexibleMillis? = nil
+    var badgeLockedUntil: MassFlexibleMillis? = nil
+    var badgeChangeAvailableAt: MassFlexibleMillis? = nil
+    var badge_locked_until: MassFlexibleMillis? = nil
+    var badge_change_available_at: MassFlexibleMillis? = nil
+    var iconSelectedAt: MassFlexibleMillis? = nil
+    var iconChangedAt: MassFlexibleMillis? = nil
+    var iconSetAt: MassFlexibleMillis? = nil
+    var icon_selected_at: MassFlexibleMillis? = nil
+    var icon_changed_at: MassFlexibleMillis? = nil
+    var badgeSelectedAt: MassFlexibleMillis? = nil
+    var badgeChangedAt: MassFlexibleMillis? = nil
+    var iconLocked: MassFlexibleBool? = nil
+    var iconIsLocked: MassFlexibleBool? = nil
+    var badgeLocked: MassFlexibleBool? = nil
+    var iconChangeAllowed: MassFlexibleBool? = nil
+    var canChangeIcon: MassFlexibleBool? = nil
+    var iconChangeable: MassFlexibleBool? = nil
+    var badgeChangeAllowed: MassFlexibleBool? = nil
+    var canChangeBadge: MassFlexibleBool? = nil
+    var iconLock: MassFlexibleIconLock? = nil
+    var iconCooldown: MassFlexibleIconLock? = nil
+    var badgeLock: MassFlexibleIconLock? = nil
 }
 
 /// Bool that also accepts 0/1 and "true"/"false"; anything else is nil.
@@ -185,6 +228,68 @@ struct MassAnyKey: CodingKey {
     init(_ string: String) { stringValue = string }
     init?(stringValue: String) { self.stringValue = stringValue }
     init?(intValue: Int) { return nil }
+}
+
+/// AI-icon lock as a nested object
+/// ({"lockedUntil": ..., "locked": true} / {"changeAvailableAt": ...}
+/// / {"canChange": false}), or as a bare timestamp / flag. Anything
+/// unrecognised is nil, never a decode failure.
+struct MassFlexibleIconLock: Decodable {
+    var availableAtMillis: Double? = nil
+    var locked: Bool? = nil
+    var canChange: Bool? = nil
+    init(from decoder: Decoder) throws {
+        if let container = try? decoder.singleValueContainer() {
+            if let millis = try? container.decode(MassFlexibleMillis.self),
+               let value = millis.value {
+                availableAtMillis = value
+                return
+            }
+            if let flag = try? container.decode(MassFlexibleBool.self),
+               let value = flag.value {
+                locked = value
+                return
+            }
+        }
+        guard let keyed = try? decoder.container(keyedBy: MassAnyKey.self) else { return }
+        for name in ["lockedUntil", "changeAvailableAt", "unlockAt", "unlocksAt",
+                     "nextChangeAt", "availableAt", "until", "cooldownUntil",
+                     "locked_until", "change_available_at"] {
+            if let millis = try? keyed.decodeIfPresent(MassFlexibleMillis.self,
+                                                        forKey: MassAnyKey(name)),
+               let value = millis.value {
+                availableAtMillis = value
+                break
+            }
+        }
+        if availableAtMillis == nil {
+            for name in ["selectedAt", "changedAt", "setAt", "lockedAt",
+                         "selected_at", "changed_at"] {
+                if let millis = try? keyed.decodeIfPresent(MassFlexibleMillis.self,
+                                                            forKey: MassAnyKey(name)),
+                   let value = millis.value {
+                    availableAtMillis = value + 7 * 24 * 60 * 60 * 1000
+                    break
+                }
+            }
+        }
+        for name in ["locked", "isLocked", "iconLocked"] {
+            if let flag = try? keyed.decodeIfPresent(MassFlexibleBool.self,
+                                                      forKey: MassAnyKey(name)),
+               let value = flag.value {
+                locked = value
+                break
+            }
+        }
+        for name in ["canChange", "changeAllowed", "changeable", "allowed"] {
+            if let flag = try? keyed.decodeIfPresent(MassFlexibleBool.self,
+                                                      forKey: MassAnyKey(name)),
+               let value = flag.value {
+                canChange = value
+                break
+            }
+        }
+    }
 }
 
 /// Activity status as a plain string ("searching"), or wrapped in an
@@ -547,6 +652,51 @@ extension MassState {
     /// on older backends without startPrice.
     var massStartPrice: Int { startPrice?.value ?? start_price?.value ?? price }
 
+    /// When the AI icon may next be changed, from whichever lock
+    /// field the backend sends; selection time + 7 days when only
+    /// that is sent. Nil on backends without the lock yet.
+    var massIconChangeAvailableAt: Date? {
+        let millis = iconLockedUntil?.value ?? iconChangeAvailableAt?.value
+            ?? icon_locked_until?.value ?? icon_change_available_at?.value
+            ?? iconLockUntil?.value ?? iconUnlockAt?.value ?? iconUnlocksAt?.value
+            ?? iconNextChangeAt?.value ?? nextIconChangeAt?.value
+            ?? nextIconChangeAvailableAt?.value ?? iconCooldownUntil?.value
+            ?? iconChangeCooldownUntil?.value ?? badgeLockedUntil?.value
+            ?? badgeChangeAvailableAt?.value ?? badge_locked_until?.value
+            ?? badge_change_available_at?.value
+            ?? iconLock?.availableAtMillis ?? iconCooldown?.availableAtMillis
+            ?? badgeLock?.availableAtMillis
+        if let millis {
+            return Date(timeIntervalSince1970: millis / 1000)
+        }
+        let selectedMillis = iconSelectedAt?.value ?? iconChangedAt?.value
+            ?? iconSetAt?.value ?? icon_selected_at?.value
+            ?? icon_changed_at?.value ?? badgeSelectedAt?.value
+            ?? badgeChangedAt?.value
+        guard let selectedMillis else { return nil }
+        return Date(timeIntervalSince1970: selectedMillis / 1000)
+            .addingTimeInterval(7 * 24 * 60 * 60)
+    }
+
+    /// The icon is locked right now. A future unlock time decides
+    /// when one is sent; otherwise an explicit locked / cannot-change
+    /// flag decides. No lock fields at all means not locked, so an
+    /// older backend keeps the picker working as before.
+    var massIconLocked: Bool {
+        if let availableAt = massIconChangeAvailableAt {
+            return availableAt > Date()
+        }
+        if iconChangeAllowed?.value == false || canChangeIcon?.value == false
+            || iconChangeable?.value == false || badgeChangeAllowed?.value == false
+            || canChangeBadge?.value == false || iconLock?.canChange == false
+            || iconCooldown?.canChange == false || badgeLock?.canChange == false {
+            return true
+        }
+        return iconLocked?.value == true || iconIsLocked?.value == true
+            || badgeLocked?.value == true || iconLock?.locked == true
+            || iconCooldown?.locked == true || badgeLock?.locked == true
+    }
+
     /// Free invitations left today. Accepting a resume invitation
     /// spends one, so with none left the app must not offer a free
     /// resume it cannot deliver.
@@ -767,10 +917,59 @@ private func massExpiryText(_ date: Date) -> String {
     return formatter.string(from: date)
 }
 
+/// "Jan 6, 2027 at 3:04 AM" / "2027年1月6日 03:04" for the next
+/// date the AI icon may be changed. The time is included so the
+/// morning of that day does not read as already unlocked.
+private func massIconChangeText(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
+        formatter.locale = Locale(identifier: "zh-Hans")
+        formatter.dateFormat = "yyyy年M月d日 HH:mm"
+    } else {
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateFormat = "MMM d, yyyy 'at' h:mm a"
+    }
+    return formatter.string(from: date)
+}
+
+/// Unlock date buried in a backend rejection message (ISO-8601,
+/// yyyy-MM-dd, or an epoch timestamp), if there is one.
+private func massIconDate(in text: String) -> Date? {
+    let patterns = ["\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}(:\\d{2})?([.\\d]+)?(Z|[+-]\\d{2}:?\\d{2})?",
+                    "\\d{4}-\\d{2}-\\d{2}"]
+    for pattern in patterns {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: text,
+                                           range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range, in: text) else { continue }
+        let stamp = String(text[range])
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = iso.date(from: stamp) { return date }
+        iso.formatOptions = [.withInternetDateTime]
+        if let date = iso.date(from: stamp) { return date }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        for format in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd"] {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: stamp) { return date }
+        }
+    }
+    if let regex = try? NSRegularExpression(pattern: "\\b1\\d{12}\\b|\\b1\\d{9}\\b"),
+       let match = regex.firstMatch(in: text,
+                                    range: NSRange(text.startIndex..., in: text)),
+       let range = Range(match.range, in: text),
+       let number = Double(text[range]) {
+        return Date(timeIntervalSince1970: number > 10_000_000_000 ? number / 1000 : number)
+    }
+    return nil
+}
+
 /// Turns M ass errors into plain language with a next step. Raw
 /// technical text (status codes, URLError descriptions) never reaches
 /// the user; a server message that already reads plainly is kept.
-private func humanMassError(_ error: Error, action: String? = nil) -> String {
+private func humanMassError(_ error: Error, action: String? = nil,
+                            iconChangeAvailableAt: Date? = nil) -> String {
     if let urlError = error as? URLError {
         switch urlError.code {
         case .notConnectedToInternet, .networkConnectionLost, .timedOut,
@@ -791,6 +990,25 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
                                  "服务器返回了看不懂的内容。稍等一下再重试，不用为这个重新生成密钥。")
         case .message(let text), .rejectedMatch(let text):
             let lowered = text.lowercased()
+            // Icon change refused by the weekly lock: say so plainly,
+            // with the next change date when one is known, instead of
+            // relaying the backend's wording.
+            let mentionsIcon = lowered.contains("icon") || lowered.contains("badge")
+                || text.contains("图标")
+            let mentionsLock = lowered.contains("lock") || lowered.contains("cooldown")
+                || lowered.contains("week") || lowered.contains("7 day")
+                || lowered.contains("seven") || lowered.contains("too soon")
+                || lowered.contains("change again") || text.contains("锁定")
+                || text.contains("一周") || text.contains("下次可改")
+            if mentionsLock && (mentionsIcon || action == "icon") {
+                let availableAt = iconChangeAvailableAt ?? massIconDate(in: text)
+                if let availableAt, availableAt > Date() {
+                    return copyForLocale("Your AI icon is locked for now — it can only be changed once a week. You can change it again on \(massIconChangeText(availableAt)).",
+                                         "AI 图标已锁定，一周只能改一次。下次可改日期：\(massIconChangeText(availableAt))。")
+                }
+                return copyForLocale("Your AI icon is locked for now — it can only be changed once a week. Try again after the lock ends; the next change date is shown under the icons.",
+                                     "AI 图标已锁定，一周只能改一次。锁定结束后才能再改，下次可改日期会显示在图标下方。")
+            }
             if lowered.contains("401") || lowered.contains("unauthor")
                 || lowered.contains("invalid key") || lowered.contains("expired key")
                 || lowered.contains("key expired") {
@@ -828,6 +1046,10 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
                 return copyForLocale("The server did not answer. Wait a moment and retry — your connection does not expire because of this.",
                                      "服务器暂时没响应。稍等一会儿再重试，你的连接不会因此失效。")
             }
+            if action == "icon" {
+                return copyForLocale("That icon change did not go through, so your current icon is unchanged. Wait a moment and try again.",
+                                     "图标没改成功，当前图标保持不变。稍等一会儿再试。")
+            }
             let plain = NSLocalizedString(text, comment: "")
             if action == "reconnect" {
                 return plain
@@ -838,6 +1060,10 @@ private func humanMassError(_ error: Error, action: String? = nil) -> String {
             }
             return plain
         }
+    }
+    if action == "icon" {
+        return copyForLocale("That icon change did not go through, so your current icon is unchanged. Check your network and try again.",
+                             "图标没改成功，当前图标保持不变。检查网络后再试。")
     }
     if action == "authorize" || action == "reconnect" {
         return copyForLocale("We could not generate a new key. Your old key still works, so leave your connector as it is and try again in a bit.",
@@ -2095,27 +2321,70 @@ struct MuseDatesView: View {
         Task { await perform("reconnect", ["inviteLimit": s.inviteLimit]) }
     }
 
+    /// AI-icon picker. The first icon chosen is locked in, and after
+    /// that it can be changed at most once a week: while the backend
+    /// reports a lock, every other icon is disabled (tapping the
+    /// chosen one does not clear it either) and the next change date
+    /// is shown underneath.
     private func badgePicker(_ s: MassState) -> some View {
-        VStack(spacing: 8) {
+        let locked = s.massIconLocked
+        return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(["Muse","Dot","Duet","Gemini","Bot"], id: \.self) { name in
+                    let chosen = s.icon == name
                     Button {
-                        let icon: Any = s.icon == name ? (NSNull() as Any) : name
+                        guard !locked else { return }
+                        let icon: Any = chosen ? (NSNull() as Any) : name
                         Task { await perform("icon", ["icon": icon]) }
                     } label: {
                         VStack(spacing: 5) {
                             MassBadge(name: name, size: 32)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if locked && chosen {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundStyle(.white)
+                                            .padding(3)
+                                            .background(Theme.peachDeep, in: Circle())
+                                            .offset(x: 4, y: 4)
+                                    }
+                                }
                             Text(verbatim: name).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
                         }
                         .padding(.vertical, 6).frame(maxWidth: .infinity)
-                        .background(.white.opacity(s.icon == name ? 0.84 : 0.18),
+                        .background(.white.opacity(chosen ? 0.84 : 0.18),
                                     in: RoundedRectangle(cornerRadius: 14))
+                        .opacity(locked && !chosen ? 0.38 : 1)
                     }
-                    .accessibilityAddTraits(s.icon == name ? .isSelected : [])
+                    .disabled(locked)
+                    .accessibilityLabel(copyForLocale("\(name) icon", "\(name) 图标"))
+                    .accessibilityHint(locked
+                        ? copyForLocale("Locked. The icon can only be changed once a week.",
+                                        "已锁定，图标一周只能改一次。")
+                        : copyForLocale("Choose this as your AI icon. It then stays locked for 7 days.",
+                                        "选为你的 AI 图标，选定后锁定 7 天。"))
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-            Text(copyForLocale("Badge only. Tap again to clear. Your connection is verified separately.", "图标仅作个人标识，再点一次可取消。连接状态以实际验证为准。"))
-                .font(.caption)
+            if locked {
+                Label(s.massIconChangeAvailableAt.map {
+                          copyForLocale("Icon locked — you can change it again on \(massIconChangeText($0)).",
+                                        "图标已锁定，下次可改日期：\(massIconChangeText($0))。")
+                      } ?? copyForLocale("Icon locked — it can only be changed once a week.",
+                                          "图标已锁定，一周只能改一次。"),
+                      systemImage: "lock.fill")
+                    .font(.caption.bold()).foregroundStyle(Theme.peachDeep)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("mass.iconLocked")
+            } else if s.icon == nil {
+                Text(copyForLocale("Choose your AI icon carefully: once chosen it is locked for 7 days, and after that you can change it once a week. Badge only — your connection is verified separately.",
+                                   "慎选你的 AI 图标：首次选定后锁定 7 天，之后一周可改一次。图标仅作个人标识，连接状态以实际验证为准。"))
+                    .font(.caption).multilineTextAlignment(.center)
+            } else {
+                Text(copyForLocale("Badge only. Tap again to clear. Changing it locks the new icon for 7 days — one change a week. Your connection is verified separately.",
+                                   "图标仅作个人标识，再点一次可取消。更换后新图标锁定 7 天，一周只能改一次。连接状态以实际验证为准。"))
+                    .font(.caption).multilineTextAlignment(.center)
+            }
         }
     }
 
@@ -2375,7 +2644,23 @@ struct MuseDatesView: View {
             }
             update(next)
         } catch {
-            self.error = humanMassError(error, action: action)
+            if action == "icon" {
+                // A refusal may be the first sign of the weekly lock
+                // (stale state): pull fresh state so the picker
+                // disables and shows the next change date, while
+                // keeping the plain-language refusal on screen.
+                let refusal = humanMassError(error, action: action,
+                                             iconChangeAvailableAt: state?.massIconChangeAvailableAt)
+                if let next = try? await APIClient.shared.mass("state") {
+                    update(next)
+                    self.error = humanMassError(error, action: action,
+                                                iconChangeAvailableAt: next.massIconChangeAvailableAt)
+                } else {
+                    self.error = refusal
+                }
+            } else {
+                self.error = humanMassError(error, action: action)
+            }
         }
     }
     @MainActor private func update(_ next: MassState) {
