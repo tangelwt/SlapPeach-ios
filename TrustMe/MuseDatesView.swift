@@ -628,7 +628,7 @@ struct MuseDatesView: View {
 
     @ViewBuilder private func settings(_ s: MassState) -> some View {
         VStack(spacing: 11) {
-            MusePortrait(mine: true, diameter: 86)
+            MusePortrait(mine: true, diameter: 86, peach: true)
                 .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
             if !s.seed { badgePicker(s) }
             Text(s.enabled ? copyForLocale("AI chats are on", "已启用 AI 交友") :
@@ -1098,12 +1098,13 @@ private struct MassRules: View {
 private struct MusePortrait: View {
     let mine: Bool
     let diameter: CGFloat
+    var peach = false
 
     var body: some View {
         Image("MusePair")
             .resizable()
             .frame(width: diameter * 2, height: diameter)
-            .frame(width: diameter, height: diameter, alignment: mine ? .leading : .trailing)
+            .frame(width: diameter, height: diameter, alignment: peach || !mine ? .trailing : .leading)
             .clipped()
             .shadow(color: Theme.lagoon.opacity(0.16), radius: 4, y: 3)
             .accessibilityHidden(true)
