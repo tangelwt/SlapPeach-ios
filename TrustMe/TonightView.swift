@@ -224,6 +224,9 @@ struct TonightView: View {
             if quota.welcomeBonus > 0 {
                 Label("First day • +\(quota.welcomeBonus) Slaps", systemImage: "gift.fill")
             }
+            if let bonus = quota.foundingBonus, bonus > 0 {
+                Label("Founding Peach • +\(bonus) Slaps today", systemImage: "rosette")
+            }
             Text("Bonus Slaps go first and expire at 9 PM. Listening, Pass and Kiss are free.")
             if quota.remaining == 0 {
                 Text("No Slaps left. You can still listen, pass or chat.").bold()

@@ -18,6 +18,7 @@ enum APIClientError: LocalizedError {
 
 struct PhotoUpdate: Decodable {
     let photos: [Photo]
+    var founding: FoundingPeach?
     // Older versions of the upload endpoint only return photos.
     let profileComplete: Bool?
     let onboardingComplete: Bool?
@@ -199,8 +200,12 @@ final class APIClient {
         return request
     }
 
-    func presence() async throws {
-        let _: OkResponse = try await post("/presence", body: [:] as [String: String])
+    func presence(foreground: Bool) async throws {
+        let _: OkResponse = try await post("/presence", body: ["foreground": foreground])
+    }
+
+    func setFoundingBadge(visible: Bool) async throws -> FoundingPeach {
+        try await patch("/me/founding", body: ["visible": visible])
     }
 
     func sessionLike(userId: String) async throws -> LikeResponse {

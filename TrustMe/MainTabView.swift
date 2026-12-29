@@ -49,8 +49,12 @@ struct MainTabView: View {
         // Discover supplies the nearby snapshot from the same request as the cards.
         .task(id: phase) {
             guard phase == .active else { return }
+            var foreground = true
             while !Task.isCancelled {
-                try? await APIClient.shared.presence()
+                do {
+                    try await APIClient.shared.presence(foreground: foreground)
+                    foreground = false
+                } catch { /* Retry with the same state while the app is active. */ }
                 try? await Task.sleep(for: .seconds(30))
             }
         }

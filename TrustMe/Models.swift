@@ -46,8 +46,17 @@ struct LegalChoice {
     }
 }
 
+struct FoundingPeach: Codable, Hashable {
+    let visible: Bool
+    let bonusEnded: Bool
+    let days: Int
+    let dailyBonus: Int
+}
+
 struct Profile: Codable, Identifiable, Hashable {
     let id: String
+    var founding: FoundingPeach?
+    var foundingBadge: Bool?
     var quota: PeachQuota?
     var legal: LegalStatus?
     var displayName: String
@@ -92,6 +101,7 @@ struct AuthResponse: Codable {
 // Only the server issues allowances. Optional during a staggered upgrade.
 struct PeachQuota: Codable, Hashable {
     let dailyLimit: Int
+    var foundingBonus: Int?
     let welcomeBonus: Int
     let bonusLeft: Int
     let hourBonus: Int

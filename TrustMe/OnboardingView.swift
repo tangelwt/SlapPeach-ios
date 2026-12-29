@@ -142,6 +142,9 @@ struct ProfileEditor: View {
                     Text("至少添加 1 张照片，最多 5 张。你可以稍后录音，先看今晚倒计时、听示例。保存语音后才能进入推荐、Slap 和匹配。")
                         .font(.footnote.weight(.medium)).profileCard()
                 } else {
+                    if embedded, let membership = session.me?.founding {
+                        FoundingPeachCard(member: membership, userID: draft.id)
+                    }
                     if completionPercent < 100 && session.me?.canParticipate == true {
                         DisclosureGroup("如何提高资料完成度？") {
                             Text("兴趣选 1 个得 4%，2 个共 7%，3 个及以上共 10%。\n第二张照片 +10% · 简介 +5% · 回答话题 +5% · 交友目的 +5% · 在偏好设置中保存年龄和距离 +5%")
@@ -723,6 +726,10 @@ struct ProfileEditor: View {
         }
         draft.photos = update.photos
         me.photos = update.photos
+        if let founding = update.founding {
+            me.founding = founding
+            me.foundingBadge = founding.visible
+        }
         if let complete = update.profileComplete { me.profileComplete = complete }
         if let onboarded = update.onboardingComplete { me.onboardingComplete = onboarded }
         session.me = me
@@ -731,7 +738,7 @@ struct ProfileEditor: View {
     private func syncPhotosAfterError() async {
         // A lost response can follow a successful write. Re-read before retrying.
         guard let me = try? await APIClient.shared.me(), me.id == draft.id else { return }
-        applyPhotos(PhotoUpdate(photos: me.photos, profileComplete: me.profileComplete,
+        applyPhotos(PhotoUpdate(photos: me.photos, founding: me.founding, profileComplete: me.profileComplete,
                                 onboardingComplete: me.onboardingComplete))
     }
 

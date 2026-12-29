@@ -544,3 +544,10 @@
 "Matches: %lld" = "已匹配 %lld 人";
 "Reporting also blocks this person and ends any match." = "举报成功后也会拉黑此人，解除与对方的匹配。";
 "Likes and filters are free at launch. Peach Hour gives everyone 5 extra Slaps. No real payment is taken." = "首发期间可免费查看喜欢和使用筛选。桃子时光加送 5 次 Slap。暂不收取真实费用。";
+
+/* Founding Peaches */
+"Founding Peach" = "创始桃友";
+"Your bonus week is over. Your badge is yours to keep." = "首周奖励已结束，创始桃友徽章永久保留。";
+"Founding Peach • +%lld Slaps today" = "创始桃友 · 今日加送 %lld 次 Slap";
+"Show badge on my profile" = "在我的资料上展示徽章";
+"Your first %lld days of discovery include %lld extra Slaps each day, even with the badge hidden." = "从首次进入推荐起，连续 %lld 天每天加送 %lld 次 Slap。隐藏徽章也能享受奖励。";
