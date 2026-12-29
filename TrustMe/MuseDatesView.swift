@@ -519,7 +519,7 @@ struct MuseDatesView: View {
     @ViewBuilder private func dates(_ s: MassState) -> some View {
         if s.dates.isEmpty {
             VStack(spacing: 16) {
-                MusePortrait(mine: true, diameter: 105)
+                MusePortrait(mine: true, diameter: 105, peach: true)
                 Text(copyForLocale("For your eyes only", "只给你的私人报告")).font(.title2.bold())
                 Text(copyForLocale("After 6–10 rounds, your AI gives you its take and an opening question. Your decision stays private.", "聊完 6～10 轮，你的 AI 会给出建议，留一句开场白。只有你知道自己的决定。"))
                     .font(.subheadline).multilineTextAlignment(.center)
