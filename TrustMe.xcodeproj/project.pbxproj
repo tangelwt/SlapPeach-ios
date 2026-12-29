@@ -16,6 +16,7 @@
 		3E7CEEC98C873609F6A84FE6 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7976CEE1D8A2682DD040D2 /* SessionStore.swift */; };
 		4495D3FA6B89F814B956130E /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5CA434504F4C1D3050EAB2 /* APIClient.swift */; };
 		477792589D8D7CC700E7AA9C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87FB812FF106733BEACEC8FF /* MainTabView.swift */; };
+		504799C71F0A07C75CE489D1 /* PeachPilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36BC890F34B2C6731D656605 /* PeachPilot.swift */; };
 		AEC666714E061BC19A145278 /* PeachLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE488C2B9F63263338C61227 /* PeachLabView.swift */; };
 		516D4579BE6B559D1533A507 /* ProfileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31E542256059AB5CD14D187 /* ProfileViews.swift */; };
 		5F7479FE41AA40DCAEE9D02A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25BFD1572F179BD01502CF1 /* RootView.swift */; };
@@ -56,6 +57,7 @@
 		BF24A8AB9841EF5AD32730DA /* MatchesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchesViews.swift; sourceTree = "<group>"; };
 		C25BFD1572F179BD01502CF1 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		CE7EE4D2BE2CCE080A56676C /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		36BC890F34B2C6731D656605 /* PeachPilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeachPilot.swift; sourceTree = "<group>"; };
 		AE488C2B9F63263338C61227 /* PeachLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeachLabView.swift; sourceTree = "<group>"; };
 		D31E542256059AB5CD14D187 /* ProfileViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileViews.swift; sourceTree = "<group>"; };
 		DBB9BB69906AEE5B1CF7565F /* TrustMe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = TrustMe.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -124,6 +126,7 @@
 				8EDEF9E15294374DE1321686 /* Models.swift */,
 				CE7EE4D2BE2CCE080A56676C /* OnboardingView.swift */,
 				6B5BA48924A8A4870CE46CF1 /* PaidMatchView.swift */,
+				36BC890F34B2C6731D656605 /* PeachPilot.swift */,
 				AE488C2B9F63263338C61227 /* PeachLabView.swift */,
 				D31E542256059AB5CD14D187 /* ProfileViews.swift */,
 				8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */,
@@ -221,6 +224,7 @@
 				F168B0C2492B08A270CBCE55 /* Models.swift in Sources */,
 				78A12D67636328296A7C243C /* OnboardingView.swift in Sources */,
 				6A41C62418606998DD4D8F8F /* PaidMatchView.swift in Sources */,
+				504799C71F0A07C75CE489D1 /* PeachPilot.swift in Sources */,
 				AEC666714E061BC19A145278 /* PeachLabView.swift in Sources */,
 				516D4579BE6B559D1533A507 /* ProfileViews.swift in Sources */,
 				041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */,

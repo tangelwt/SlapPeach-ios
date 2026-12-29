@@ -62,19 +62,20 @@ async function verify(browser) {
     assert.equal(await btn("badge").getAttribute("aria-checked"),"true");
     await click("badge");await click("rules");assert.match(await modal.innerText(),/200/);await close();
     await click("tab.plus");
-    for(const plan of ["day","month"]){
-      await click("plan."+plan);await click("checkout");await close();
-      await click("checkout");await click("confirm");await click("resetPlan");
-    }
+    assert.doesNotMatch(await page.locator("#plusBody").innerText(),/9\.99|月卡/);
+    await click("checkout");await close();
+    await click("checkout");await click("confirm");
+    assert.match(await page.locator("#plusBody").innerText(),/24/);
+    await click("resetPlan");
     await page.click("#options");await click("metrics");
-    assert.deepEqual((await stats()).map(Number),[1,1,2,1,1,1,1,2,2,2,1,1]);
+    assert.deepEqual((await stats()).map(Number),[1,1,2,1,1,1,1,2,2,1]);
     await click("resetMetrics");assert((await stats()).every(n=>n==="0"));
     await click("settings");
     for(const k of ["badge","drop","plus"])await click("hide."+k);
     await close();assert.equal(await page.locator("article").count(),0);
     await click("settings");await click("hide.plus");await close();
     assert.equal(await page.locator("article").count(),1);
-    console.log("PASS badge, two plans, cancellation, all 12 counters, reset, hide and restore");
+    console.log("PASS badge, 24h pass, cancellation, all 10 counters, reset, hide and restore");
     await page.addInitScript(()=>{
       if(location.pathname.endsWith("index.html")) window.peachLabOptions="features=badge,plus,unexpected&lang=en";
     });

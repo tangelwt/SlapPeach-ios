@@ -301,6 +301,16 @@ final class APIClient {
         try await get("/wallet")
     }
 
+    func peachPass(_ action: String, id: String? = nil) async throws -> PeachQuota {
+        var body = ["action": action]
+        body["offerId"] = id
+        return try await post("/peach/pass", body: body)
+    }
+
+    func peachDrop(_ input: [String: String]) async throws -> DropState {
+        try await post("/peach/drop", body: input)
+    }
+
     func mass(_ action: String, _ fields: [String: Any] = [:]) async throws -> MassState {
         var body = fields
         body["action"] = action

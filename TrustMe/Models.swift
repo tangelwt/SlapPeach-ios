@@ -132,6 +132,9 @@ struct AuthResponse: Codable {
 
 // Only the server issues allowances. Optional during a staggered upgrade.
 struct PeachQuota: Codable, Hashable {
+    var passUntil: String?
+    var passAvailable: Bool?
+    var offerId: String?
     let dailyLimit: Int
     var foundingBonus: Int?
     let welcomeBonus: Int
@@ -215,6 +218,7 @@ struct ChatResponse: Codable {
 }
 
 struct SessionResponse: Codable {
+    var dropAvailable: Bool?
     var quota: PeachQuota?
     var serverNow: String?
     var intervalSeconds: Int?

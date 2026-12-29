@@ -34,6 +34,7 @@ struct TonightView: View {
                         header
                         titleBlock
                         windowCard
+                        if session?.dropAvailable == true { PeachDropEntry() }
                         if session != nil {
                             if account.canParticipate {
                                 avatarRow
@@ -183,7 +184,9 @@ struct TonightView: View {
 
     @ViewBuilder private func allowanceLine(_ data: SessionResponse) -> some View {
         if let q = data.quota, account.canParticipate {
-            if data.open {
+            if let label = q.passLabel {
+                Text(label)
+            } else if data.open {
                 Text("\(q.remaining) Slaps left • \(q.bonusLeft) bonus until 9 PM")
             } else {
                 Text("Slaps left today: \(q.remaining)")
@@ -222,20 +225,30 @@ struct TonightView: View {
                 Label("Today’s Slaps", systemImage: "hand.tap.fill")
                     .font(.headline.bold())
                 Spacer()
-                Text("\(quota.remaining) left")
+                Text(quota.passLabel == nil ? LocalizedStringKey("\(quota.remaining) left") : "∞")
                     .font(.headline.bold().monospacedDigit())
                     .foregroundStyle(Theme.tealDeep)
             }
             Text("\(quota.dailyLimit) free each day • Up to \(quota.peopleLimit) people")
-            if quota.welcomeBonus > 0 {
-                Label("First day • +\(quota.welcomeBonus) Slaps", systemImage: "gift.fill")
-            }
-            if let bonus = quota.foundingBonus, bonus > 0 {
-                Label("Founding Peach • +\(bonus) Slaps today", systemImage: "rosette")
-            }
-            Text("Bonus Slaps go first and expire at 9 PM. Listening, Pass and Kiss are free.")
-            if quota.remaining == 0 {
-                Text("No Slaps left. You can still listen, pass or chat.").bold()
+            if let label = quota.passLabel {
+                Label(label, systemImage: "ticket.fill").bold()
+            } else {
+                if quota.welcomeBonus > 0 {
+                    Label("First day • +\(quota.welcomeBonus) Slaps", systemImage: "gift.fill")
+                }
+                if let bonus = quota.foundingBonus, bonus > 0 {
+                    Label("Founding Peach • +\(bonus) Slaps today", systemImage: "rosette")
+                }
+                Text("Bonus Slaps go first and expire at 9 PM. Listening, Pass and Kiss are free.")
+                if quota.remaining == 0 {
+                    Text("No Slaps left. You can still listen, pass or chat.").bold()
+                }
+                if quota.remaining == 0 && quota.passAvailable == true {
+                    PeachPassButton { updated in
+                        session?.quota = updated
+                        Task { await load() }
+                    }
+                }
             }
         }
         .font(.subheadline.weight(.medium))

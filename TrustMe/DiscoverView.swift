@@ -185,7 +185,9 @@ private struct TonightNearbyBanner: View {
             Rectangle().fill(.white.opacity(0.58)).frame(width: 1, height: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Tonight nearby").font(.subheadline.bold())
-                if let quota {
+                if let label = quota?.passLabel {
+                    Text(label).font(.caption.bold())
+                } else if let quota {
                     Text("Slaps left today: \(quota.remaining)").font(.caption.bold())
                 } else {
                     Text("Peach Hour • 8–9 PM").font(.caption)
@@ -585,10 +587,15 @@ struct DiscoverView: View {
 
     @ViewBuilder private var nearbyBanner: some View {
         if introduction == nil {
-            Button(action: showTonight) {
-                TonightNearbyBanner(snapshot: locationPending || awaitingFullDeck ? nil : tonightPeople, quota: quota)
+            if quota?.passAvailable == true, quota?.remaining == 0, quota?.passLabel == nil,
+               profiles.contains(where: { $0.isLocked }) {
+                PeachPassButton { updated in quota = updated }
+            } else {
+                Button(action: showTonight) {
+                    TonightNearbyBanner(snapshot: locationPending || awaitingFullDeck ? nil : tonightPeople, quota: quota)
+                }
+                .buttonStyle(GelPressStyle())
             }
-            .buttonStyle(GelPressStyle())
         }
     }
 

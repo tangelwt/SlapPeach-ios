@@ -7,7 +7,7 @@ let en = query.get("lang")==="en";
 const t=(zh,english)=>en?english:zh;
 const features=["drop","badge","plus"].filter(k=>!query.has("features") || query.get("features").split(",").includes(k));
 const hidden=new Set();
-let current=features[0], visible=false, plan="day", entitlement=null, sample=0, sent=false;
+let current=features[0], visible=false, passUntil=0, sample=0, sent=false;
 let heard=new Set(), replied=new Set(), reported=new Set(), counts={};
 let toastTimer, capture, captureTimer, draftURL, started=0, generation=0, posting=false, posted=false;
 const labels=()=>({drop:t("漂流瓶","Peach Drop"),badge:t("创始桃友","Badge"),plus:t("通行证","Passes")});
@@ -16,8 +16,8 @@ const events=()=>({
   play:t("开始试听","Sample starts"),finish:t("完整听完","Completed plays"),
   post:t("投出瓶子","Drops sent"),withdraw:t("撤回瓶子","Withdrawals"),
   reply:t("请求认识","Meet requests"),report:t("举报并隐藏","Hidden reports"),
-  day_open:t("查看单日方案","Day pass views"),month_open:t("查看月度方案","Plus views"),
-  day_confirm:t("模拟单日开通","Day pass trials"),month_confirm:t("模拟月度开通","Plus trials")
+  day_open:t("查看 24 小时畅拍","Pass views"),
+  day_confirm:t("模拟畅拍开通","Pass trials")
 });
 function count(key){if(Object.hasOwn(events(),key)) counts[key]=(counts[key]||0)+1}
 function notify(msg){clearTimeout(toastTimer);$("#toast").textContent=msg;toastTimer=setTimeout(()=>$("#toast").textContent="",3000)}
@@ -28,7 +28,7 @@ function card(k){
  const data={
    drop:[t("语音漂流瓶","VOICE BOTTLE"),"Peach Drop",t("捞起一段声音，听见别人的今天。","A little piece of someone’s day."),"bottle"],
    badge:[t("限首批 200 位","FIRST 200"),"Founding Peach",t("谢谢你，和我们一起种下第一颗桃子。","You helped us grow from day one."),"medal"],
-   plus:[t("揭纱通行证","MORE REVEALS"),"Peach Plus",t("想再听几个人？慢慢选。","More time to follow your curiosity."),"ticket"]
+   plus:[t("揭纱通行证","MORE REVEALS"),"24h Pass",t("想再听几个人？慢慢选。","More time to follow your curiosity."),"ticket"]
  }[k];
  return '<article class="'+k+(current===k?" current":"")+'"><div class="eyebrow">'+data[0]+'</div><h2>'+data[1]+'</h2><p class="sub">'+data[2]+'</p>'+
    [1,2,3,4].map(i=>'<i class="bubble b'+i+'"></i>').join("")+
@@ -71,24 +71,19 @@ function drawBadge(){
  toggle("badge",t("在资料中展示徽章","Show badge on profile"),visible)+
  button("rules",t("看看怎么领","How to qualify"));
 }
-function plans(){
- return {
- day:{name:t("今日畅拍","Day Pass"),price:"$1.99",duration:t("至本地午夜，不续费","Until local midnight, no renewal")},
- month:{name:"Peach Plus",price:"$9.99",duration:t("一个月 · 预览不续费","One month · Preview, no renewal")}
- };
-}
 function drawPlus(){
  const panel=$("#plusBody");if(!panel)return;
- const p=plans();
- if(entitlement){
-   panel.innerHTML='<span class="pill">'+t("模拟已开通","Trial activated")+'</span><h3>'+p[entitlement].name+'</h3><p>'+
-   t("每日推荐名单内可不限次数揭纱。仍须先听 3 秒，不能绕过对方偏好或屏蔽。","Unlimited reveals in your daily deck. Listening and safety rules still apply.")+
-   '</p><p>'+p[entitlement].duration+'</p>'+button("resetPlan",t("结束模拟","End trial"));return;
+ if(passUntil>Date.now()){
+   panel.innerHTML='<span class="pill">'+t("模拟已开通","Trial activated")+'</span><h3>'+t("24 小时畅拍","24-hour pass")+'</h3><p>'+
+     t("有效至 ","Until ")+new Date(passUntil).toLocaleString(en?"en-US":"zh-CN")+'</p><p>'+
+     t("跨午夜和桃子时光仍有效。不叠加、不延期。","Valid through midnight and Peach Hour. Bonuses do not stack or extend it.")+'</p>'+
+     button("resetPlan",t("结束模拟","End trial"));return;
  }
- panel.innerHTML='<div><h3>'+t("当天名单内，随心揭纱","Unlimited reveals")+'</h3><p>'+
- t("每天最多 30 人，仍需听满 3 秒。","Up to 30 people a day. Listen for 3s first.")+'</p></div>'+
- '<div class="plans">'+Object.keys(p).map(k=>button("plan."+k,p[k].name+'<strong>'+p[k].price+'</strong><small>'+ (k==="day"?t(" / 今天"," today"):t(" / 月"," / mo"))+'</small>',"pack",'aria-pressed="'+(plan===k)+'" aria-checked="'+(plan===k)+'" role="radio"')).join("")+'</div>'+
- button("checkout",t("预览开通","Review plan"),"primary");
+ panel.innerHTML='<div><h3>'+t("连续 24 小时，随心揭纱","24 hours of reveals")+'</h3><p>'+
+   t("每天最多 30 人，仍需听满 3 秒。","Up to 30 people per day. Listen for 3s first.")+'</p></div>'+
+   '<div class="pack" aria-checked="true">'+t("24 小时畅拍","24-hour pass")+'<strong>$1.99</strong></div><p>'+
+   t("免费次数已用完，且仍有可揭纱的人选时提供。","Only offered after free reveals run out and eligible people remain.")+'</p>'+
+   button("checkout",t("预览开通","Review plan"),"primary");
 }
 function wave(){return [8,15,22,37,52,31,66,82,97,60,84,64,37,58,92,77,62,36,58,51,27,41,31,15,9].map(v=>'<i style="--level:'+v+'%"></i>').join("")}
 const paths={play:'<path d="M7 4L21 12L7 20Z"/>',pause:'<path d="M6 4H10V20H6ZM14 4H18V20H14Z"/>'};
@@ -105,7 +100,7 @@ function drawDrop(){
  stopPlayer();track.removeAttribute("src");track.load();
  if(sent){
    panel.innerHTML='<span class="pill">'+t("已模拟投出","Sent locally")+'</span><h3>'+t("瓶子已经出发","Your bottle is afloat")+'</h3>'+
-   '<p>'+t("正式方案中，审核通过后漂流 24 小时。现在仅在本机模拟，没有人能收到。","The proposed bottle floats for 24 hours after review. This rehearsal never leaves your device.")+'</p>'+
+   '<p>'+t("每天免费一瓶，机器初审，存疑交人工。通过后漂流 24 小时。这里仅本机模拟。","One free daily drop. Automated screening with human review when needed. 24h after approval. Local demo only.")+'</p>'+
    button("withdraw",t("撤回漂流瓶","Withdraw bottle"),"primary")+button("browse",t("继续捞瓶子","Keep listening"));return;
  }
  if(reported.size===samples.length){
@@ -251,16 +246,14 @@ document.onclick=async e=>{
    show(t("创始桃友","Founding Peaches"),'<p>'+t("前 200 位完成账号验证、资料、照片和语音并符合匹配条件的桃友可以获得。每个账号一次，错过的日子不补领。","The first 200 verified accounts ready to match with photos and voice qualify. One award per account. Unused days do not roll over.")+'</p><section>'+
    t("首日 10 次基础 + 5 次新手礼 + 5 次创始奖励。桃子时光再送 5 次，首日最多 25 次。","Day one includes 10 base, 5 welcome and 5 founder Slaps. Peach Hour adds 5 for a maximum of 25.")+'</section><p>'+
    t("预览不会领取名额或变更真实徽章。","Previewing never claims a spot or changes your real badge.")+'</p>'+button("close",t("明白了","Got it"),"primary"));break;
-  case "plan":plan=arg;drawPlus();break;
-  case "checkout":{
-   const choice=plans()[plan];count(plan+"_open");
-   show(choice.name,'<p>'+choice.price+' · '+choice.duration+'</p><section>'+
-    t("仅解除当天名单的揭纱次数限制，不增加推荐人数，也不保证匹配。名单已空时不提供购买。","Unlimited reveals in the existing deck. No additional profiles or guaranteed matches. No offer for an empty deck.")+'</section><p>'+
-    t("测试价格，不会扣款、订阅或修改真实额度。","Test price. No charge, subscription or changes to your account.")+'</p>'+
-    button("confirm",t("确认模拟","Confirm trial"),"primary")+button("close",t("取消","Cancel")));
-   break}
-  case "confirm":entitlement=plan;count(plan+"_confirm");close();drawPlus();break;
-  case "resetPlan":entitlement=null;drawPlus();break;
+  case "checkout":
+   count("day_open");
+   show(t("24 小时畅拍","24-hour pass"),'<p>$1.99 · '+t("仅为测试价，不扣费、不续订。","Test only. No charge or renewal.")+'</p><section>'+
+    t("确认起 24 小时，跨午夜仍有效。仅解除名单内揭纱次数限制，每天最多 30 人。不保证匹配。","24 hours from confirmation, even across midnight. Up to 30 people each day. No guaranteed matches.")+'</section><p>'+
+    t("仍须听满 3 秒。所有奖励不叠加、不结转、不延期。","Listen for 3 seconds first. Bonuses do not stack, roll over or extend the pass.")+'</p>'+
+    button("confirm",t("确认模拟","Confirm trial"),"primary")+button("close",t("取消","Cancel")));break;
+  case "confirm":passUntil=Date.now()+86400000;setTimeout(drawPlus,86400000);count("day_confirm");close();drawPlus();break;
+  case "resetPlan":passUntil=0;drawPlus();break;
   case "play":
    if(track.paused){try{const fresh=track.currentTime===0||track.ended;await track.play();if(fresh)count("play")}catch(err){if(err.name!=="AbortError")notify(t("播放失败，请重试。","Playback failed. Try again."))}}
    else stopPlayer();break;
