@@ -5,7 +5,9 @@ import SwiftUI
 @MainActor
 final class SessionStore: ObservableObject {
     @Published var token: String?
-    @Published var me: Profile?
+    @Published var me: Profile? {
+        didSet { Self.cacheProfile(me) }
+    }
     @Published var isBusy = false
     @Published var errorMessage: String?
     @Published var bootstrapped = false
@@ -31,6 +33,15 @@ final class SessionStore: ObservableObject {
         let email: String
     }
     private let tokenKey = "trustme.token"
+    private static let profileCacheKey = "trustme.cachedProfile"
+
+    private static func cacheProfile(_ profile: Profile?) {
+        if let profile, let data = try? JSONEncoder().encode(profile) {
+            UserDefaults.standard.set(data, forKey: profileCacheKey)
+        } else if profile == nil {
+            UserDefaults.standard.removeObject(forKey: profileCacheKey)
+        }
+    }
     /// Generation of the current auth attempt. Cancelling (backing out of
     /// sign-up, dismissing the link sheet) bumps it, so a request that was
     /// already in flight cannot sign the user in after they cancelled:
@@ -51,6 +62,21 @@ final class SessionStore: ObservableObject {
     var needsOnboarding: Bool { (me?.onboardingComplete ?? me?.profileComplete) != true }
 
     init() {
+        // Restore the local session synchronously so launch goes straight
+        // home (or straight to sign-in) with no loading spinner; the
+        // server confirmation runs in the background via bootstrap().
+        if let existing = try? LoginKeychain.read() {
+            token = existing
+        } else {
+            token = UserDefaults.standard.string(forKey: tokenKey)
+        }
+        if token != nil {
+            APIClient.shared.token = token
+            if let data = UserDefaults.standard.data(forKey: Self.profileCacheKey) {
+                me = try? JSONDecoder().decode(Profile.self, from: data)
+            }
+        }
+        bootstrapped = true
         APIClient.shared.onReviewRequired = { [weak self] credential in
             guard let self, self.token == credential else { return }
             self.me?.legal = nil
@@ -62,14 +88,10 @@ final class SessionStore: ObservableObject {
     }
 
     func bootstrap() async {
-        guard !isBusy, me == nil else { return }
+        guard !isBusy else { return }
         isBusy = true
-        bootstrapped = false
         restoreError = nil
-        defer {
-            isBusy = false
-            bootstrapped = true
-        }
+        defer { isBusy = false }
         do {
             // Remove the old plaintext value only after successful migration.
             if let existing = try LoginKeychain.read() {
@@ -87,7 +109,11 @@ final class SessionStore: ObservableObject {
         } catch APIClientError.sessionExpired {
             // The API client has already invalidated the matching session.
         } catch {
-            restoreError = error.localizedDescription
+            // Auth failure already signed out via onSessionExpired and
+            // RootView falls back to sign-in. A transient network error
+            // keeps the cached home screen; only surface the retry
+            // screen when there is no cached profile to show.
+            if me == nil { restoreError = error.localizedDescription }
         }
     }
 

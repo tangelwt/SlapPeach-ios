@@ -5,16 +5,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if !session.bootstrapped {
-                ZStack {
-                    ScreenBackground()
-                    VStack(spacing: 16) {
-                        Image("PeachButton").resizable().frame(width: 82, height: 82)
-                            .accessibilityHidden(true)
-                        ProgressView("Loading Slap Peach").tint(.white).foregroundStyle(.white)
-                    }
-                }
-            } else if let error = session.restoreError {
+            if let error = session.restoreError, session.me == nil {
                 ZStack {
                     ScreenBackground()
                     VStack(spacing: 14) {
@@ -25,13 +16,15 @@ struct RootView: View {
                     }
                     .padding()
                 }
-            } else if !session.isSignedIn {
+            } else if session.token == nil {
                 WelcomeView()
-            } else if session.me?.legal?.accepted != true {
-                LegalReviewScreen().id(session.me?.id)
+            } else if let me = session.me, me.legal?.accepted != true {
+                LegalReviewScreen().id(me.id)
             } else if session.needsOnboarding, let profile = session.me {
                 ProfileEditor(profile: profile, onboarding: true)
             } else {
+                // Local session present: home immediately, bootstrap()
+                // confirms with the server in the background.
                 MainTabView()
             }
         }
