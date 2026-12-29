@@ -1,6 +1,14 @@
 import SwiftUI
 import AVFoundation
 
+private struct TabIsActiveKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var tabIsActive: Bool {
+        get { self[TabIsActiveKey.self] }
+        set { self[TabIsActiveKey.self] = newValue }
+    }
+}
+
 enum MainTab: Int {
     case tonight = 0
     case muse = 1
@@ -26,24 +34,39 @@ struct MainTabView: View {
     @State private var chatActive = false
     private var dockVisible: Bool { !keyboardVisible && !chatActive }
 
+    @ViewBuilder
+    private func tabPage<Content: View>(_ tab: MainTab, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .environment(\.tabIsActive, selection == tab)
+            .opacity(selection == tab ? 1 : 0)
+            .allowsHitTesting(selection == tab)
+            .accessibilityHidden(selection != tab)
+    }
+
     var body: some View {
+        // Keep every tab alive so switching shows the cached page
+        // immediately instead of rebuilding it and waiting on the
+        // network again. Inactive tabs stop polling and audio via
+        // the tabIsActive environment value.
         ZStack {
-            switch selection {
-            case .tonight:
+            tabPage(.tonight) {
                 TonightView(onStartSlapping: { selection = .discover },
                             onNearbyLoaded: { tonightPeople = $0 },
                             onRecord: { selection = .profile })
-            case .muse:
+            }
+            tabPage(.muse) {
                 MuseDatesView(onRecord: { selection = .profile }, onOpenMatches: { selection = .matches })
-            case .discover:
+            }
+            tabPage(.discover) {
                 if session.canParticipate {
                     DiscoverHubView(tonightPeople: $tonightPeople, showTonight: { selection = .tonight }, onOpenMatches: { selection = .matches })
                 } else {
-                    VoicePreview(showTonight: { selection = .tonight }, record: { selection = .profile })
+                    VoicePreview(showTonight: { selection = .tonight }, record: { selection = .profile },
+                                 isActive: selection == .discover)
                 }
-            case .matches: MatchesListView(dockHidden: $chatActive)
-            case .profile: ProfileHomeView()
             }
+            tabPage(.matches) { MatchesListView(dockHidden: $chatActive) }
+            tabPage(.profile) { ProfileHomeView() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Discover supplies the nearby snapshot from the same request as the cards.
@@ -375,6 +398,7 @@ private struct VoicePreview: View {
     @EnvironmentObject private var session: SessionStore
     let showTonight: () -> Void
     let record: () -> Void
+    var isActive = true
     @StateObject private var sample = SampleIntro()
 
     var body: some View {
@@ -408,5 +432,6 @@ private struct VoicePreview: View {
             Button("See Peach Hour", action: showTonight).buttonStyle(.jelly)
         }
         .onDisappear { sample.stop() }
+        .onChange(of: isActive) { _, active in if !active { sample.stop() } }
     }
 }

@@ -270,6 +270,7 @@ final class VoiceRecorder: ObservableObject {
 }
 
 struct VoiceIntroCard: View {
+    @Environment(\.tabIsActive) private var tabIsActive
     let profile: Profile
     var continueTitle: LocalizedStringKey = "Continue"
     var showsContinue = true
@@ -359,6 +360,7 @@ struct VoiceIntroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .jellyGlass(cornerRadius: 28)
         .onDisappear { player.stop() }
+        .onChange(of: tabIsActive) { _, active in if !active { player.stop() } }
     }
 }
 
@@ -471,6 +473,7 @@ enum PassSound {
 /// Keep one photo, one voice bar and the same layout for the entire profile.
 /// Only switching to another person creates a new card.
 struct DiscoveryProfileCard<Banner: View>: View {
+    @Environment(\.tabIsActive) private var tabIsActive
     let profile: Profile
     let onLikeAttempt: () -> Void
     let onPass: () -> Void
@@ -538,6 +541,7 @@ struct DiscoveryProfileCard<Banner: View>: View {
             drag = .zero
         }
         .onDisappear { player.stop() }
+        .onChange(of: tabIsActive) { _, active in if !active { player.stop() } }
     }
 
     @ViewBuilder private var listeningHint: some View {

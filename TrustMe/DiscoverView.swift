@@ -352,6 +352,7 @@ struct DiscoverView: View {
     var introduction: Profile? = nil
     @State private var profiles: [Profile] = []
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabIsActive) private var tabIsActive
     @State private var quota: PeachQuota?
     @State private var notice: String?
     @State private var charmTrigger = 0
@@ -425,7 +426,12 @@ struct DiscoverView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { kissSentName = nil }
         }
-        .task { await load() }
+        .task(id: tabIsActive) {
+            // First visit loads; returning shows the cached deck
+            // instantly and only refreshes the quota period.
+            guard tabIsActive else { return }
+            if profiles.isEmpty { await load() } else { await refreshPeriod() }
+        }
         .task(id: quota?.changesAt) {
             guard introduction == nil, let quota else { return }
             do {
@@ -464,7 +470,7 @@ struct DiscoverView: View {
 
     private var discoveryContent: some View {
         VStack(spacing: 10) {
-            if loading {
+            if loading && profiles.isEmpty {
                 ProgressView("Finding people")
                     .tint(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -562,7 +568,7 @@ struct DiscoverView: View {
             loading = false
             return
         }
-        loading = true
+        loading = profiles.isEmpty
         errorMessage = nil
         defer { loading = false }
         // Report the coarse location first (once per session) so the

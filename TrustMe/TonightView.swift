@@ -7,6 +7,7 @@ struct TonightView: View {
     var onStartSlapping: () -> Void = {}
     var onNearbyLoaded: ([Profile]) -> Void = { _ in }
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabIsActive) private var tabIsActive
     @EnvironmentObject private var account: SessionStore
     var onRecord: () -> Void = {}
     @State private var session: SessionResponse?
@@ -55,8 +56,10 @@ struct TonightView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .task(id: scenePhase) {
-                if scenePhase == .active { await load() }
+            .task(id: "\(scenePhase)-\(tabIsActive)") {
+                // Prefetch once in the background so the first switch
+                // is instant; refreshes only run while visible.
+                if scenePhase == .active && (tabIsActive || session == nil) { await load() }
             }
             .task(id: session?.quota?.changesAt) {
                 // A midnight refresh replenishes the deck even though the next
@@ -343,7 +346,8 @@ struct TonightView: View {
     }
 
     private func load() async {
-        loading = true
+        // Cached content stays on screen while refreshing.
+        loading = session == nil
         defer { loading = false }
         do {
             if account.canParticipate { _ = await LocationManager.shared.reportLocationIfNeeded() }

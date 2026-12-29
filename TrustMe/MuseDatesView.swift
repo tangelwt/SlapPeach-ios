@@ -127,6 +127,7 @@ struct MuseDatesView: View {
     let onOpenMatches: () -> Void
     @EnvironmentObject private var session: SessionStore
     @Environment(\.scenePhase) private var phase
+    @Environment(\.tabIsActive) private var tabIsActive
     @State private var page = MassPage.live
     @State private var state: MassState?
     @State private var prompt: MassPrompt?
@@ -229,12 +230,17 @@ struct MuseDatesView: View {
                   primaryButton: .default(Text(copyForLocale("Confirm", "确认"))) { confirm(item) },
                   secondaryButton: .cancel())
         }
-        .onAppear { visible = true }
+        .onAppear { visible = tabIsActive }
+        .onChange(of: tabIsActive) { _, active in
+            visible = active
+            if !active { leave(watchingID); key = nil }
+        }
         .onChange(of: page) { _, _ in if !offline { error = nil } }
         .onDisappear { leave(watchingID); visible = false; key = nil }
         .onChange(of: watchingID) { old, new in
             if old != new { leave(old) }
         }
+        .task { if state == nil { await refresh() } }
         .task(id: pollID) {
             guard !pollID.isEmpty else { return }
             while !Task.isCancelled {

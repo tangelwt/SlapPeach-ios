@@ -13,6 +13,7 @@ struct MatchesListView: View {
     }
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.tabIsActive) private var tabIsActive
     @State private var matches: [MatchSummary] = []
     @State private var errorMessage: String?
     @State private var loading = true
@@ -126,7 +127,7 @@ struct MatchesListView: View {
                                 filterChip("Unread")
                                 filterChip("Online")
                             }
-                            if loading {
+                            if loading && matches.isEmpty {
                                 ProgressView().tint(.white)
                             } else if conversations.isEmpty {
                                 Text(LocalizedStringKey(filter == "Unread" ? "暂无未读消息" : filter == "Online" ? "暂无在线匹配" : "No matches yet"))
@@ -184,8 +185,9 @@ struct MatchesListView: View {
             .navigationDestination(isPresented: $showLikes) {
                 LikesYouView()
             }
-            .task(id: scenePhase == .active && !dockHidden && !showLikes) {
-                guard scenePhase == .active, !dockHidden, !showLikes else { return }
+            .task { if matches.isEmpty { await load() } }
+            .task(id: scenePhase == .active && tabIsActive && !dockHidden && !showLikes) {
+                guard scenePhase == .active, tabIsActive, !dockHidden, !showLikes else { return }
                 while !Task.isCancelled {
                     await load()
                     try? await Task.sleep(for: .seconds(8))
