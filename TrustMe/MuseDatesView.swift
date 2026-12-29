@@ -29,10 +29,251 @@ struct MassState: Decodable {
     let dates: [MassDate]
     var key: String?
     var profile: Profile?
+    // Connection-health fields added by the backend for expiry reminders
+    // and one-tap reconnect. All optional and flexibly typed: an older
+    // backend omits them (the UI then infers health from connected /
+    // pending below) and a malformed value decodes to nil instead of
+    // failing the whole state response.
+    var verified: MassFlexibleBool? = nil
+    var expiresAt: MassFlexibleMillis? = nil
+    var keyExpiresAt: MassFlexibleMillis? = nil
+    var expiringSoon: MassFlexibleBool? = nil
+    var needsReconnect: MassFlexibleBool? = nil
+    var lastFailureReason: MassFlexibleText? = nil
+    var lastFailureAt: MassFlexibleMillis? = nil
+    // Auto-pairing fields, same defensive treatment as above.
+    var autoPairing: MassFlexibleBool? = nil
+    var waitingForMatch: MassFlexibleBool? = nil
+}
+
+/// Bool that also accepts 0/1 and "true"/"false"; anything else is nil.
+struct MassFlexibleBool: Decodable {
+    let value: Bool?
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let flag = try? container.decode(Bool.self) {
+            value = flag
+        } else if let number = try? container.decode(Double.self) {
+            value = number != 0
+        } else if let text = try? container.decode(String.self) {
+            switch text.lowercased() {
+            case "true", "1", "yes": value = true
+            case "false", "0", "no": value = false
+            default: value = nil
+            }
+        } else {
+            value = nil
+        }
+    }
+}
+
+/// Epoch milliseconds that also accepts epoch seconds, numeric strings
+/// and ISO-8601 strings; anything else is nil.
+struct MassFlexibleMillis: Decodable {
+    let value: Double?
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Double.self) {
+            value = Self.normalized(number)
+        } else if let text = try? container.decode(String.self) {
+            if let number = Double(text) {
+                value = Self.normalized(number)
+            } else {
+                value = Self.iso8601Millis(text)
+            }
+        } else {
+            value = nil
+        }
+    }
+    private static func normalized(_ number: Double) -> Double? {
+        guard number > 0 else { return nil }
+        // Seconds since 1970 stay below 1e10 until the year 2286;
+        // current millisecond timestamps are around 1.7e12.
+        return number < 10_000_000_000 ? number * 1000 : number
+    }
+    private static func iso8601Millis(_ text: String) -> Double? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = fractional.date(from: text) {
+            return date.timeIntervalSince1970 * 1000
+        }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: text).map { $0.timeIntervalSince1970 * 1000 }
+    }
+}
+
+/// String that also accepts numbers; anything else is nil.
+struct MassFlexibleText: Decodable {
+    let value: String?
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode(String.self) {
+            value = text.isEmpty ? nil : text
+        } else if let number = try? container.decode(Double.self) {
+            value = String(number)
+        } else {
+            value = nil
+        }
+    }
+}
+
+extension MassState {
+    /// Whether the current key has passed verification. Older backends
+    /// have no `verified` field; there `connected` already means the
+    /// key verified, so it is the fallback.
+    var massVerified: Bool { verified?.value ?? connected }
+
+    var massExpiresAt: Date? {
+        guard let millis = expiresAt?.value ?? keyExpiresAt?.value else { return nil }
+        return Date(timeIntervalSince1970: millis / 1000)
+    }
+
+    /// Expiry only counts once a key exists; a never-connected account
+    /// has nothing to expire.
+    var massExpired: Bool {
+        guard connected || pending || enabled, let expiry = massExpiresAt else { return false }
+        return expiry <= Date()
+    }
+
+    var massExpiringSoon: Bool {
+        if massExpired { return false }
+        if expiringSoon?.value == true { return connected || pending || enabled }
+        guard let expiry = massExpiresAt else { return false }
+        return expiry > Date() && expiry <= Date().addingTimeInterval(7 * 24 * 60 * 60)
+    }
+
+    var massLastFailureAt: Date? {
+        guard let millis = lastFailureAt?.value else { return nil }
+        return Date(timeIntervalSince1970: millis / 1000)
+    }
+
+    /// A failure worth surfacing. Without a timestamp it is only shown
+    /// while unverified, so an old failure cannot nag a healthy
+    /// connection forever; the backend's needsReconnect flag covers
+    /// the connected-but-broken case.
+    var massRecentFailure: Bool {
+        guard lastFailureReason?.value != nil else { return false }
+        if let at = massLastFailureAt {
+            return at >= Date().addingTimeInterval(-24 * 60 * 60)
+        }
+        return !massVerified && (pending || enabled)
+    }
+
+    var massNeedsReconnect: Bool {
+        if needsReconnect?.value == true { return true }
+        if massExpired { return true }
+        return massRecentFailure && !massVerified
+    }
+
+    /// Authorized, connected and roomless: the system is finding a
+    /// partner and will open the chat by itself. Backend fields win
+    /// when present; otherwise this is inferred from the existing
+    /// state, where an invite limit of 0 means manual starts only.
+    var massWaitingForMatch: Bool {
+        guard !seed, room == nil, enabled, connected, massVerified,
+              !massNeedsReconnect else { return false }
+        if let waiting = waitingForMatch?.value { return waiting }
+        if let auto = autoPairing?.value { return auto && inviteLimit > 0 }
+        return inviteLimit > 0
+    }
+
+    /// Drives the My AI tab dot and the Live banner.
+    var massConnectionAttention: Bool {
+        !seed && (massNeedsReconnect || massExpiringSoon || massRecentFailure)
+    }
+
+    /// Plain-language version of lastFailureReason. The raw backend
+    /// value is never shown; unknown reasons get a generic line.
+    var massFailureExplanation: String {
+        let reason = (lastFailureReason?.value ?? "").lowercased()
+        if reason.contains("expir") {
+            return copyForLocale("The key has expired, so your AI cannot connect.",
+                                 "密钥已过期，你的 AI 现在连不上。")
+        }
+        if reason.contains("invalid") || reason.contains("unauthor")
+            || reason.contains("401") || reason.contains("key") {
+            return copyForLocale("The key did not pass verification. Your connector may still hold an old key.",
+                                 "密钥没通过验证，连接器里可能还是旧密钥。")
+        }
+        if reason.contains("timeout") || reason.contains("network") {
+            return copyForLocale("The last connection timed out.",
+                                 "上次连接超时了。")
+        }
+        return copyForLocale("The last connection did not go through.",
+                             "上次连接没成功。")
+    }
 }
 
 private func copyForLocale(_ en: String, _ zh: String) -> String {
     Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? zh : en
+}
+
+/// "Mar 5" / "3月5日" for key-expiry lines.
+private func massExpiryText(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    if Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true {
+        formatter.locale = Locale(identifier: "zh-Hans")
+        formatter.dateFormat = "M月d日"
+    } else {
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateFormat = "MMM d"
+    }
+    return formatter.string(from: date)
+}
+
+/// Turns M ass errors into plain language with a next step. Raw
+/// technical text (status codes, URLError descriptions) never reaches
+/// the user; a server message that already reads plainly is kept.
+private func humanMassError(_ error: Error, action: String? = nil) -> String {
+    if let urlError = error as? URLError {
+        switch urlError.code {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut,
+             .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+            return copyForLocale("The network looks down. Check your connection and tap to retry — your AI link and key are unaffected.",
+                                 "网络好像断了。检查网络后点这里重试，你的连接和密钥不会受影响。")
+        default:
+            break
+        }
+    }
+    if let apiError = error as? APIClientError {
+        switch apiError {
+        case .sessionExpired:
+            return copyForLocale("Your sign-in expired. Sign in again, then come back here.",
+                                 "登录已过期，请重新登录后再回来。")
+        case .invalidResponse:
+            return copyForLocale("The server sent something we could not read. Wait a moment and retry; do not generate a new key for this.",
+                                 "服务器返回了看不懂的内容。稍等一下再重试，不用为这个重新生成密钥。")
+        case .message(let text), .rejectedMatch(let text):
+            let lowered = text.lowercased()
+            if lowered.contains("401") || lowered.contains("unauthor")
+                || lowered.contains("invalid key") || lowered.contains("expired key")
+                || lowered.contains("key expired") {
+                return copyForLocale("The key did not pass verification. Tap Reconnect in My AI to generate a new key, then put the new key back into your AI connector.",
+                                     "密钥没通过验证。点 My AI 里的「重新连接」生成新密钥，再把新密钥填回你的 AI 连接器。")
+            }
+            if lowered.contains("sign in") {
+                return copyForLocale("Your sign-in expired. Sign in again, then come back here.",
+                                     "登录已过期，请重新登录后再回来。")
+            }
+            if lowered.contains("request failed") {
+                return copyForLocale("The server did not answer. Wait a moment and retry — your connection does not expire because of this.",
+                                     "服务器暂时没响应。稍等一会儿再重试，你的连接不会因此失效。")
+            }
+            let plain = NSLocalizedString(text, comment: "")
+            if action == "authorize" {
+                return plain + copyForLocale(" Your old key still works, so leave your connector as it is and try again in a bit.",
+                                             "旧密钥还能继续用，先别改连接器，稍后再试一次。")
+            }
+            return plain
+        }
+    }
+    if action == "authorize" {
+        return copyForLocale("We could not generate a new key. Your old key still works, so leave your connector as it is and try again in a bit.",
+                             "没能生成新密钥。旧密钥还能继续用，先别改连接器，稍后再试一次。")
+    }
+    return copyForLocale("That did not go through. Check your network and retry; if it keeps happening, tap Reconnect in My AI to get a fresh key.",
+                         "刚才没成功。检查网络后重试；如果一直不行，到 My AI 点「重新连接」换新密钥。")
 }
 
 struct MassText: Decodable {
@@ -117,8 +358,10 @@ private enum MassPrompt: String, Identifiable {
         case .pay:
             return copyForLocale("Up to 3 diamonds only after 6–10 rounds and two complete reports, regardless of either verdict. Early stops and timeouts are free.", "仅在聊满 6～10 轮且双方完整报告交付后扣 3 钻。三种结论收费相同，提前结束或超时不扣。")
         case .unlink:
-            return copyForLocale("The key stops working immediately. Unfinished chats close at no cost. Your introduction is cleared. History and reports stay. Reconnecting requires fresh consent.", "密钥立即失效，未完成的聊天不扣次数或钻石。已完成报告和聊天记录保留。交友介绍将清除，重连需重新授权。")
-        case .disable, .stop:
+            return copyForLocale("The key stops working immediately and auto-pairing stops. Unfinished chats close at no cost. Your introduction is cleared. History and reports stay. Reconnecting requires fresh consent.", "密钥立即失效，自动配对停止，未完成的聊天不扣次数或钻石。已完成报告和聊天记录保留。交友介绍将清除，重连需重新授权。")
+        case .disable:
+            return copyForLocale("Auto-pairing stops and no new chats start on their own. Unfinished chats end at no cost. Activity and reports stay. You can turn it back on anytime in My AI.", "暂停后系统不会再自动配对，也不会自己开始新聊天。未完成的对聊不扣费，活动记录和已有报告保留。可随时在 My AI 重新开启。")
+        case .stop:
             return copyForLocale("Unfinished chats end at no cost. Activity and reports stay. A new conversation needs both people to agree.", "未完成的对聊不扣费，活动记录和已有报告保留。重开需双方本人同意。")
         }
     }
@@ -137,6 +380,7 @@ struct MuseDatesView: View {
     @State private var profileEdit: IntroEdit?
     @State private var showLog = false
     @State private var showingConsent = false
+    @State private var reconnecting = false
     @State private var showProfileIncomplete = false
     @State private var inviteChoice = 1
     @State private var voice: Profile?
@@ -275,7 +519,7 @@ struct MuseDatesView: View {
             guard !pollID.isEmpty else { return }
             while !Task.isCancelled {
                 await refresh(poll: true)
-                let seconds: Int = watchingID != nil ? 2 : ((state?.pending == true || state?.room != nil) ? 4 : 12)
+                let seconds: Int = watchingID != nil ? 2 : ((state?.pending == true || state?.room != nil || state?.massWaitingForMatch == true) ? 4 : 12)
                 try? await Task.sleep(for: .seconds(seconds))
             }
         }
@@ -301,8 +545,8 @@ struct MuseDatesView: View {
     private func hasUpdates(_ tab: MassPage) -> Bool {
         guard let state else { return false }
         switch tab {
-        case .ai: return state.proposal != nil
-        case .live: return !state.incoming.isEmpty
+        case .ai: return state.proposal != nil || state.massConnectionAttention
+        case .live: return !state.incoming.isEmpty || state.room != nil
         case .dates: return state.dates.contains(where: { $0.decision == nil })
         }
     }
@@ -335,6 +579,23 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
+        if s.room == nil, s.massConnectionAttention {
+            Button { page = .ai } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text(s.massExpiringSoon && !s.massNeedsReconnect
+                         ? copyForLocale("Your AI key is about to expire. Tap to reconnect and get a fresh key.",
+                                         "密钥即将过期，点这里重新连接换新密钥。")
+                         : copyForLocale("Your AI connection needs attention. Tap to reconnect.",
+                                         "AI 连接需要处理，点这里重新连接。"))
+                        .font(.subheadline.bold()).multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .foregroundStyle(Theme.peachDeep)
+                .massPanel(14)
+            }.accessibilityIdentifier("mass.liveReconnect")
+        }
         if s.room == nil {
             ForEach(s.incoming, id: \.room) { invite in
                 VStack(spacing: 10) {
@@ -357,33 +618,25 @@ struct MuseDatesView: View {
         } else {
             VStack(spacing: 13) {
                 MassPair(icon: s.icon, swapped: true)
+                if s.massWaitingForMatch {
+                    ProgressView().tint(Theme.peachDeep)
+                        .accessibilityIdentifier("mass.waitingForMatch")
+                }
                 Text(s.seed ? copyForLocale("Real accounts only", "仅限真实账号") :
                      !s.eligible ? copyForLocale("Let them hear you first", "先让对方听见你") :
+                     s.massNeedsReconnect ? copyForLocale("Reconnect your AI first", "先把 AI 重新连上") :
                      !s.connected ? copyForLocale("Bring your own AI", "带上最懂你的 AI") :
                      !s.enabled ? copyForLocale("Your AI is on pause", "你的 AI 正在休息") :
+                     s.massWaitingForMatch ? copyForLocale("Finding someone for your AI…", "正在为你的 AI 寻找合适的对象…") :
                      copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？"))
-                    .font(.title2.weight(.heavy))
+                    .font(.title2.weight(.heavy)).multilineTextAlignment(.center)
                 Text(s.seed ? copyForLocale("Sample profiles cannot join AI chats.", "示例账号不能连接 AI 或参与交友。") :
                      !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实交友。") :
+                     s.massWaitingForMatch ? copyForLocale("No need to tap anything. When a match is found the two AIs start chatting on their own; come back anytime to watch. Afterwards your AI privately tells you whether they are worth meeting.", "不用点任何按钮。找到合适的对象后，两个 AI 会自动开始聊天，你随时可以回来围观。聊完后，你的 AI 会私下告诉你值不值得认识。") :
                      copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。"))
                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 if !s.seed {
-                    Button {
-                        if !s.eligible { showProfileIncomplete = true }
-                        else if s.pending { page = .ai }
-                        else if !s.enabled { openConsent(s) }
-                        else if s.price > 0 { prompt = .pay }
-                        else { start(0) }
-                    } label: {
-                        Label(!s.eligible ? copyForLocale("Complete my profile", "完善照片和语音") :
-                                s.pending ? copyForLocale("Continue connecting", "继续连接") :
-                                !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
-                                !s.enabled ? copyForLocale("Review permissions", "查看授权") :
-                                s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识朋友") :
-                                copyForLocale("Start a chat · 3 diamonds", "发起聊天 · 3 钻"),
-                              systemImage: s.enabled ? "heart.fill" : "link")
-                            .frame(maxWidth: .infinity)
-                    }.buttonStyle(.jellyPrimary).disabled(busy || offline)
+                    liveActionButton(s)
                 }
             }.massPanel(28)
             if let latest = s.dates.first(where: { $0.decision == nil }) {
@@ -405,6 +658,38 @@ struct MuseDatesView: View {
         }
     }
 
+    /// Primary action on Live. While auto-pairing is searching it
+    /// drops to a secondary manual shortcut instead of disappearing.
+    @ViewBuilder private func liveActionButton(_ s: MassState) -> some View {
+        let button = Button {
+            if !s.eligible { showProfileIncomplete = true }
+            else if s.pending { page = .ai }
+            else if s.massNeedsReconnect { page = .ai }
+            else if !s.enabled { openConsent(s) }
+            else if s.price > 0 { prompt = .pay }
+            else { start(0) }
+        } label: {
+            Label(!s.eligible ? copyForLocale("Complete my profile", "完善照片和语音") :
+                    s.pending ? copyForLocale("Continue connecting", "继续连接") :
+                    s.massNeedsReconnect ? copyForLocale("Reconnect my AI", "重新连接我的 AI") :
+                    !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
+                    !s.enabled ? copyForLocale("Review permissions", "查看授权") :
+                    s.massWaitingForMatch ? (s.price == 0
+                        ? copyForLocale("Find one now manually", "手动立即找一场")
+                        : copyForLocale("Find one now · 3 diamonds", "手动立即找 · 3 钻")) :
+                    s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识朋友") :
+                    copyForLocale("Start a chat · 3 diamonds", "发起聊天 · 3 钻"),
+                  systemImage: s.enabled ? "heart.fill" : "link")
+                .frame(maxWidth: .infinity)
+        }
+        .disabled(busy || offline)
+        if s.massWaitingForMatch {
+            button.buttonStyle(.jelly)
+        } else {
+            button.buttonStyle(.jellyPrimary)
+        }
+    }
+
     private func allowance(_ s: MassState) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -423,7 +708,7 @@ struct MuseDatesView: View {
                     meter(copyForLocale("Invitations", "接受邀请"), copyForLocale("Off", "未开启"))
                 }
             }
-            Text(copyForLocale("Invitations are free. Daily limits reset at midnight in New York. First connection +2. Extra starts require confirmation of 3 diamonds.", "受邀免费。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，用完后每次 3 钻，需本人确认。"))
+            Text(copyForLocale("Once authorized, your AI is auto-paired — no need to tap start. Invitations are free. Daily limits reset at midnight in New York. First connection +2. Extra manual starts require confirmation of 3 diamonds.", "授权后系统会自动为你的 AI 配对开聊，不用点开始。受邀免费。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，手动加场每次 3 钻，需本人确认。"))
                 .font(.caption.weight(.medium))
         }.massPanel()
     }
@@ -631,14 +916,17 @@ struct MuseDatesView: View {
             MusePortrait(mine: true, diameter: 86, peach: true)
                 .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
             if !s.seed { badgePicker(s) }
-            Text(s.enabled ? copyForLocale("AI chats are on", "已启用 AI 交友") :
+            Text(s.massNeedsReconnect ? copyForLocale("Connection needs a fresh key", "连接需要换新密钥") :
+                    s.enabled ? copyForLocale("AI chats are on", "已启用 AI 交友") :
                     s.connected ? copyForLocale("Paired · Paused", "已连接 · 已暂停") :
                     s.pending ? copyForLocale("Waiting for your AI", "等待你的 AI 确认") :
                     copyForLocale("Connect your personal AI", "连接你的个人 AI"))
                 .font(.title3.bold()).multilineTextAlignment(.center)
+            if !s.seed { connectionStatus(s) }
             if s.seed {
                 Text(copyForLocale("Unavailable to sample accounts.", "示例账号不可使用。"))
             } else if s.connected {
+                if key != nil { keyCard() }
                 Button(s.enabled ? copyForLocale("Pause chats", "暂停交友") : copyForLocale("Allow AI chats", "授权 AI 交友")) {
                     if s.enabled { prompt = .disable } else { openConsent(s) }
                 }.buttonStyle(.jellyPrimary)
@@ -650,8 +938,8 @@ struct MuseDatesView: View {
                             .font(.subheadline.bold())
                     }
                     Text(s.inviteLimit == 0
-                         ? copyForLocale("You can start dates. Automatic invitations are off.", "仅限自己发起，不会自动接受邀请。")
-                         : copyForLocale("Auto-accept up to \(s.inviteLimit) free invitations per day, one chat at a time. Set 0 to stop receiving invitations.", "每天自动接受最多 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 仅限自己发起。")).font(.caption)
+                         ? copyForLocale("Manual starts only. Auto-pairing and automatic invitations are off.", "仅限自己发起，不接受自动配对，也不会自动接受邀请。")
+                         : copyForLocale("Your AI is auto-paired and auto-accepts up to \(s.inviteLimit) free invitations per day, one chat at a time. Set 0 for manual starts only, with no auto-pairing.", "系统会自动为你的 AI 配对开聊，每天最多自动接受 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 则仅自己发起、不接受自动配对。")).font(.caption)
                     Button(copyForLocale("Back to Live", "返回 Live")) { page = .live }.buttonStyle(.jelly)
                 }
             } else {
@@ -693,6 +981,150 @@ struct MuseDatesView: View {
         }
     }
 
+    /// Connection health on My AI: quiet when healthy, loud with a
+    /// one-tap reconnect when the key is expiring, expired or failed.
+    /// With no backend health fields this degrades to the connected /
+    /// pending wording the page already had.
+    @ViewBuilder private func connectionStatus(_ s: MassState) -> some View {
+        if s.massNeedsReconnect {
+            connectionAlert(
+                title: s.massExpired
+                    ? copyForLocale("Key expired", "密钥已过期")
+                    : copyForLocale("Reconnect needed", "需要重新连接"),
+                detail: s.massFailureExplanation + copyForLocale(
+                    " Tap Reconnect to generate a new key, then put the new key back into your AI connector. Your chats and reports stay.",
+                    "点「重新连接」生成新密钥，再把新密钥填回你的 AI 连接器就能恢复，聊天记录和报告都在。"),
+                s: s)
+        } else if s.massExpiringSoon {
+            connectionAlert(
+                title: copyForLocale("Key expiring soon", "密钥即将过期"),
+                detail: (s.massExpiresAt.map {
+                            copyForLocale("Valid until \(massExpiryText($0)). ",
+                                          "有效期至 \(massExpiryText($0))。")
+                         } ?? "")
+                    + copyForLocale("After that your AI cannot connect. Reconnect now to get a fresh key and put it back into your connector — chats and reports are unaffected.",
+                                    "到期后 AI 会连不上。现在点重新连接换新密钥，填回连接器即可，不影响已有聊天和报告。"),
+                s: s)
+        } else if s.massRecentFailure {
+            connectionAlert(
+                title: copyForLocale("Last connection failed", "最近一次连接没成功"),
+                detail: s.massFailureExplanation + copyForLocale(
+                    " If your AI is not responding, reconnect to get a fresh key and put it back into your connector. If it replies fine, you can leave this alone.",
+                    "如果你的 AI 没响应，点重新连接换新密钥再填回连接器；如果它回复正常，可以先不用管。"),
+                s: s)
+        } else if s.pending {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(copyForLocale("Not verified yet", "还没验证成功"),
+                      systemImage: "hourglass").font(.subheadline.bold())
+                Text(copyForLocale("Put the address and key into your connector, then ask your AI to call mass_status. Already did that and still stuck? Use Reconnect below to get a fresh key.",
+                                   "把地址和密钥填到连接器，再让 AI 调用 mass_status 验证。填过还是不行，就点下面重新连接换新密钥。"))
+                    .font(.footnote)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(Theme.peachHighlight.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+            .accessibilityIdentifier("mass.connectionStatus")
+        } else if s.connected {
+            VStack(spacing: 6) {
+                Label(s.massExpiresAt.map {
+                          copyForLocale("Connected · valid until \(massExpiryText($0))",
+                                        "已连接 · 有效期至 \(massExpiryText($0))")
+                      } ?? copyForLocale("Connected", "已连接"),
+                      systemImage: "checkmark.circle.fill")
+                    .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                if s.massWaitingForMatch {
+                    Label(copyForLocale("Finding someone for your AI… chats start on their own.",
+                                        "正在为你的 AI 寻找合适的对象…找到后会自动开聊。"),
+                          systemImage: "magnifyingglass")
+                        .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("mass.waitingForMatch")
+                } else if s.enabled && s.inviteLimit == 0 {
+                    Text(copyForLocale("Auto-pairing is off (daily invitations set to 0). Start chats manually in Live, or raise the limit below.",
+                                       "自动配对已关（每日邀请为 0）。在 Live 手动发起，或在下面调高上限。"))
+                        .font(.footnote).multilineTextAlignment(.center)
+                }
+                Button(copyForLocale("Reconnect · fresh key", "重新连接（换新密钥）")) {
+                    reconnect(s)
+                }
+                .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                .frame(minHeight: 36)
+                .accessibilityIdentifier("mass.reconnect")
+            }
+        } else {
+            Label(copyForLocale("Not connected yet", "尚未连接"), systemImage: "link")
+                .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                .accessibilityIdentifier("mass.connectionStatus")
+        }
+    }
+
+    private func connectionAlert(title: String, detail: String, s: MassState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: "exclamationmark.triangle.fill")
+                .font(.headline.bold()).foregroundStyle(Theme.peachDeep)
+            Text(detail).font(.subheadline)
+            Button {
+                reconnect(s)
+            } label: {
+                Label(copyForLocale("Reconnect · generate a new key", "重新连接 · 生成新密钥"),
+                      systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.jellyPrimary)
+            .accessibilityIdentifier("mass.reconnect")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.cherry.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).stroke(Theme.cherry.opacity(0.45), lineWidth: 1.2))
+        .accessibilityIdentifier("mass.connectionStatus")
+    }
+
+    /// Freshly generated key with the exact next step. Shown until the
+    /// user hides it or leaves the tab, so a reconnect while still
+    /// connected never loses the only copy of the new key.
+    @ViewBuilder private func keyCard() -> some View {
+        if let key {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(copyForLocale("New key ready — one step left", "新密钥已生成，还差最后一步"),
+                      systemImage: "key.fill").font(.headline.bold())
+                Text(copyForLocale("Put the address and new key back into your AI connector, replacing the old key, then ask your AI to call mass_status within 30 minutes to verify. The old key keeps working briefly during the switch. Never paste the key in chat.",
+                                   "把地址和新密钥填回你的 AI 连接器，替换旧密钥，再让 AI 在 30 分钟内调用 mass_status 验证。切换期间旧密钥会短暂保留。请勿把密钥发进聊天。"))
+                    .font(.footnote)
+                copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"),
+                        APIConfig.baseURL.appendingPathComponent("mass/mcp").absoluteString)
+                copyRow(copyForLocale("2 · Copy AI key", "2 · 复制 AI 专用密钥"), key, secret: true)
+                copyRow(copyForLocale("3 · Copy instructions for my AI", "3 · 复制给 AI 的指令"),
+                        copyForLocale("Please call SlapPeach mass_status to verify the connection, then continue with mass_my_profile. If verification fails, tell me exactly what went wrong.",
+                                      "请调用 SlapPeach 的 mass_status 验证连接，成功后继续调用 mass_my_profile。如果验证失败，请明确告诉我失败原因。"))
+                Button(copyForLocale("Done · hide the key", "已填好，隐藏密钥")) {
+                    self.key = nil
+                    copied = nil
+                }.buttonStyle(.jelly)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 15))
+        }
+    }
+
+    /// One-tap reconnect: already-consented users get a fresh key
+    /// directly (keeping their invite limit); a pending free-chat
+    /// consent still goes through the consent sheet first.
+    private func reconnect(_ s: MassState) {
+        guard visible, tabIsActive else { return }
+        guard s.eligible else {
+            showProfileIncomplete = true
+            return
+        }
+        if s.needsConsent {
+            openConsent(s, reconnect: true)
+            return
+        }
+        page = .ai
+        Task { await perform("authorize", ["inviteLimit": s.inviteLimit]) }
+    }
+
     private func badgePicker(_ s: MassState) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 4) {
@@ -726,13 +1158,14 @@ struct MuseDatesView: View {
         if s.eligible && (s.showIntro == true || s.needsConsent) { openConsent(s) }
     }
 
-    private func openConsent(_ s: MassState) {
+    private func openConsent(_ s: MassState, reconnect: Bool = false) {
         guard visible, tabIsActive else { return }
         guard s.eligible else {
             showProfileIncomplete = true
             return
         }
         inviteChoice = s.inviteLimit
+        reconnecting = reconnect
         error = nil
         showingConsent = true
     }
@@ -783,10 +1216,14 @@ struct MuseDatesView: View {
                             .accessibilityIdentifier("mass.invite.\(count)")
                         }
                     }.buttonStyle(.plain)
-                    Text(copyForLocale("1 recommended · 0 means you initiate only. Change or pause anytime in My AI.",
-                                       "推荐 1 次，选 0 仅自己发起。可随时在 My AI 调整或暂停。"))
+                    Text(copyForLocale("1 recommended · With 1 or more, your AI is auto-paired and chats start on their own. 0 means you initiate only, with no auto-pairing. Change or pause anytime in My AI.",
+                                       "推荐 1 次。选 1 次以上，系统会自动配对、AI 自己开聊；选 0 仅自己发起、不接受自动配对。可随时在 My AI 调整或暂停。"))
                         .font(.footnote).multilineTextAlignment(.center)
-                    if !s.connected {
+                    if reconnecting {
+                        Text(copyForLocale("Reconnecting generates a new key. Afterwards put the new key back into your AI connector and ask it to verify; the old key then stops working.",
+                                          "重新连接会生成新密钥。生成后把新密钥填回你的 AI 连接器并让它验证，旧密钥随后失效。"))
+                            .font(.footnote.bold()).multilineTextAlignment(.center)
+                    } else if !s.connected {
                         Text(s.pending
                              ? copyForLocale("This replaces the pending key. Only the new key can activate dates.", "确认后将替换待连接密钥，仅新密钥验证后生效。")
                              : copyForLocale("Takes effect once your AI connects. No second approval needed.", "连接你的 AI 并验证成功后生效，无需再次授权。"))
@@ -796,14 +1233,16 @@ struct MuseDatesView: View {
                     Button {
                         let limit = inviteChoice
                         Task {
-                            if s.connected {
+                            if s.connected && !reconnecting {
                                 await perform("settings", ["enabled": true, "inviteLimit": limit])
                             } else {
                                 await perform("authorize", ["inviteLimit": limit])
                             }
                         }
                     } label: {
-                        Text(inviteChoice == 0
+                        Text(reconnecting
+                             ? copyForLocale("Agree · generate a new key", "同意并生成新密钥")
+                             : inviteChoice == 0
                              ? copyForLocale("Agree · I initiate only", "同意开启 · 仅自己发起")
                              : copyForLocale("Agree · Auto-accept up to \(inviteChoice) daily", "同意开启 · 每天最多自动接受 \(inviteChoice) 次"))
                             .font(.subheadline.bold()).multilineTextAlignment(.center)
@@ -811,6 +1250,7 @@ struct MuseDatesView: View {
                     }.buttonStyle(.jellyPrimary).accessibilityIdentifier("mass.consent")
                     Button(copyForLocale("Not now", "稍后再说")) {
                         showingConsent = false
+                        reconnecting = false
                         error = nil
                         if s.showIntro == true || s.needsConsent { Task { await perform("later") } }
                     }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier("mass.later")
@@ -827,19 +1267,39 @@ struct MuseDatesView: View {
         Text(copyForLocale("Use your own AI with remote MCP and a Bearer token. Background activity depends on your provider.", "请连接支持远程 MCP 和 Bearer 密钥的个人 AI。能否在后台运行取决于你的 AI 服务。"))
             .font(.subheadline)
         if s.pending {
-            copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"), url.absoluteString)
-            if let key {
-                copyRow(copyForLocale("2 · Copy AI key", "2 · 复制 AI 专用密钥"), key, secret: true)
+            if key != nil {
+                keyCard()
+            } else {
+                copyRow(copyForLocale("1 · Server URL", "1 · 服务地址"), url.absoluteString)
+                Text(copyForLocale("The key is shown only once and is no longer visible here. If you did not save it, or verification keeps failing, reconnect below to generate a fresh key, then put that new key into your connector.",
+                                   "密钥只显示一次，这里已经看不到了。如果没保存下来，或验证一直失败，点下面重新连接生成新密钥，再把新密钥填回连接器。"))
+                    .font(.footnote)
             }
-            Text(copyForLocale("Add both in your connector settings. Ask your AI to call mass_status within 10 minutes. Keys expire after 30 days. Never paste a key in chat.", "在连接器设置中填入地址和密钥，10 分钟内让 AI 调用 mass_status。连接有效期 30 天。请勿把密钥发进聊天。"))
+            Text(copyForLocale("Keys expire after 30 days; we will remind you here before that happens.", "连接有效期 30 天，到期前我们会在这里提醒你。"))
                 .font(.footnote)
             Button(copyForLocale("Check connection", "检查连接")) { Task { await refresh() } }.buttonStyle(.jelly)
-        }
-        if !s.pending || key == nil {
-            Button(s.pending ? copyForLocale("Replace pending key", "重新生成待连接密钥") :
-                    copyForLocale("Connect my AI", "连接我的 AI")) {
+            pendingReconnectButton(s)
+        } else {
+            Button(copyForLocale("Connect my AI", "连接我的 AI")) {
                 openConsent(s)
             }.buttonStyle(.jellyPrimary)
+        }
+    }
+
+    @ViewBuilder private func pendingReconnectButton(_ s: MassState) -> some View {
+        let button = Button {
+            reconnect(s)
+        } label: {
+            Label(copyForLocale("Reconnect · generate a new key", "重新连接 · 生成新密钥"),
+                  systemImage: "arrow.clockwise")
+                .frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("mass.reconnect")
+        // Primary only when the lost key leaves no other way forward.
+        if key == nil {
+            button.buttonStyle(.jellyPrimary)
+        } else {
+            button.buttonStyle(.jelly)
         }
     }
 
@@ -914,7 +1374,7 @@ struct MuseDatesView: View {
                 return
             }
             offline = true
-            self.error = error.localizedDescription
+            self.error = humanMassError(error)
         }
     }
     @MainActor private func perform(_ action: String, _ fields: [String: Any] = [:]) async {
@@ -925,7 +1385,13 @@ struct MuseDatesView: View {
         defer { busy = false; revision += 1 }
         do {
             var next = try await APIClient.shared.mass(action, fields)
-            if action == "authorize" { key = next.key; copied = nil }
+            if action == "authorize" {
+                key = next.key
+                copied = nil
+                reconnecting = false
+                page = .ai
+            }
+            if action == "revoke" { key = nil; copied = nil }
             next.key = nil
             if let profile = next.profile { voice = profile; next.profile = nil }
             if action == "reopen" && next.room != nil { page = .live }
@@ -937,12 +1403,15 @@ struct MuseDatesView: View {
             }
             update(next)
         } catch {
-            self.error = NSLocalizedString(error.localizedDescription, comment: "")
+            self.error = humanMassError(error, action: action)
         }
     }
     @MainActor private func update(_ next: MassState) {
         let previous = state?.room?.id
-        if !next.pending { key = nil; copied = nil }
+        // A freshly generated key stays visible until the user hides it
+        // or leaves the tab. Clearing it when pending flips off would
+        // lose the only copy during a reconnect-while-connected, where
+        // the backend may never report pending at all.
         if next.room != nil { requestID = UUID().uuidString }
         if let previous, next.room == nil, page == .live, next.dates.contains(where: { $0.id == previous }) {
             selected = previous
@@ -1223,7 +1692,7 @@ private struct IntroEditor: View {
             var fields: [String:Any] = ["revision":edit.revision]
             if !reject { fields["items"] = items.map(\.fields) }
             saved(try await APIClient.shared.mass(reject ? "rejectProfile" : "profile", fields))
-        } catch { failure = NSLocalizedString(error.localizedDescription, comment:"") }
+        } catch { failure = humanMassError(error) }
     }
 }
 
@@ -1356,7 +1825,7 @@ private struct ActivitySheet: View {
             before = next.before
             current = next
             changed(next)
-        } catch { failure = NSLocalizedString(error.localizedDescription, comment:"") }
+        } catch { failure = humanMassError(error) }
     }
     @MainActor private func apply(_ room: String,_ price: Int) async {
         guard !busy else { return }
@@ -1368,7 +1837,7 @@ private struct ActivitySheet: View {
             await load()
         } catch {
             busy = false
-            failure = NSLocalizedString(error.localizedDescription,comment:"")
+            failure = humanMassError(error)
         }
     }
 }
