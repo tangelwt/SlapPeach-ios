@@ -752,7 +752,7 @@ struct ProfileEditor: View {
         // A lost response can follow a successful write. Re-read before retrying.
         guard let me = try? await APIClient.shared.me(), me.id == draft.id else { return }
         applyPhotos(PhotoUpdate(photos: me.photos, founding: me.founding, profileComplete: me.profileComplete,
-                                onboardingComplete: me.onboardingComplete))
+                                profileMissing: me.profileMissing, onboardingComplete: me.onboardingComplete))
     }
 
     private func uploadPhoto(_ image: UIImage) async throws {
