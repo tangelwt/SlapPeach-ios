@@ -59,6 +59,7 @@ struct Profile: Codable, Identifiable, Hashable {
     var foundingBadge: Bool?
     var quota: PeachQuota?
     var legal: LegalStatus?
+    var previewFeatures: [String]?
     var displayName: String
     var age: Int
     var gender: String

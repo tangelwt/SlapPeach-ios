@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; media-src 'self' file: blob: data:; img-src 'self' file: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>Slap Peach · Peach Lab</title>
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+<defs>
+<linearGradient id="peel" x1="0" y1="0" x2=".48" y2="1">
+<stop stop-color="#fffbd8"/><stop offset=".24" stop-color="#ffc190"/><stop offset=".56" stop-color="#ff846e"/><stop offset=".84" stop-color="#ff4769"/><stop offset="1" stop-color="#ffaf89"/></linearGradient>
+<radialGradient id="blush" cx=".76" cy=".32" r=".79">
+<stop stop-color="#ffe596"/><stop offset=".36" stop-color="#ff9e65"/><stop offset=".75" stop-color="#ff5662"/><stop offset="1" stop-color="#d93368"/></radialGradient>
+<linearGradient id="leaf" x2=".3" y2="1"><stop stop-color="#a2ffce"/><stop offset=".45" stop-color="#19ddad"/><stop offset="1" stop-color="#007278"/></linearGradient>
+<linearGradient id="glint" x1=".12" y1="0" x2=".77" y2=".9"><stop stop-color="white"/><stop offset=".36" stop-color="#fff" stop-opacity=".41"/><stop offset=".56" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+<linearGradient id="gold" x2=".78" y2="1"><stop stop-color="#fffdf3"/><stop offset=".26" stop-color="#ffca75"/><stop offset=".47" stop-color="#fff5c3"/><stop offset=".65" stop-color="#fc9f56"/><stop offset=".86" stop-color="#ffe99c"/><stop offset="1" stop-color="#eb8656"/></linearGradient>
+<linearGradient id="aqua" x2=".9" y2="1"><stop stop-color="#fff"/><stop offset=".24" stop-color="#a8fff2"/><stop offset=".65" stop-color="#28d2c7"/><stop offset="1" stop-color="#007790"/></linearGradient>
+<linearGradient id="ice" x1="0" y1="0" x2=".98" y2=".18">
+<stop stop-color="#00a4b8" stop-opacity=".72"/><stop offset=".1" stop-color="#edfffe" stop-opacity=".85"/><stop offset=".21" stop-color="#92fafa" stop-opacity=".33"/><stop offset=".73" stop-color="#86f6e5" stop-opacity=".38"/><stop offset=".9" stop-color="#19a4b7" stop-opacity=".63"/><stop offset="1" stop-color="#e4ffff" stop-opacity=".96"/></linearGradient>
+<symbol id="peach" viewBox="0 0 120 120">
+<path d="M61 34C40 12 3 31 6 63c2 23 31 40 53 48 24-6 56-26 56-55 0-28-30-44-54-22Z" fill="url(#peel)" stroke="url(#glint)" stroke-width="3"/>
+<path d="M61 34C90 11 120 36 113 67Q103 96 59 110Q82 71 61 34Z" fill="url(#blush)"/>
+<path d="M49 29Q80 34 65 91Q68 42 49 29" fill="#d43d4f" opacity=".51"/>
+<path d="M10 59Q17 25 47 31Q25 34 10 59M77 32Q100 24 106 50Q94 32 77 32" fill="#fff7d7"/>
+<ellipse cx="29" cy="45" rx="13" ry="6.5" transform="rotate(-38 29 45)" fill="#fff" opacity=".65"/>
+<ellipse cx="92" cy="44" rx="8" ry="12" transform="rotate(-32 92 44)" fill="#fff" opacity=".77"/>
+<path d="M59 104Q26 95 20 82Q40 99 59 104" fill="#ffce95"/>
+<path d="M60 31Q24 27 26 6Q51 0 60 31M59 31Q64 -1 100 9Q94 29 59 31" fill="url(#leaf)" stroke="url(#glint)" stroke-width="2"/>
+<path d="M57 28Q43 17 35 14M62 28Q74 15 90 13" stroke="#efffdb" opacity=".8" stroke-linecap="round" fill="none" stroke-width="2"/>
+</symbol>
+<symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 0C13 10 14 11 24 12C14 13 13 14 12 24C11 14 10 13 0 12C10 11 11 10 12 0Z"/></symbol>
+<symbol id="bottle" viewBox="0 0 300 220">
+<ellipse cx="147" cy="189" rx="104" ry="10" fill="#0c9caa" opacity=".18"/>
+<ellipse cx="147" cy="187" rx="132" ry="19" fill="none" stroke="white" stroke-width="2" opacity=".62"/>
+<ellipse cx="147" cy="188" rx="97" ry="14" fill="none" stroke="white" stroke-width="2" opacity=".8"/>
+<g transform="rotate(21 150 109)">
+<path d="M130 29L126 8Q151 1 174 8L170 31" stroke="#bd7045" stroke-width="2" fill="url(#gold)"/>
+<path d="M128 10Q151 16 173 10L171 21L130 23Z" fill="#d37b41" opacity=".6"/>
+<ellipse cx="150" cy="9" rx="23" ry="5" fill="#ffdea4" stroke="#fff7ca" stroke-width="2"/>
+<path d="M129 25L127 58C75 70 63 94 71 144C79 201 219 203 229 140C236 94 214 69 174 58L172 25Z" fill="url(#ice)" stroke="url(#glint)" stroke-width="5"/>
+<path d="M84 123Q134 121 163 93Q189 72 214 91Q238 141 199 166Q166 191 114 171Q80 160 84 123" fill="url(#aqua)" opacity=".88"/>
+<path d="M83 124Q113 134 153 102Q187 76 217 96" stroke="#efffff" stroke-width="3" opacity=".8" fill="none"/>
+<rect x="118" y="19" width="64" height="21" rx="9" fill="url(#ice)" stroke="#f4ffff" stroke-width="3"/>
+<path d="M125 28Q139 23 174 24M83 125Q75 85 121 72M176 68Q201 76 208 92" stroke="white" stroke-linecap="round" stroke-width="6" fill="none" opacity=".92"/>
+<path d="M126 47Q150 53 176 47M128 53Q147 57 176 52" stroke="#ffdd84" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M175 49C217 21 209 75 175 49C199 43 197 89 175 49L211 63" fill="none" stroke="#ffe8af" stroke-width="3"/>
+<g transform="rotate(-36 152 125)">
+<rect x="101" y="93" width="100" height="69" rx="10" fill="#078c92" opacity=".38"/>
+<rect x="101" y="88" width="100" height="69" rx="10" fill="#fff5d2" stroke="white" stroke-width="2"/>
+<path d="M103 94L150 136 198 94M105 153L137 123M164 123L197 153" fill="none" stroke="#f8c18f" stroke-width="2"/>
+<use href="#peach" x="130" y="102" width="43" height="43"/>
+</g>
+<path d="M220 119Q228 164 173 174" fill="none" stroke="#fff" stroke-width="5" opacity=".78" stroke-linecap="round"/>
+<ellipse cx="90" cy="111" rx="6" ry="12" fill="#fff" opacity=".83"/>
+</g>
+<g fill="#dcffff" stroke="white"><circle cx="51" cy="130" r="5"/><circle cx="235" cy="124" r="4"/><circle cx="96" cy="46" r="4"/></g>
+</symbol>
+<symbol id="medal" viewBox="0 0 300 220">
+<path d="M105 124L62 205L98 194L116 216L152 140L182 216L201 193L236 206L195 124" fill="url(#peel)" stroke="#ffe6c2" stroke-width="3"/>
+<path d="M83 193L112 138M109 201L134 149M185 200L163 142M218 192L189 139" stroke="#fff2ab" stroke-width="3" opacity=".85"/>
+<circle cx="150" cy="99" r="91" fill="#db7858"/>
+<circle cx="150" cy="96" r="91" fill="url(#gold)" stroke="url(#glint)" stroke-width="4"/>
+<circle cx="150" cy="96" r="81" fill="none" stroke="#c47a43" stroke-width="2"/>
+<circle cx="150" cy="96" r="77" fill="url(#peel)" stroke="#fffad6" stroke-width="4"/>
+<circle cx="150" cy="96" r="71" fill="#fff1ce" stroke="#ffb362" stroke-width="3" stroke-dasharray="2 5"/>
+<path d="M110 142Q79 119 99 78M190 142Q221 119 201 78" fill="none" stroke="#df9955" stroke-width="2"/>
+<g fill="url(#gold)" id="sprig"><ellipse cx="90" cy="93" rx="4" ry="9" transform="rotate(-23 90 93)"/><ellipse cx="87" cy="110" rx="4" ry="9" transform="rotate(-42 87 110)"/><ellipse cx="93" cy="127" rx="4" ry="9" transform="rotate(-45 93 127)"/></g>
+<use href="#sprig" transform="translate(300 0) scale(-1 1)"/>
+<use href="#peach" x="101" y="40" width="98" height="98"/>
+<g color="#f58b55"><use href="#star" x="142" y="138" width="16" height="16"/><use href="#star" x="122" y="138" width="11" height="11"/><use href="#star" x="167" y="138" width="11" height="11"/></g>
+</symbol>
+<symbol id="ticket" viewBox="0 0 300 220">
+<g transform="rotate(10 150 107)"><rect x="46" y="29" width="219" height="139" rx="18" fill="url(#aqua)" stroke="white" stroke-width="3"/><path d="M54 54H255" stroke="#e5fff9" stroke-width="5" opacity=".7"/></g>
+<g transform="rotate(-10 150 112)">
+<path d="M46 52H252Q267 52 267 70V106Q238 122 267 138V173Q267 191 249 191H46Q27 191 27 173V138Q57 122 27 106V69Q27 52 46 52Z" fill="url(#peel)" stroke="url(#glint)" stroke-width="4"/>
+<path d="M48 61H247Q258 61 258 73M48 183H247" fill="none" stroke="#fff9ca" stroke-width="2" opacity=".76"/>
+<path d="M207 60V181" stroke="#feffe6" stroke-width="2" stroke-dasharray="6 6"/>
+<path d="M130 123C180 59 209 161 166 156 138 153 115 83 86 91 41 105 80 192 130 123Z" stroke="#da5164" stroke-width="15" fill="none" transform="translate(0 6)"/>
+<path d="M130 123C180 59 209 161 166 156 138 153 115 83 86 91 41 105 80 192 130 123Z" stroke="#fffbe7" stroke-width="15" fill="none"/>
+<use href="#peach" x="213" y="77" width="39" height="39"/>
+<g stroke="white" stroke-width="3" stroke-linecap="round"><path d="M230 132V154M219 143H241"/></g>
+</g>
+</symbol>
+</defs>
+</svg>
+<header><div class="brand"><svg aria-hidden="true"><use href="#peach"/></svg><b>Slap<span>Peach</span></b><small id="lab"></small></div>
+<div class="tools"><button id="lang">EN</button><button id="options"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7H8M13 7H21M3 17H12M17 17H21"/><circle cx="10" cy="7" r="2.7"/><circle cx="15" cy="17" r="2.7"/></svg></button></div></header>
+<nav id="tabs" aria-label="Peach Lab"></nav>
+<main></main>
+<footer id="note"></footer>
+<dialog id="modal" aria-labelledby="heading"></dialog>
+<div id="toast" role="status"></div>
+<script src="lab.js"></script>
+</body></html>

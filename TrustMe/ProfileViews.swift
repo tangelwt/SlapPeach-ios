@@ -268,6 +268,7 @@ struct PreferencesView: View {
     @State private var errorMessage: String?
     @State private var saving = false
     @State private var showDeleteAccount = false
+    @State private var showPeachLab = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -302,6 +303,34 @@ struct PreferencesView: View {
                 }
                 .buttonStyle(.jellyPrimary)
                 .disabled(saving || interestedIn.isEmpty)
+                if let keys = session.me?.previewFeatures, !keys.isEmpty {
+                    Button {
+                        showPeachLab = true
+                    } label: {
+                        HStack {
+                            EditorIcon(icon: "flask.fill")
+                            Text("Peach Lab · Preview").font(.headline.bold()).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .profileCard()
+                    .sheet(isPresented: $showPeachLab) {
+                        NavigationStack {
+                            PeachLabView(features: keys)
+                                .id(keys)
+                                .navigationBarTitleDisplayMode(.inline)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Close") { showPeachLab = false }
+                                    }
+                                }
+                        }
+                    }
+                }
                 // Safety center expanded inline below preferences,
                 // no second-level menu to tap through.
                 VStack(alignment: .leading, spacing: 12) {

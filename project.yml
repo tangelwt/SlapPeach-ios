@@ -18,6 +18,11 @@ targets:
     platform: iOS
     sources:
       - path: TrustMe
+        excludes:
+          - PeachLab
+      - path: TrustMe/PeachLab
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.trustme.TrustMe
