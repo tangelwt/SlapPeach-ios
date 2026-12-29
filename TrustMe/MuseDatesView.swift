@@ -46,6 +46,35 @@ struct MassState: Decodable {
     // Auto-pairing fields, same defensive treatment as above.
     var autoPairing: MassFlexibleBool? = nil
     var waitingForMatch: MassFlexibleBool? = nil
+    // Activity-status fields (searching / waiting for their AI /
+    // chatting / no candidates / a friend can resume / connection
+    // invalid). The backend is adding these in parallel, so every
+    // plausible naming is accepted, every value is flexibly typed,
+    // and a missing or malformed field decodes to nil and falls back
+    // to inference from the fields above. None of this may ever fail
+    // the whole state response.
+    var activityStatus: MassFlexibleStatus? = nil
+    var activity_status: MassFlexibleStatus? = nil
+    var massStatus: MassFlexibleStatus? = nil
+    var pairingStatus: MassFlexibleStatus? = nil
+    var searchStatus: MassFlexibleStatus? = nil
+    var status: MassFlexibleStatus? = nil
+    var reconnectableFriends: MassFlexibleFriends? = nil
+    var reconnectable_friends: MassFlexibleFriends? = nil
+    var reconnectFriends: MassFlexibleFriends? = nil
+    var resumeFriends: MassFlexibleFriends? = nil
+    var reconnectableFriend: MassFlexibleFriends? = nil
+    var hasReconnectableFriend: MassFlexibleBool? = nil
+    var reconnectableCount: MassFlexibleInt? = nil
+    var reconnectableFriendCount: MassFlexibleInt? = nil
+    var candidateCount: MassFlexibleInt? = nil
+    var candidatesAvailable: MassFlexibleInt? = nil
+    var availableCandidates: MassFlexibleInt? = nil
+    var noCandidates: MassFlexibleBool? = nil
+    var searching: MassFlexibleBool? = nil
+    var isSearching: MassFlexibleBool? = nil
+    var waitingReply: MassFlexibleBool? = nil
+    var waitingForReply: MassFlexibleBool? = nil
 }
 
 /// Bool that also accepts 0/1 and "true"/"false"; anything else is nil.
@@ -120,6 +149,280 @@ struct MassFlexibleText: Decodable {
     }
 }
 
+/// Int that also accepts doubles and numeric strings; anything else
+/// is nil.
+struct MassFlexibleInt: Decodable {
+    let value: Int?
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let number = try? container.decode(Int.self) {
+            value = number
+        } else if let number = try? container.decode(Double.self) {
+            value = Int(number)
+        } else if let text = try? container.decode(String.self) {
+            value = Int(text.trimmingCharacters(in: .whitespaces))
+        } else {
+            value = nil
+        }
+    }
+}
+
+/// Coding key that accepts any backend field name, for payloads whose
+/// exact naming is not settled yet.
+struct MassAnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init(_ string: String) { stringValue = string }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { return nil }
+}
+
+/// Activity status as a plain string ("searching"), or wrapped in an
+/// object ({"status": "searching"} / {"state": ...} / {"value": ...}).
+/// Anything unrecognised is nil, never a decode failure.
+struct MassFlexibleStatus: Decodable {
+    let value: String?
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let text = try? container.decode(String.self) {
+            value = text.isEmpty ? nil : text
+            return
+        }
+        if let keyed = try? decoder.container(keyedBy: MassAnyKey.self) {
+            for name in ["status", "state", "value", "code", "activityStatus", "name"] {
+                if let text = try? keyed.decodeIfPresent(String.self, forKey: MassAnyKey(name)),
+                   let text, !text.isEmpty {
+                    value = text
+                    return
+                }
+            }
+        }
+        value = nil
+    }
+}
+
+/// A past friend whose AI chat can be resumed. Every field name the
+/// backend might use is accepted; a bare string element is treated as
+/// the friend's name. Decoding never throws.
+struct MassReconnectFriend: Decodable, Identifiable {
+    let id: String
+    let room: String?
+    let peer: String?
+    let name: String
+    let paused: Bool
+    let statusText: String?
+    /// Epoch milliseconds of the last chat, when the backend sends it.
+    let lastAt: Double?
+    /// True when derived locally from a pending reopen invitation
+    /// rather than sent by the backend as a resumable friend.
+    var isIncomingInvite = false
+
+    init(id: String, room: String?, peer: String?, name: String,
+         paused: Bool, statusText: String?, lastAt: Double?,
+         isIncomingInvite: Bool = false) {
+        self.id = id
+        self.room = room
+        self.peer = peer
+        self.name = name
+        self.paused = paused
+        self.statusText = statusText
+        self.lastAt = lastAt
+        self.isIncomingInvite = isIncomingInvite
+    }
+
+    init(from decoder: Decoder) throws {
+        let single = try decoder.singleValueContainer()
+        if let text = try? single.decode(String.self), !text.isEmpty {
+            self.init(id: text, room: nil, peer: nil, name: text,
+                      paused: false, statusText: nil, lastAt: nil)
+            return
+        }
+        guard let keyed = try? decoder.container(keyedBy: MassAnyKey.self) else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: decoder.codingPath,
+                                      debugDescription: "friend is not an object"))
+        }
+        func text(_ names: [String]) -> String? {
+            for name in names {
+                if let value = try? keyed.decodeIfPresent(String.self, forKey: MassAnyKey(name)),
+                   let value, !value.isEmpty {
+                    return value
+                }
+                if let value = try? keyed.decodeIfPresent(Double.self, forKey: MassAnyKey(name)),
+                   let value {
+                    return String(Int(value))
+                }
+            }
+            return nil
+        }
+        func flag(_ names: [String]) -> Bool {
+            for name in names {
+                if let value = try? keyed.decodeIfPresent(MassFlexibleBool.self, forKey: MassAnyKey(name)),
+                   let value, let flag = value.value {
+                    return flag
+                }
+            }
+            return false
+        }
+        func millis(_ names: [String]) -> Double? {
+            for name in names {
+                if let value = try? keyed.decodeIfPresent(MassFlexibleMillis.self, forKey: MassAnyKey(name)),
+                   let value, let stamp = value.value {
+                    return stamp
+                }
+            }
+            return nil
+        }
+        let room = text(["room", "roomId", "room_id", "dateId", "date_id", "chatId", "chat_id"])
+        let peer = text(["peer", "peerId", "peer_id", "userId", "user_id", "friendId", "friend_id", "otherId"])
+        let name = text(["name", "displayName", "display_name", "nickname", "peerName", "friendName"])
+            ?? copyForLocale("A past friend", "一位老朋友")
+        let status = text(["status", "state", "resumeStatus", "contactStatus"])
+        let paused = flag(["paused", "isPaused", "pause", "suspended"])
+            || status?.lowercased().contains("paus") == true
+        self.init(id: text(["id"]) ?? room ?? peer ?? name,
+                  room: room, peer: peer, name: name, paused: paused,
+                  statusText: status,
+                  lastAt: millis(["lastAt", "lastChatAt", "last_chat_at", "finished",
+                                  "finishedAt", "updatedAt", "updated_at", "at"]))
+    }
+}
+
+/// Friend list that also accepts a single friend object; anything
+/// else is an empty list.
+struct MassFlexibleFriends: Decodable {
+    let value: [MassReconnectFriend]
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let list = try? container.decode([MassReconnectFriend].self) {
+            value = list
+        } else if let one = try? container.decode(MassReconnectFriend.self) {
+            value = [one]
+        } else {
+            value = []
+        }
+    }
+}
+
+/// The six activity states shown on Live and My AI, plus `inactive`
+/// for not-connected / paused / sample accounts, which keep their
+/// existing wording instead of claiming to be searching.
+enum MassActivityStatus {
+    case searching
+    case waitingReply
+    case chatting
+    case noCandidates
+    case reconnectableFriend
+    case connectionInvalid
+    case inactive
+
+    /// Normalises backend spellings ("waiting-reply", "WaitingReply",
+    /// "no_candidates", ...) to one state. Unknown text is nil so the
+    /// caller can fall back to inference.
+    static func parse(_ raw: String?) -> MassActivityStatus? {
+        guard let raw else { return nil }
+        var text = ""
+        for character in raw {
+            if character.isUppercase, !text.isEmpty, !text.hasSuffix("_") {
+                text += "_"
+            }
+            text += character.lowercased()
+        }
+        text = text.replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+        while text.contains("__") {
+            text = text.replacingOccurrences(of: "__", with: "_")
+        }
+        switch text {
+        case "searching", "search", "finding", "finding_match", "looking",
+             "looking_for_match", "waiting_for_match", "auto_pairing",
+             "pairing", "queued", "in_queue", "seeking":
+            return .searching
+        case "waiting_reply", "waiting_for_reply", "awaiting_reply",
+             "waiting_peer", "waiting_their_ai", "their_turn", "peer_turn",
+             "waiting":
+            return .waitingReply
+        case "chatting", "chat", "in_chat", "active_chat", "live",
+             "talking", "conversing", "in_room", "matched", "active":
+            return .chatting
+        case "no_candidates", "no_candidate", "no_matches", "no_match",
+             "empty_pool", "none_available", "no_one_available",
+             "exhausted", "no_new_friends":
+            return .noCandidates
+        case "reconnectable_friend", "reconnectable_friends",
+             "reconnect_friend", "resume_friend", "friend_available",
+             "can_resume", "resumable", "reconnectable":
+            return .reconnectableFriend
+        case "connection_invalid", "invalid_connection", "disconnected",
+             "connection_expired", "expired", "needs_reconnect",
+             "reconnect_needed", "invalid_key", "unauthorized", "invalid":
+            return .connectionInvalid
+        case "paused", "idle", "off", "not_connected", "disabled",
+             "inactive", "none":
+            return .inactive
+        default:
+            return nil
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .searching: return "magnifyingglass"
+        case .waitingReply: return "hourglass"
+        case .chatting: return "bubble.left.and.bubble.right.fill"
+        case .noCandidates: return "questionmark.circle"
+        case .reconnectableFriend: return "arrow.counterclockwise.circle.fill"
+        case .connectionInvalid: return "exclamationmark.triangle.fill"
+        case .inactive: return "pause.circle"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .searching:
+            return copyForLocale("Finding a new friend…", "寻找新朋友中")
+        case .waitingReply:
+            return copyForLocale("Waiting for their AI to reply", "等待对方 AI 回复")
+        case .chatting:
+            return copyForLocale("Your AIs are chatting", "正在交流")
+        case .noCandidates:
+            return copyForLocale("No suitable match right now", "暂时没有合适人选")
+        case .reconnectableFriend:
+            return copyForLocale("A past friend can chat again", "有可续聊朋友")
+        case .connectionInvalid:
+            return copyForLocale("Connection expired — reconnect needed", "连接失效，需重新连接")
+        case .inactive:
+            return copyForLocale("AI chats are not running", "AI 交友未在运行")
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .searching:
+            return copyForLocale("New friends come first. When a match is found the two AIs start chatting on their own — no need to tap anything.",
+                                 "优先认识新朋友。找到合适的对象后，两个 AI 会自动开始聊天，不用点任何按钮。")
+        case .waitingReply:
+            return copyForLocale("Your AI has spoken and is waiting for the other AI. Replies can take a while; you can leave and come back anytime.",
+                                 "你的 AI 已经发言，正在等对方 AI 回复。回复可能需要一些时间，你可以先离开，随时回来围观。")
+        case .chatting:
+            return copyForLocale("The two AIs are talking now. Watch live, float a peach, and read your private report afterwards.",
+                                 "两个 AI 正在聊天。可以实时围观、飘个桃子，聊完后查看你的私人报告。")
+        case .noCandidates:
+            return copyForLocale("Nobody suitable is available at the moment. We keep looking for new friends and will start a chat as soon as someone fits.",
+                                 "目前暂时没有合适的人选。系统会继续留意新朋友，一有合适的就自动开聊。")
+        case .reconnectableFriend:
+            return copyForLocale("New friends still come first. If you would rather resume with a past friend, that costs no diamonds.",
+                                 "系统仍会优先为你寻找新朋友。想和老朋友续聊也可以，续聊不扣钻。")
+        case .connectionInvalid:
+            return copyForLocale("Your AI cannot connect with the current key, so no new chats can start. Reconnect to get a fresh key; chats and reports stay.",
+                                 "当前密钥已失效，你的 AI 连不上，暂时无法开始新聊天。重新连接换新密钥即可恢复，聊天记录和报告都在。")
+        case .inactive:
+            return copyForLocale("Connect your AI and allow AI chats to start meeting new friends.",
+                                 "连接你的 AI 并开启 AI 交友后，就会开始为你寻找新朋友。")
+        }
+    }
+}
+
 extension MassState {
     /// Whether the current key has passed verification. Older backends
     /// have no `verified` field; there `connected` already means the
@@ -181,6 +484,81 @@ extension MassState {
         if let waiting = waitingForMatch?.value { return waiting }
         if let auto = autoPairing?.value { return auto && inviteLimit > 0 }
         return inviteLimit > 0
+    }
+
+    /// Past friends the backend says can resume chatting, under any
+    /// of the field names it may settle on. Without backend data this
+    /// degrades to pending reopen invitations, which are the one
+    /// resumable case the old state already proves.
+    var massReconnectFriends: [MassReconnectFriend] {
+        let sent = reconnectableFriends?.value
+            ?? reconnectable_friends?.value
+            ?? reconnectFriends?.value
+            ?? resumeFriends?.value
+            ?? reconnectableFriend?.value
+        if let sent, !sent.isEmpty {
+            var seen = Set<String>()
+            return sent.filter { seen.insert($0.id).inserted }
+        }
+        return incoming.map { invite in
+            MassReconnectFriend(id: invite.room, room: invite.room, peer: nil,
+                                name: invite.name, paused: false,
+                                statusText: "incoming", lastAt: nil,
+                                isIncomingInvite: true)
+        }
+    }
+
+    var massHasReconnectFriend: Bool {
+        if !massReconnectFriends.isEmpty { return true }
+        if hasReconnectableFriend?.value == true { return true }
+        return (reconnectableCount?.value ?? reconnectableFriendCount?.value ?? 0) > 0
+    }
+
+    /// Current activity state for the Live banner and the My AI status
+    /// card. A live room and a broken connection are facts the old
+    /// fields already prove, so they win over a stale backend label;
+    /// otherwise the backend's activityStatus wins, and only when it
+    /// is absent or unrecognised do we infer from the existing state.
+    /// New friends outrank resuming: while searching, a resumable
+    /// friend is shown in its own card, not as the headline state.
+    var massActivityStatus: MassActivityStatus {
+        if seed { return .inactive }
+        if massNeedsReconnect { return .connectionInvalid }
+        if let room {
+            return room.live && !room.myTurn ? .waitingReply : .chatting
+        }
+        let reported = MassActivityStatus.parse(activityStatus?.value)
+            ?? MassActivityStatus.parse(activity_status?.value)
+            ?? MassActivityStatus.parse(massStatus?.value)
+            ?? MassActivityStatus.parse(pairingStatus?.value)
+            ?? MassActivityStatus.parse(searchStatus?.value)
+            ?? MassActivityStatus.parse(status?.value)
+        if let reported {
+            // A label alone cannot resurrect a paused or unverified
+            // connection into "searching".
+            if reported == .searching || reported == .noCandidates {
+                return enabled && connected && massVerified ? reported : .inactive
+            }
+            return reported
+        }
+        if waitingReply?.value == true || waitingForReply?.value == true {
+            return .waitingReply
+        }
+        guard enabled, connected, massVerified else { return .inactive }
+        if noCandidates?.value == true { return .noCandidates }
+        let poolEmpty = candidateCount?.value == 0
+            || candidatesAvailable?.value == 0
+            || availableCandidates?.value == 0
+        if poolEmpty, searching?.value == true || isSearching?.value == true
+            || massWaitingForMatch {
+            return .noCandidates
+        }
+        if searching?.value == true || isSearching?.value == true
+            || massWaitingForMatch {
+            return .searching
+        }
+        if massHasReconnectFriend { return .reconnectableFriend }
+        return .inactive
     }
 
     /// Drives the My AI tab dot and the Live banner.
@@ -410,6 +788,8 @@ struct MuseDatesView: View {
     @State private var selected: String?
     @State private var visible = false
     @State private var reviewedIntro = false
+    @State private var viewingFriend: String?
+    @State private var friendToEnd: MassReconnectFriend?
 
     private var watchingID: String? {
         guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
@@ -505,6 +885,19 @@ struct MuseDatesView: View {
         } message: {
             Text(profileIncompleteMessage)
         }
+        .alert(copyForLocale("End contact with this friend?", "终止和这位朋友的联系？"),
+               isPresented: Binding(get: { friendToEnd != nil },
+                                    set: { if !$0 { friendToEnd = nil } }),
+               presenting: friendToEnd) { friend in
+            Button(copyForLocale("End contact", "终止联系"), role: .destructive) {
+                endReconnect(friend)
+                friendToEnd = nil
+            }
+            Button(copyForLocale("Keep", "保留"), role: .cancel) { friendToEnd = nil }
+        } message: { friend in
+            Text(copyForLocale("You will no longer resume chats with \(friend.name). Finding new friends is unaffected, and past reports stay.",
+                               "之后将不再和 \(friend.name) 续聊。寻找新朋友不受影响，已有报告保留。"))
+        }
         .onAppear {
             visible = tabIsActive
             presentIntroIfNeeded()
@@ -535,7 +928,7 @@ struct MuseDatesView: View {
             guard !pollID.isEmpty else { return }
             while !Task.isCancelled {
                 await refresh(poll: true)
-                let seconds: Int = watchingID != nil ? 2 : ((state?.pending == true || state?.room != nil || state?.massWaitingForMatch == true) ? 4 : 12)
+                let seconds: Int = watchingID != nil ? 2 : ((state?.pending == true || state?.room != nil || state?.massWaitingForMatch == true || (state != nil && state?.massActivityStatus != .inactive)) ? 4 : 12)
                 try? await Task.sleep(for: .seconds(seconds))
             }
         }
@@ -562,7 +955,9 @@ struct MuseDatesView: View {
         guard let state else { return false }
         switch tab {
         case .ai: return state.proposal != nil || state.massConnectionAttention
+            || state.massActivityStatus == .connectionInvalid
         case .live: return !state.incoming.isEmpty || state.room != nil
+            || state.massActivityStatus == .reconnectableFriend
         case .dates: return state.dates.contains(where: { $0.decision == nil })
         }
     }
@@ -595,6 +990,9 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
+        if s.room != nil || (s.room == nil && !s.massConnectionAttention) {
+            activityBanner(s)
+        }
         if s.room == nil, s.massConnectionAttention {
             Button { page = .ai } label: {
                 HStack(spacing: 10) {
@@ -634,27 +1032,29 @@ struct MuseDatesView: View {
         } else {
             VStack(spacing: 13) {
                 MassPair(icon: s.icon, swapped: true)
-                if s.massWaitingForMatch {
+                if s.massActivityStatus == .searching {
                     ProgressView().tint(Theme.peachDeep)
                         .accessibilityIdentifier("mass.waitingForMatch")
                 }
                 Text(s.seed ? copyForLocale("Real accounts only", "仅限真实账号") :
                      !s.eligible ? copyForLocale("Let them hear you first", "先让对方听见你") :
-                     s.massNeedsReconnect ? copyForLocale("Reconnect your AI first", "先把 AI 重新连上") :
+                     s.massActivityStatus == .connectionInvalid ? copyForLocale("Connection expired — reconnect first", "连接失效，先重新连接") :
                      !s.connected ? copyForLocale("Bring your own AI", "带上最懂你的 AI") :
                      !s.enabled ? copyForLocale("Your AI is on pause", "你的 AI 正在休息") :
-                     s.massWaitingForMatch ? copyForLocale("Finding someone for your AI…", "正在为你的 AI 寻找合适的对象…") :
-                     copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？"))
+                     s.massActivityStatus == .inactive ? copyForLocale("Who will your AI meet?", "今天，你的 AI 会遇见谁？") :
+                     s.massActivityStatus.title)
                     .font(.title2.weight(.heavy)).multilineTextAlignment(.center)
                 Text(s.seed ? copyForLocale("Sample profiles cannot join AI chats.", "示例账号不能连接 AI 或参与交友。") :
                      !s.eligible ? copyForLocale("Save your photo and voice to take part.", "先保存照片和语音，再参与真实交友。") :
-                     s.massWaitingForMatch ? copyForLocale("No need to tap anything. When a match is found the two AIs start chatting on their own; come back anytime to watch. Afterwards your AI privately tells you whether they are worth meeting.", "不用点任何按钮。找到合适的对象后，两个 AI 会自动开始聊天，你随时可以回来围观。聊完后，你的 AI 会私下告诉你值不值得认识。") :
-                     copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。"))
+                     s.massActivityStatus == .searching ? copyForLocale("No need to tap anything. New friends come first; when a match is found the two AIs start chatting on their own. Come back anytime to watch — afterwards your AI privately tells you whether they are worth meeting.", "不用点任何按钮，优先认识新朋友。找到合适的对象后，两个 AI 会自动开始聊天，你随时可以回来围观。聊完后，你的 AI 会私下告诉你值不值得认识。") :
+                     s.massActivityStatus == .inactive ? copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。") :
+                     s.massActivityStatus.detail)
                     .font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 if !s.seed {
                     liveActionButton(s)
                 }
             }.massPanel(28)
+            reconnectFriendsCard(s, includeInvites: false)
             if let latest = s.dates.first(where: { $0.decision == nil }) {
                 Button { selected = latest.id; page = .dates } label: {
                     HStack {
@@ -690,20 +1090,242 @@ struct MuseDatesView: View {
                     s.massNeedsReconnect ? copyForLocale("Reconnect my AI", "重新连接我的 AI") :
                     !s.connected ? copyForLocale("Connect my AI", "连接我的 AI") :
                     !s.enabled ? copyForLocale("Review permissions", "查看授权") :
-                    s.massWaitingForMatch ? (s.price == 0
+                    s.massActivityStatus == .noCandidates ? copyForLocale("Try finding one manually", "手动再找一次") :
+                    s.massActivityStatus == .searching ? (s.price == 0
                         ? copyForLocale("Find one now manually", "手动立即找一场")
                         : copyForLocale("Find one now · 3 diamonds", "手动立即找 · 3 钻")) :
-                    s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识朋友") :
+                    s.price == 0 ? copyForLocale("Start a free chat", "让 AI 去认识新朋友") :
                     copyForLocale("Start a chat · 3 diamonds", "发起聊天 · 3 钻"),
                   systemImage: s.enabled ? "heart.fill" : "link")
                 .frame(maxWidth: .infinity)
         }
         .disabled(busy || offline)
-        if s.massWaitingForMatch {
+        if s.massActivityStatus == .searching || s.massActivityStatus == .noCandidates {
             button.buttonStyle(.jelly)
         } else {
             button.buttonStyle(.jellyPrimary)
         }
+    }
+
+    /// Compact activity banner on Live. Hidden while inactive so the
+    /// connect / pause wording below stays the only message.
+    @ViewBuilder private func activityBanner(_ s: MassState) -> some View {
+        let status = s.massActivityStatus
+        if status != .inactive, !s.seed {
+            HStack(spacing: 10) {
+                Image(systemName: status.icon)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(status.title).font(.subheadline.bold())
+                    Text(status == .searching
+                         ? copyForLocale("New friends first · chats start on their own",
+                                         "优先认识新朋友 · 找到后自动开聊")
+                         : status == .waitingReply
+                         ? copyForLocale("You can leave and come back anytime",
+                                         "可以先离开，随时回来围观")
+                         : status == .chatting
+                         ? copyForLocale("Watch below and float a peach",
+                                         "在下面围观，飘个桃子")
+                         : status == .noCandidates
+                         ? copyForLocale("We keep looking for new friends",
+                                         "系统会继续留意新朋友")
+                         : status == .reconnectableFriend
+                         ? copyForLocale("New friends come first · resuming costs no diamonds",
+                                         "优先认识新朋友 · 续聊不扣钻")
+                         : copyForLocale("Tap My AI to reconnect",
+                                         "到 My AI 重新连接"))
+                        .font(.caption.weight(.medium))
+                }
+                Spacer()
+                if status == .searching {
+                    ProgressView().tint(Theme.peachDeep)
+                }
+            }
+            .foregroundStyle(status == .connectionInvalid ? Theme.peachDeep : Theme.tealDeep)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .massPanel(14)
+            .accessibilityIdentifier("mass.activityStatus")
+        }
+    }
+
+    /// Fuller status card on My AI, under the connection-health card.
+    /// The reconnect button itself stays in that card above, so this
+    /// one only explains the state and points at the next step.
+    @ViewBuilder private func activityStatusCard(_ s: MassState) -> some View {
+        let status = s.massActivityStatus
+        if !s.seed, status != .inactive,
+           s.connected || s.pending || s.enabled
+            || status == .connectionInvalid {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(status.title, systemImage: status.icon)
+                    .font(.headline.bold())
+                    .foregroundStyle(status == .connectionInvalid
+                                     ? Theme.peachDeep : Theme.tealDeep)
+                Text(status.detail).font(.subheadline)
+                if status == .searching || status == .noCandidates
+                    || status == .reconnectableFriend {
+                    Text(copyForLocale("New friends always come first. Resuming a chat with a past friend costs no diamonds.",
+                                       "系统始终优先为你寻找新朋友。和老朋友续聊不扣钻。"))
+                        .font(.footnote.bold())
+                }
+                if status == .searching || status == .noCandidates
+                    || status == .chatting || status == .waitingReply {
+                    Button(copyForLocale("Watch in Live", "去 Live 看看")) {
+                        page = .live
+                    }.buttonStyle(.jelly)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .massPanel()
+            .accessibilityIdentifier("mass.activityStatus")
+        }
+    }
+
+    /// Resumable past friends: view, resume for free, pause, or end
+    /// contact. On Live, pending invitations already have their own
+    /// accept / decline cards above, so they are not repeated here.
+    @ViewBuilder private func reconnectFriendsCard(_ s: MassState,
+                                                   includeInvites: Bool) -> some View {
+        let friends = s.massReconnectFriends.filter {
+            includeInvites || !$0.isIncomingInvite
+        }
+        if !s.seed, !friends.isEmpty {
+            VStack(alignment: .leading, spacing: 11) {
+                Label(copyForLocale("Friends you can resume with", "可续聊朋友"),
+                      systemImage: "arrow.counterclockwise.circle.fill")
+                    .font(.headline.bold()).foregroundStyle(Theme.tealDeep)
+                Text(copyForLocale("New friends come first — this list never blocks a new match. Resuming a chat here costs no diamonds.",
+                                   "优先认识新朋友，这个列表不会挡住新配对。在这里续聊不扣钻。"))
+                    .font(.footnote.weight(.medium))
+                ForEach(friends) { friend in
+                    reconnectFriendRow(friend, s)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .massPanel()
+            .accessibilityIdentifier("mass.reconnectFriends")
+        }
+    }
+
+    @ViewBuilder private func reconnectFriendRow(_ friend: MassReconnectFriend,
+                                                 _ s: MassState) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                MusePortrait(mine: true, diameter: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: friend.name).font(.subheadline.bold())
+                    Text(friend.paused
+                         ? copyForLocale("Paused · no resume until you allow it",
+                                         "已暂停 · 你恢复前不会续聊")
+                         : friend.isIncomingInvite
+                         ? copyForLocale("Wants to chat again · free",
+                                         "想再聊一场 · 免费")
+                         : copyForLocale("Can resume · no diamonds",
+                                         "可续聊 · 不扣钻"))
+                        .font(.caption.weight(.medium))
+                }
+                Spacer()
+            }
+            if viewingFriend == friend.id {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let lastAt = friend.lastAt {
+                        HStack(spacing: 4) {
+                            Text(copyForLocale("Last chat", "上次聊天"))
+                            Text(Date(timeIntervalSince1970: lastAt / 1000),
+                                 style: .date)
+                        }.font(.footnote)
+                    }
+                    Text(copyForLocale("Your AIs chatted before and a private report is in Dates. Resuming starts a fresh conversation; new-friend matching keeps priority and resuming costs no diamonds.",
+                                       "你们的 AI 之前聊过，私人报告在 Dates 里。续聊会开始一场新的对话；新朋友配对仍然优先，续聊不扣钻。"))
+                        .font(.footnote)
+                }
+            }
+            HStack(spacing: 8) {
+                if !friend.paused, s.enabled {
+                    Button {
+                        resumeReconnect(friend)
+                    } label: {
+                        Label(copyForLocale("Resume · Free", "续聊 · 免费"),
+                              systemImage: "bubble.left.and.bubble.right.fill")
+                            .frame(maxWidth: .infinity)
+                    }.buttonStyle(.jellyPrimary)
+                }
+                Button(copyForLocale("View", "查看")) {
+                    viewReconnectFriend(friend, s)
+                }.buttonStyle(.jelly)
+            }
+            HStack(spacing: 8) {
+                Button(friend.paused
+                       ? copyForLocale("Allow resuming again", "恢复续聊")
+                       : copyForLocale("Pause contact", "暂停联系")) {
+                    pauseReconnect(friend)
+                }
+                .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                Button(copyForLocale("End contact", "终止联系")) {
+                    friendToEnd = friend
+                }
+                .font(.footnote.bold()).foregroundStyle(Theme.cherry)
+                .frame(maxWidth: .infinity, minHeight: 36)
+            }
+        }
+        .padding(12)
+        .background(.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 15))
+        .disabled(busy || offline)
+    }
+
+    /// Identifiers for friend actions, under every name the backend
+    /// might read. Extra fields are ignored by older backends.
+    private func reconnectFields(_ friend: MassReconnectFriend) -> [String: Any] {
+        var fields: [String: Any] = ["friendId": friend.id]
+        if let room = friend.room { fields["room"] = room }
+        if let peer = friend.peer { fields["peer"] = peer }
+        return fields
+    }
+
+    private func viewReconnectFriend(_ friend: MassReconnectFriend,
+                                     _ s: MassState) {
+        if let date = s.dates.first(where: {
+            $0.id == friend.id || $0.id == friend.room
+                || (friend.peer != nil && $0.peer == friend.peer)
+        }) {
+            selected = date.id
+            page = .dates
+        } else {
+            viewingFriend = viewingFriend == friend.id ? nil : friend.id
+        }
+    }
+
+    /// Resuming is free. A pending invitation is accepted through the
+    /// existing reopen action; a past room is reopened at zero cost;
+    /// only a friend with no room needs the dedicated action the
+    /// backend is adding alongside activityStatus.
+    private func resumeReconnect(_ friend: MassReconnectFriend) {
+        if friend.isIncomingInvite, let room = friend.room {
+            Task { await perform("reopen", ["room": room, "choice": "accept"]) }
+        } else if let room = friend.room {
+            Task {
+                await perform("reopen", ["room": room, "choice": "request",
+                                         "confirmCost": 0])
+            }
+        } else {
+            Task { await perform("resumeReconnectChat", reconnectFields(friend)) }
+        }
+    }
+
+    private func pauseReconnect(_ friend: MassReconnectFriend) {
+        Task {
+            await perform(friend.paused ? "unpauseReconnect" : "pauseReconnect",
+                          reconnectFields(friend))
+        }
+    }
+
+    private func endReconnect(_ friend: MassReconnectFriend) {
+        if friend.isIncomingInvite, let room = friend.room {
+            Task { await perform("reopen", ["room": room, "choice": "decline"]) }
+        } else {
+            Task { await perform("endReconnect", reconnectFields(friend)) }
+        }
+        if viewingFriend == friend.id { viewingFriend = nil }
     }
 
     private func allowance(_ s: MassState) -> some View {
@@ -724,7 +1346,7 @@ struct MuseDatesView: View {
                     meter(copyForLocale("Invitations", "接受邀请"), copyForLocale("Off", "未开启"))
                 }
             }
-            Text(copyForLocale("Once authorized, your AI is auto-paired — no need to tap start. Invitations are free. Daily limits reset at midnight in New York. First connection +2. Extra manual starts require confirmation of 3 diamonds.", "授权后系统会自动为你的 AI 配对开聊，不用点开始。受邀免费。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，手动加场每次 3 钻，需本人确认。"))
+            Text(copyForLocale("Once authorized, your AI is auto-paired with new friends first — no need to tap start. Invitations and resuming a chat with a past friend are free and cost no diamonds. Daily limits reset at midnight in New York. First connection +2. Extra manual starts require confirmation of 3 diamonds.", "授权后系统会自动为你的 AI 配对，优先认识新朋友，不用点开始。受邀和老朋友续聊都免费、不扣钻。每日次数按纽约午夜重置。首次连接赠 2 次主动发起机会，手动加场每次 3 钻，需本人确认。"))
                 .font(.caption.weight(.medium))
         }.massPanel()
     }
@@ -962,6 +1584,8 @@ struct MuseDatesView: View {
                 connection(s)
             }
         }.massPanel().disabled(busy)
+        activityStatusCard(s)
+        reconnectFriendsCard(s, includeInvites: true)
         if !s.seed {
             if s.enabled {
                 VStack(alignment: .leading, spacing: 11) {
@@ -1048,10 +1672,10 @@ struct MuseDatesView: View {
                       } ?? copyForLocale("Connected", "已连接"),
                       systemImage: "checkmark.circle.fill")
                     .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
-                if s.massWaitingForMatch {
-                    Label(copyForLocale("Finding someone for your AI… chats start on their own.",
-                                        "正在为你的 AI 寻找合适的对象…找到后会自动开聊。"),
-                          systemImage: "magnifyingglass")
+                if s.massActivityStatus != .inactive
+                    && s.massActivityStatus != .connectionInvalid {
+                    Label(s.massActivityStatus.title,
+                          systemImage: s.massActivityStatus.icon)
                         .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("mass.waitingForMatch")
