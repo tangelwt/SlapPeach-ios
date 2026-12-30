@@ -51,7 +51,9 @@ struct IslandPreview: View {
                 // Only validated ASCII scene fields enter the bundled renderer.
                 // The web view never sees cookies, the app session or an AI key.
                 let lang = chinese ? "zh" : "en"
-                let boot = "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));"
+                let origin = try JSONEncoder().encode(APIConfig.baseURL.absoluteString)
+                let boot = "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));" +
+                    "window.peachIslandOrigin=\(String(decoding: origin, as: UTF8.self));"
                 islandScene = scene
                 document = html.replacingOccurrences(of: "<script>", with: "<script>" + boot)
             } catch {
@@ -62,6 +64,7 @@ struct IslandPreview: View {
 }
 
 private struct IslandWebView: UIViewRepresentable {
+    @Environment(\.scenePhase) private var phase
     let document: String
     let scene: TownScene
     let onFailure: () -> Void
@@ -82,15 +85,32 @@ private struct IslandWebView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: WKWebView, context: Context) {
+        let background = phase == .background
+        guard background != context.coordinator.background else { return }
+        context.coordinator.background = background
+        context.coordinator.syncVisibility(view)
+    }
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.background = true
+        coordinator.syncVisibility(view)
         view.configuration.userContentController.removeScriptMessageHandler(forName: "island", contentWorld: .page)
         view.navigationDelegate = nil
         view.stopLoading()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+        var background = false
+        func syncVisibility(_ view: WKWebView) {
+            let event = background ? "island-background" : "island-foreground"
+            view.evaluateJavaScript("window.dispatchEvent(new Event('\(event)'))", completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if background { syncVisibility(webView) }
+        }
+
         let scene: TownScene
         let onFailure: () -> Void
         init(_ scene: TownScene, _ onFailure: @escaping () -> Void) {

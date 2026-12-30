@@ -347,7 +347,7 @@ final class APIClient {
 
     // The local island can only call these actions with its own active place reference.
     func islandAction(_ action: String, fields: [String: Any], scene: TownScene) async throws -> String {
-        let permitted = ["town_home", "town_edit", "town_restore", "town_consent", "town_propose",
+        let permitted = ["town_join", "town_home", "town_edit", "town_restore", "town_consent", "town_propose",
                          "town_cancel", "town_review", "town_queue", "town_district", "town_avatar"]
         guard permitted.contains(action), scene.isCurrent(), let session = token,
               JSONSerialization.isValidJSONObject(fields) else { throw APIClientError.invalidResponse }

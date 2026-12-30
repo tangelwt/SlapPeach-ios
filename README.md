@@ -24,7 +24,7 @@ Haptics: slapping someone away plays a short tap. A successful match plays the p
 
 ## Peach Town / 桃子小镇
 
-[施工说明与接口草案](https://github.com/tangelwt/SlapPeach-backpack/blob/main/peach-town/README.md)保存在后端仓库。现在仅由 `TrustMe/MuseDatesView.swift` 的 `MassState.town` 读取可选状态。没有入口、额外请求或采集。后续从 My AI 私人住宅开始，先做主人独立授权和私宅预览，再评估开放广场。
+服务端开启内测后，符合条件的账号可从 M ass → 空间全屏登岛。进入公共岛后自动同屏，点左上角可切换单人模式。建造和街区不共享角色。iOS 的 `TrustMe/PeachIsland.html` 与后端内置网页保持一致。WebKit 经 App 获取短期单次凭证，通过后端同域的 WebSocket 同步虚拟角色，不使用手机定位。更新和部署见[施工说明](https://github.com/tangelwt/SlapPeach-backpack/blob/main/peach-town/README.md)。
 
 ## TestFlight
 
