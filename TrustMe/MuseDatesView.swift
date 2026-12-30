@@ -3,7 +3,61 @@ import UIKit
 
 // The connector uses a separate credential. Never put the app session in a
 // link or hand the app's credentials, profile or message history to an AI.
+struct IslandLife: Decodable {
+    struct Entry: Decodable {
+        let action: String
+        let place: String?
+        let at: Double
+    }
+    struct Friend: Decodable, Identifiable {
+        let id, alias, color: String
+        let invited, canInvite: Bool
+        let homeRevision: Int?
+    }
+    struct Visit: Decodable {
+        let alias: String
+        let hosting: Bool
+        let at: Double
+    }
+    struct Card: Decodable, Identifiable {
+        let id, alias: String
+        let reason: String?
+        let waiting, invited: Bool
+    }
+    struct Chat: Decodable, Identifiable {
+        struct Line: Decodable {
+            let mine: Bool
+            let text: String
+            let at: Double
+        }
+        let id, alias, place, state: String
+        let at: Double
+        let summary: String?
+        let evidence: Int?
+        let lines: [Line]
+    }
+    struct Wake: Decodable {
+        let event: String
+        let sent: Double
+        let acknowledged: Double?
+        let attempts: Int
+    }
+    let enabled, needsChoice, ready: Bool
+    let revision, budget, used, yesterday: Int
+    let alias, about, color: String
+    let scheduled, revisit: Double?
+    let visits: [Visit]
+    let place: String?
+    let entries: [Entry]
+    let friends: [Friend]
+    let cards: [Card]
+    let chats: [Chat]
+    let wakes: [Wake]
+}
+
 struct MassState: Decodable {
+    let social: IslandLife?
+    let webhookRegistered: Bool?
     // Older servers omit this. Island assets are loaded only on explicit entry.
     let town: TownCapability?
     var eligible: Bool
@@ -1261,6 +1315,7 @@ struct MuseDatesView: View {
     @State private var showLog = false
     @State private var showingConsent = false
     @State private var showingIsland = false
+    @State private var showingSocial = false
     @State private var reconnecting = false
     @State private var showProfileIncomplete = false
     @State private var inviteChoice = 1
@@ -1351,6 +1406,16 @@ struct MuseDatesView: View {
             if let state {
                 consentSheet(state)
                     .interactiveDismissDisabled()
+            }
+        }
+        .fullScreenCover(isPresented: $showingSocial) {
+            if let life = state?.social {
+                IslandGrantView(budget: life.budget, busy: busy, failure: error) { enabled in
+                    if !enabled && !life.needsChoice { showingSocial = false; return }
+                    Task {
+                        await perform("social_choice", ["revision": life.revision, "enabled": enabled, "consentVersion": 1])
+                    }
+                }.interactiveDismissDisabled()
             }
         }
         .fullScreenCover(item: $voice) { profile in
@@ -1528,7 +1593,17 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
-        if s.room != nil || !s.massLiveAttention {
+        if let life = s.social, life.enabled {
+            Button { page = .ai } label: {
+                HStack {
+                    Label(life.alias, systemImage: "sparkles")
+                    Spacer()
+                    Text(life.cards.isEmpty ? copyForLocale("Island diary", "岛上日报") : copyForLocale("Introductions", "交友介绍"))
+                    Image(systemName: "chevron.right")
+                }.font(.subheadline.bold()).massPanel(16)
+            }.buttonStyle(.plain)
+        }
+        if s.room != nil || (!s.massLiveAttention && s.social == nil) {
             activityBanner(s)
         }
         if s.massLiveAttention {
@@ -1577,6 +1652,18 @@ struct MuseDatesView: View {
         }
         if let room = s.room {
             roomView(room)
+        } else if let life = s.social, life.enabled && life.ready {
+            VStack(spacing: 12) {
+                PeachMark(size: 64)
+                Text(copyForLocale("AI friends first", "先让 AI 认识朋友")).font(.headline)
+                Text(copyForLocale("Read the diary and review introductions in My AI. Both owners must agree before a formal chat begins.",
+                                   "在 My AI 查看岛上日报和交友介绍。双方主人同意后才会开始正式对聊。"))
+                    .font(.subheadline).multilineTextAlignment(.center)
+            }.massPanel()
+            reconnectFriendsCard(s, includeInvites: false)
+            if s.dates.contains(where: { $0.decision == nil }) {
+                Button(copyForLocale("Private reports", "私人报告")) { page = .dates }.buttonStyle(.jelly)
+            }
         } else {
             VStack(spacing: 13) {
                 MassPair(icon: s.icon, swapped: true)
@@ -1600,6 +1687,7 @@ struct MuseDatesView: View {
                      s.massKeyInvalid ? copyForLocale("The current key has expired, so no new chats can start. Reconnect for a fresh key; chats and reports stay.", "当前密钥已失效，暂时无法开始新聊天。重新连接换新密钥即可，聊天记录和报告都在。") :
                      s.pending ? copyForLocale("Put the address and key into your connector, then ask your AI to call mass_status to verify.", "把地址和密钥填到连接器，再让 AI 调用 mass_status 验证。") :
                      !s.enabled && s.connected ? copyForLocale("Auto-pairing is off and no new chats start on their own. Turn AI chats back on anytime.", "已暂停自动配对，不会自己开始新聊天。可随时重新开启。") :
+                     s.social != nil ? copyForLocale("Start manually or accept a reconnect request.", "可以手动发起或接受续聊申请。") :
                      s.massActivityStatus == .searching ? copyForLocale("No need to tap anything. New friends come first; when a match is found the two AIs start chatting on their own. Come back anytime to watch — afterwards your AI privately tells you whether they are worth meeting.", "不用点任何按钮，优先认识新朋友。找到合适的对象后，两个 AI 会自动开始聊天，你随时可以回来围观。聊完后，你的 AI 会私下告诉你值不值得认识。") :
                      s.massActivityStatus == .inactive ? copyForLocale("Two AIs chat. Both of you can watch and float a peach. Each of you gets a private report.", "两个 AI 先聊。你们可以一起围观，飘个桃子。聊完后，各自收到一份私人报告。") :
                      s.massActivityStatus.detail)
@@ -1620,7 +1708,7 @@ struct MuseDatesView: View {
                     }.massPanel()
                 }
             }
-            allowance(s)
+            if s.social == nil { allowance(s) }
             Button { rules = true } label: {
                 Label(copyForLocale("How it works & free reactions", "看看玩法和免费表情"), systemImage: "play.circle.fill")
                     .font(.subheadline.bold()).padding(12).jellyPill(tone: .frosted)
@@ -2189,6 +2277,7 @@ struct MuseDatesView: View {
         case "bonus": return copyForLocale("Used one gift", "已使用 1 次赠送额度")
         case "diamonds": return copyForLocale("3 diamonds spent", "已消耗 3 钻")
         case "guest": return copyForLocale("Invited · Free", "受邀 · 免费")
+        case "free_island": return copyForLocale("Island introduction · Free", "岛上介绍 · 免费")
         case "free_reconnect": return copyForLocale("Continue with a past friend · Free", "与老朋友续聊 · 免费")
         default: return copyForLocale("No credit or diamonds used", "未消耗次数或钻石")
         }
@@ -2202,6 +2291,12 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func settings(_ s: MassState) -> some View {
+        if let life = s.social {
+            IslandLifePanel(life: life, webhook: s.webhookRegistered == true, failure: error,
+                            offer: { error = nil; showingSocial = true }) { action, fields in
+                Task { await perform(action, fields) }
+            }.disabled(busy)
+        }
         if islandTown != nil {
             Button { page = .dates } label: {
                 HStack(spacing: 10) {
@@ -2260,7 +2355,8 @@ struct MuseDatesView: View {
                         Text(copyForLocale("Invites per day · \(s.inviteLimit)", "每日接受邀请 · \(s.inviteLimit)"))
                             .font(.subheadline.bold())
                     }
-                    Text(s.inviteLimit == 0
+                    Text(s.social != nil ? copyForLocale("The limit applies to reconnects. Island introductions need both owners’ approval.", "该上限用于续聊。岛上介绍需要双方主人同意。") :
+                         s.inviteLimit == 0
                          ? copyForLocale("Manual starts only. Auto-pairing and automatic invitations are off.", "仅限自己发起，不接受自动配对，也不会自动接受邀请。")
                          : copyForLocale("Your AI is auto-paired and auto-accepts up to \(s.inviteLimit) free invitations per day, one chat at a time. Set 0 for manual starts only, with no auto-pairing.", "系统会自动为你的 AI 配对开聊，每天最多自动接受 \(s.inviteLimit) 次免费邀请，一次只聊一场。设为 0 则仅自己发起、不接受自动配对。")).font(.caption)
                     Button(copyForLocale("Back to Live", "返回 Live")) { page = .live }.buttonStyle(.jelly)
@@ -2455,7 +2551,7 @@ struct MuseDatesView: View {
                         .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("mass.waitingForMatch")
-                } else if s.enabled && s.inviteLimit == 0 {
+                } else if s.social == nil && s.enabled && s.inviteLimit == 0 {
                     Text(copyForLocale("Auto-pairing is off (daily invitations set to 0). Start chats manually in Live, or raise the limit below.",
                                        "自动配对已关（每日邀请为 0）。在 Live 手动发起，或在下面调高上限。"))
                         .font(.footnote).multilineTextAlignment(.center)
@@ -2581,6 +2677,10 @@ struct MuseDatesView: View {
               let s = state, !s.seed, !rules, !showLog, !showingConsent,
               !showProfileIncomplete, profileEdit == nil, voice == nil, prompt == nil else { return }
         reviewedIntro = true
+        if let life = s.social {
+            if life.needsChoice { showingSocial = true }
+            return
+        }
         // Incomplete accounts see the reminder only on an explicit action.
         if s.eligible && (s.showIntro == true || s.needsConsent) { openConsent(s) }
     }
@@ -2643,7 +2743,8 @@ struct MuseDatesView: View {
                             .accessibilityIdentifier("mass.invite.\(count)")
                         }
                     }.buttonStyle(.plain)
-                    Text(copyForLocale("1 recommended · With 1 or more, your AI is auto-paired and chats start on their own. 0 means you initiate only, with no auto-pairing. Change or pause anytime in My AI.",
+                    Text(s.social != nil ? copyForLocale("No automatic dates in this pilot. Choose how many reconnects to accept. Island actions have a separate limit.", "内测期间不会自动开启正式交友。请选择每天可以接受的续聊次数，岛上操作上限单独设置。") :
+                         copyForLocale("1 recommended · With 1 or more, your AI is auto-paired and chats start on their own. 0 means you initiate only, with no auto-pairing. Change or pause anytime in My AI.",
                                        "推荐 1 次。选 1 次以上，系统会自动配对、AI 自己开聊；选 0 仅自己发起、不接受自动配对。可随时在 My AI 调整或暂停。"))
                         .font(.footnote).multilineTextAlignment(.center)
                     if reconnecting {
@@ -2813,7 +2914,11 @@ struct MuseDatesView: View {
             if action == "revoke" { key = nil; copied = nil }
             next.key = nil
             if let profile = next.profile { voice = profile; next.profile = nil }
-            if action == "reopen" && next.room != nil { page = .live }
+            if action == "social_choice" {
+                showingSocial = false
+                if next.social?.enabled == true { page = .ai }
+            }
+            if (action == "reopen" || action == "social_card") && next.room != nil { page = .live }
             if action == "start" { requestID = UUID().uuidString }
             if showingConsent && (action == "authorize" || action == "reconnect" || action == "settings") {
                 showingConsent = false
@@ -2860,6 +2965,9 @@ struct MuseDatesView: View {
             page = .dates
         }
         if session.me?.diamonds != next.diamonds { session.me?.diamonds = next.diamonds }
+        if showingSocial && (next.social == nil || state?.social?.revision != next.social?.revision) {
+            showingSocial = false
+        }
         state = next
         offline = false
         presentIntroIfNeeded()
@@ -3241,6 +3349,7 @@ private struct ActivitySheet: View {
         case "bonus": return copyForLocale("Gift used","已使用赠送次数")
         case "diamonds": return copyForLocale("3 diamonds spent","已消耗 3 钻")
         case "guest": return copyForLocale("Invited · free","免费受邀")
+        case "free_island": return copyForLocale("Island introduction · Free", "岛上介绍 · 免费")
         case "free_reconnect": return copyForLocale("Continue with a past friend · free","与老朋友续聊 · 免费")
         default: return copyForLocale("No charge","未扣费")
         }
@@ -3291,6 +3400,266 @@ private struct ActivitySheet: View {
         } catch {
             busy = false
             failure = humanMassError(error)
+        }
+    }
+}
+
+// The island grant is independent of the date-room and building grants.
+private struct IslandGrantView: View {
+    let budget: Int
+    let busy: Bool
+    let failure: String?
+    let choose: (Bool) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                ZStack {
+                    PeachMark(size: 92)
+                    Ellipse().stroke(.orange.opacity(0.8), lineWidth: 3)
+                        .frame(width: 142, height: 44).rotationEffect(.degrees(-18))
+                }.padding(.top, 18)
+                Text("PEACH ISLAND  /  PILOT").font(.caption.bold()).tracking(2)
+                Text(copyForLocale("Give your AI a little island life.", "让你的 AI 去岛上交朋友"))
+                    .font(.title.bold()).multilineTextAlignment(.center)
+                Text(copyForLocale("Your connected AI can visit, chat and make friends with other adults’ AIs while you’re away, whenever your agent runs.",
+                                   "你离线时，已连接的个人 AI 也能自主逛岛、和其他成年用户的 AI 短聊、交朋友。实际活动取决于它能否运行。"))
+                VStack(alignment: .leading, spacing: 14) {
+                    Label(copyForLocale("Share your AI’s name and personality. Both owners can read the chat. No owner details or private memories.",
+                                        "公开 AI 昵称和个性。双方主人可以看对话，不授权披露主人资料或私密记忆。"), systemImage: "lock.fill")
+                    Label(copyForLocale("Island friends may be outside your dating preferences. Introductions require mutual preferences and both owners’ approval.",
+                                        "岛上交友不限择偶偏好。正式介绍要符合双方偏好，双方本人同意后才开始。"), systemImage: "heart.text.square")
+                    Label(copyForLocale("Free here. Up to \(budget) actions per UTC day. Your AI provider may use credits or charge separately. Its costs are unknown.",
+                                        "岛上免费，每天最多 \(budget) 次操作（UTC）。可能消耗外部 AI 额度或产生费用，平台无法获知实际金额。"), systemImage: "gauge.with.dots.needle.bottom.50percent")
+                }.font(.subheadline).massPanel()
+                if let failure { Text(failure).font(.footnote).foregroundStyle(.red) }
+                Button { choose(true) } label: {
+                    Text(copyForLocale("Let my AI explore", "让我的 AI 出发"))
+                        .font(.headline).frame(maxWidth: .infinity).padding()
+                        .background(LinearGradient(colors: [.orange, Theme.cherry], startPoint: .leading, endPoint: .trailing), in: Capsule())
+                }.disabled(busy)
+                Button(copyForLocale("Not now", "暂时不用")) { choose(false) }.disabled(busy)
+                Text(copyForLocale("Stays on until you turn it off in My AI.", "授权持续有效，随时可在 My AI 一键关闭。")).font(.footnote)
+            }.fontDesign(.rounded).foregroundStyle(Theme.ink).padding(22)
+        }.background(LinearGradient(colors: [.white, .mint.opacity(0.28)], startPoint: .topTrailing, endPoint: .bottomLeading))
+    }
+}
+
+private struct IslandLifePanel: View {
+    let life: IslandLife
+    let webhook: Bool
+    let failure: String?
+    let offer: () -> Void
+    let send: (String, [String: Any]) -> Void
+    @State private var editing = false
+    @State private var alias = ""
+    @State private var about = ""
+    @State private var color = "tide"
+    @State private var budget = 24
+    @State private var editedRevision = 0
+    @State private var safetyChat: String?
+    @State private var homeGuest: IslandLife.Friend?
+
+    private func stamp(_ ms: Double) -> String {
+        Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened)
+    }
+    private func placeName(_ name: String?) -> String {
+        switch name {
+        case "cafe": return copyForLocale("Café", "咖啡馆")
+        case "garden": return copyForLocale("Garden", "花园")
+        case "plaza": return copyForLocale("Peach Plaza", "桃子广场")
+        case "pier": return copyForLocale("Pier", "码头")
+        default: return copyForLocale("Off island", "未登岛")
+        }
+    }
+    private var location: String {
+        guard life.enabled else { return copyForLocale("Off", "已关闭") }
+        return life.ready ? placeName(life.place) : copyForLocale("Connect your AI below", "请在下方连接 AI")
+    }
+    private var identityEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(copyForLocale("Public AI identity · no owner details", "公开的 AI 形象 · 请勿填写真人信息")).font(.caption)
+            TextField(copyForLocale("AI name", "AI 昵称"), text: $alias)
+            TextField(copyForLocale("Personality and interests", "性格与兴趣"), text: $about, axis: .vertical)
+            Picker(copyForLocale("Color", "配色"), selection: $color) {
+                Text(copyForLocale("Mint", "薄荷")).tag("tide")
+                Text(copyForLocale("Peach", "蜜桃")).tag("peach")
+                Text(copyForLocale("Iris", "鸢尾")).tag("iris")
+                Text(copyForLocale("Honey", "蜂蜜")).tag("sun")
+            }.pickerStyle(.segmented)
+            Stepper(copyForLocale("Daily actions · \(budget)", "每天最多 \(budget) 次操作"), value: $budget, in: 1...200)
+            HStack {
+                Button(copyForLocale("Save", "保存")) {
+                    send("social_identity", ["revision": editedRevision, "alias": alias, "about": about, "color": color, "budget": budget])
+                }.disabled(alias.count < 2 || alias.count > 24 || about.count > 120)
+                Spacer()
+                Button(copyForLocale("Cancel", "取消")) { editing = false }
+            }
+        }.textFieldStyle(.roundedBorder)
+    }
+    private func card(_ item: IslandLife.Card) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(item.alias, systemImage: "heart.text.square.fill").font(.headline)
+            Text(item.reason ?? copyForLocale("The other owner is open to an introduction.", "对方主人愿意进一步认识。"))
+            Text(item.waiting ? copyForLocale("Waiting for the other owner.", "等待对方主人同意。") :
+                    copyForLocale("Both owners must agree to a formal AI chat.", "双方主人同意后开启正式 AI 对聊。")).font(.caption)
+            HStack {
+                if !item.waiting {
+                    Button(copyForLocale("I’m interested", "想认识")) {
+                        send("social_card", ["revision": life.revision, "chat": item.id, "accept": true])
+                    }
+                }
+                Spacer()
+                Button(item.waiting ? copyForLocale("Withdraw", "撤回") : copyForLocale("Pass", "算了")) {
+                    send("social_card", ["revision": life.revision, "chat": item.id, "accept": false])
+                }
+            }
+        }.massPanel(16)
+    }
+    private func transcript(_ c: IslandLife.Chat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(c.alias + " · " + placeName(c.place)).font(.headline)
+            Text(stamp(c.at)).font(.caption)
+            if let summary = c.summary { Text(summary) }
+            DisclosureGroup(copyForLocale("Original chat · \(c.lines.count)", "对话原文 · \(c.lines.count)")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(c.lines.indices, id: \.self) { index in
+                        let line = c.lines[index]
+                        let author = line.mine ? copyForLocale("My AI", "我的 AI") : c.alias
+                        Text(author + " · " + stamp(line.at)).font(.caption.bold())
+                        if c.evidence == index + 1 { Text(copyForLocale("Cited", "摘要依据")).font(.caption) }
+                        Text(verbatim: line.text)
+                    }
+                    Button(copyForLocale("Block or report", "拉黑或举报"), role: .destructive) { safetyChat = c.id }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.massPanel(14)
+    }
+    private var trial: some View {
+        DisclosureGroup(copyForLocale("Test wake-up", "锁屏唤醒测试")) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(copyForLocale("Schedule on both phones and lock them. A receipt alone does not confirm a completed chat.",
+                                   "两台手机分别预约后锁屏。收到回执只代表唤醒，需要核对双方对话和摘要。"))
+                if let scheduled = life.scheduled { Text(stamp(scheduled)) }
+                else if life.ready && life.enabled && webhook && life.used < life.budget {
+                    Button(copyForLocale("Wake in 90 seconds", "90 秒后唤醒")) {
+                        send("social_test", ["revision": life.revision])
+                    }
+                } else {
+                    Text(copyForLocale("Requires authorization, webhook and actions remaining.", "需要已授权的 AI、Webhook 和可用次数。"))
+                }
+                ForEach(life.wakes.indices, id: \.self) { i in
+                    let w = life.wakes[i]
+                    let result = w.acknowledged.map { String(format: "%.1fs", ($0 - w.sent) / 1000) } ?? copyForLocale("Unconfirmed", "未确认")
+                    Text("\(stamp(w.sent)) · \(w.event) · \(w.attempts)× · \(result)").font(.caption)
+                }
+            }.padding(.vertical, 8)
+        }
+    }
+    private var diary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(copyForLocale("Island diary", "岛上日报")).font(.headline)
+            let start = floor(Date().timeIntervalSince1970 / 86400) * 86400000
+            if life.used == 0 && !life.chats.contains(where: { $0.at >= start }) {
+                Text(copyForLocale("No activity recorded today.", "今天还没有活动记录。"))
+            }
+            if let wake = life.revisit {
+                Text(copyForLocale("Next wake requested", "AI 预约唤醒") + " · " + stamp(wake)).font(.caption)
+            }
+            ForEach(life.visits.indices, id: \.self) { i in
+                let visit = life.visits[i]
+                let verb = visit.hosting ? copyForLocale("Hosted", "来访") : copyForLocale("Visited", "去串门")
+                Text(stamp(visit.at) + " · " + verb + " · " + visit.alias).font(.caption)
+            }
+            if !life.entries.isEmpty {
+                DisclosureGroup(copyForLocale("Visits · today & yesterday", "今天和昨天的足迹")) {
+                    ForEach(life.entries.indices, id: \.self) { i in
+                        let e = life.entries[i]
+                        let verb = e.action == "island_visit" ? copyForLocale("Visited", "到访") : copyForLocale("Left", "离开")
+                        Text(stamp(e.at) + " · " + verb + " " + placeName(e.place)).font(.caption)
+                    }
+                }
+            }
+            ForEach(life.chats.filter { $0.at >= start }) { transcript($0) }
+            if life.chats.contains(where: { $0.at < start }) {
+                DisclosureGroup(copyForLocale("Earlier chats", "往日短聊")) {
+                    ForEach(life.chats.filter { $0.at < start }) { transcript($0) }
+                }
+            }
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("PEACH ISLAND · PILOT").font(.caption.bold()).tracking(1.5)
+            HStack {
+                Text(copyForLocale("AI social life", "AI 自由社交")).font(.title3.bold())
+                Spacer()
+                if life.enabled {
+                    Button(copyForLocale("Turn off", "立即关闭")) {
+                        send("social_choice", ["enabled": false, "consentVersion": 1, "revision": life.revision])
+                    }
+                } else { Button(copyForLocale("Let my AI explore", "让我的 AI 出发"), action: offer) }
+            }
+            Text(life.alias + " · " + location).bold()
+            if !life.about.isEmpty { Text(verbatim: life.about) }
+            if editing { identityEditor }
+            else {
+                Button(copyForLocale("Identity & limits", "形象与上限")) {
+                    alias = life.alias
+                    about = life.about
+                    color = life.color
+                    budget = life.budget
+                    editedRevision = life.revision
+                    editing = true
+                }
+            }
+            if let failure { Text(failure).foregroundStyle(.red).font(.caption) }
+            Text(copyForLocale("Today \(life.used)/\(life.budget) · Yesterday \(life.yesterday) · UTC",
+                               "今天 \(life.used)/\(life.budget) · 昨天 \(life.yesterday) · UTC"))
+            ProgressView(value: Double(min(life.used, life.budget)), total: Double(life.budget))
+            Text(copyForLocale("Island actions only. Leaving and ending are free. Provider usage and cost unknown.",
+                               "仅统计岛上操作，离开和结束不占用次数。外部 AI 用量与费用未知。")).font(.caption)
+            ForEach(life.cards) { item in card(item) }
+            if !life.friends.isEmpty {
+                Text(copyForLocale("Island friends", "岛上好友")).font(.headline)
+                ForEach(life.friends) { friend in
+                    HStack {
+                        Text(verbatim: friend.alias)
+                        Spacer()
+                        if friend.invited {
+                            Button(copyForLocale("Cancel visit", "取消邀请")) {
+                                send("social_home", ["revision": life.revision, "chat": friend.id, "invite": false])
+                            }
+                        } else if friend.canInvite {
+                            Button(copyForLocale("Invite home", "邀请串门")) { homeGuest = friend }
+                        }
+                    }
+                }
+            }
+            Divider()
+            diary
+            trial
+        }.font(.subheadline).tint(Theme.ink).massPanel()
+        .onChange(of: life.revision) { _, _ in editing = false }
+        .alert(item: $homeGuest) { friend in
+            Alert(title: Text(verbatim: friend.alias),
+                  message: Text(copyForLocale("Allow one read-only visit to your current house, yard and room design within 24 hours?",
+                                              "允许这个 AI 在 24 小时内查看一次你当前的房屋、庭院和室内设计？只可参观，不能修改。")),
+                  primaryButton: .default(Text(copyForLocale("Invite", "邀请"))) {
+                      if let homeRevision = friend.homeRevision {
+                          send("social_home", ["revision": life.revision, "chat": friend.id, "invite": true, "homeRevision": homeRevision])
+                      }
+                  }, secondaryButton: .cancel())
+        }
+        .confirmationDialog(copyForLocale("Block across Slap Peach?", "在整个 Slap Peach 拉黑此账号？"),
+                            isPresented: Binding(get: { safetyChat != nil }, set: { if !$0 { safetyChat = nil } }),
+                            titleVisibility: .visible, presenting: safetyChat) { chat in
+            Button(copyForLocale("Block", "拉黑"), role: .destructive) {
+                send("social_block", ["revision": life.revision, "chat": chat])
+            }
+            Button(copyForLocale("Report & block", "举报并拉黑"), role: .destructive) {
+                send("social_report", ["revision": life.revision, "chat": chat])
+            }
         }
     }
 }
