@@ -2119,6 +2119,22 @@ struct MuseDatesView: View {
                     copyForLocale("Connect your personal AI", "连接你的个人 AI"))
                 .font(.title3.bold()).multilineTextAlignment(.center)
             if !s.seed { connectionStatus(s) }
+            // Key repair must never hide: a stale connector key can surface
+            // while paused, mid-chat or with an incomplete profile, and
+            // those states used to remove the only reconnect entry.
+            if !s.seed && (s.connected || s.enabled || s.massExpired)
+                && !s.pending && !s.massKeyInvalid && !s.massExpiringSoon
+                && !s.massRecentKeyFailure {
+                Button {
+                    reconnect(s)
+                } label: {
+                    Label(copyForLocale("Reconnect · fresh key", "重新连接（换新密钥）"),
+                          systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.jelly)
+                .accessibilityIdentifier("mass.reconnect")
+            }
             if s.seed {
                 Text(copyForLocale("Unavailable to sample accounts.", "示例账号不可使用。"))
             } else if s.connected {
@@ -2285,12 +2301,6 @@ struct MuseDatesView: View {
                                        "自动配对已关（每日邀请为 0）。在 Live 手动发起，或在下面调高上限。"))
                         .font(.footnote).multilineTextAlignment(.center)
                 }
-                Button(copyForLocale("Reconnect · fresh key", "重新连接（换新密钥）")) {
-                    reconnect(s)
-                }
-                .font(.footnote.bold()).foregroundStyle(Theme.tealDeep)
-                .frame(minHeight: 36)
-                .accessibilityIdentifier("mass.reconnect")
             }
         } else {
             Label(copyForLocale("Not connected yet", "尚未连接"), systemImage: "link")
