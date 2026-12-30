@@ -1001,11 +1001,11 @@ private func humanMassError(_ error: Error, action: String? = nil,
             if mentionsLock && (mentionsIcon || action == "icon") {
                 let availableAt = iconChangeAvailableAt ?? massIconDate(in: text)
                 if let availableAt, availableAt > Date() {
-                    return copyForLocale("Your AI icon is locked for now — it can only be changed once a week. You can change it again on \(massIconChangeText(availableAt)).",
-                                         "AI 图标已锁定，一周只能改一次。下次可改日期：\(massIconChangeText(availableAt))。")
+                    return copyForLocale("Your AI icon can't be changed yet — it can only be changed once a week. You can change it again on \(massIconChangeText(availableAt)).",
+                                         "一周内不能更换 AI 图标，一周只能改一次。下次可改日期：\(massIconChangeText(availableAt))。")
                 }
-                return copyForLocale("Your AI icon is locked for now — it can only be changed once a week. Try again after the lock ends; the next change date is shown under the icons.",
-                                     "AI 图标已锁定，一周只能改一次。锁定结束后才能再改，下次可改日期会显示在图标下方。")
+                return copyForLocale("Your AI icon can't be changed yet — it can only be changed once a week. Tap another icon to see the next change date.",
+                                     "一周内不能更换 AI 图标，一周只能改一次。点其他图标可看下次可改日期。")
             }
             if lowered.contains("401") || lowered.contains("unauthor")
                 || lowered.contains("invalid key") || lowered.contains("expired key")
@@ -1191,6 +1191,7 @@ struct MuseDatesView: View {
     @State private var reviewedIntro = false
     @State private var viewingFriend: String?
     @State private var friendToEnd: MassReconnectFriend?
+    @State private var showIconLockNotice = false
 
     private var watchingID: String? {
         guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
@@ -1299,6 +1300,18 @@ struct MuseDatesView: View {
         } message: { friend in
             Text(copyForLocale("You will no longer resume chats with \(friend.name). Finding new friends is unaffected, and past reports stay.",
                                "之后将不再和 \(friend.name) 续聊。寻找新朋友不受影响，已有报告保留。"))
+        }
+        .alert(copyForLocale("Can't change your AI icon yet", "一周内不能更换"),
+               isPresented: $showIconLockNotice) {
+            Button(copyForLocale("Got it", "知道了"), role: .cancel) {}
+        } message: {
+            if let availableAt = state?.massIconChangeAvailableAt, availableAt > Date() {
+                Text(copyForLocale("Your AI icon can only be changed once a week. You can change it again on \(massIconChangeText(availableAt)).",
+                                   "AI 图标一周只能改一次，下次可改日期：\(massIconChangeText(availableAt))。"))
+            } else {
+                Text(copyForLocale("Your AI icon can only be changed once a week.",
+                                   "AI 图标一周只能改一次。"))
+            }
         }
         .onAppear {
             visible = tabIsActive
@@ -2319,11 +2332,12 @@ struct MuseDatesView: View {
         Task { await perform("reconnect", ["inviteLimit": s.inviteLimit]) }
     }
 
-    /// AI-icon picker. The first icon chosen is locked in, and after
-    /// that it can be changed at most once a week: while the backend
-    /// reports a lock, every other icon is disabled (tapping the
-    /// chosen one does not clear it either) and the next change date
-    /// is shown underneath.
+    /// AI-icon picker. The icon can be changed at most once a week,
+    /// but the picker never looks locked: every icon stays in full
+    /// colour and tappable, with no lock badge and no standing lock
+    /// text. Tapping another icon (or the chosen one to clear it)
+    /// inside the week only pops a notice with the next change date
+    /// and changes nothing; once the week is up the tap goes through.
     private func badgePicker(_ s: MassState) -> some View {
         let locked = s.massIconLocked
         return VStack(spacing: 8) {
@@ -2331,56 +2345,34 @@ struct MuseDatesView: View {
                 ForEach(["Muse","Dot","Duet","Gemini","Bot"], id: \.self) { name in
                     let chosen = s.icon == name
                     Button {
-                        guard !locked else { return }
+                        if locked {
+                            showIconLockNotice = true
+                            return
+                        }
                         let icon: Any = chosen ? (NSNull() as Any) : name
                         Task { await perform("icon", ["icon": icon]) }
                     } label: {
                         VStack(spacing: 5) {
                             MassBadge(name: name, size: 32)
-                                .overlay(alignment: .bottomTrailing) {
-                                    if locked && chosen {
-                                        Image(systemName: "lock.fill")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .foregroundStyle(.white)
-                                            .padding(3)
-                                            .background(Theme.peachDeep, in: Circle())
-                                            .offset(x: 4, y: 4)
-                                    }
-                                }
                             Text(verbatim: name).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
                         }
                         .padding(.vertical, 6).frame(maxWidth: .infinity)
                         .background(.white.opacity(chosen ? 0.84 : 0.18),
                                     in: RoundedRectangle(cornerRadius: 14))
-                        .opacity(locked && !chosen ? 0.38 : 1)
                     }
-                    .disabled(locked)
                     .accessibilityLabel(copyForLocale("\(name) icon", "\(name) 图标"))
-                    .accessibilityHint(locked
-                        ? copyForLocale("Locked. The icon can only be changed once a week.",
-                                        "已锁定，图标一周只能改一次。")
-                        : copyForLocale("Choose this as your AI icon. It then stays locked for 7 days.",
-                                        "选为你的 AI 图标，选定后锁定 7 天。"))
+                    .accessibilityHint(copyForLocale("Choose this as your AI icon. It can be changed once a week.",
+                                                     "选为你的 AI 图标，一周可改一次。"))
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-            if locked {
-                Label(s.massIconChangeAvailableAt.map {
-                          copyForLocale("Icon locked — you can change it again on \(massIconChangeText($0)).",
-                                        "图标已锁定，下次可改日期：\(massIconChangeText($0))。")
-                      } ?? copyForLocale("Icon locked — it can only be changed once a week.",
-                                          "图标已锁定，一周只能改一次。"),
-                      systemImage: "lock.fill")
-                    .font(.caption.bold()).foregroundStyle(Theme.peachDeep)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("mass.iconLocked")
-            } else if s.icon == nil {
-                Text(copyForLocale("Choose your AI icon carefully: once chosen it is locked for 7 days, and after that you can change it once a week. Badge only — your connection is verified separately.",
-                                   "慎选你的 AI 图标：首次选定后锁定 7 天，之后一周可改一次。图标仅作个人标识，连接状态以实际验证为准。"))
+            if s.icon == nil {
+                Text(copyForLocale("Choose your AI icon carefully: it can be changed once a week. Badge only — your connection is verified separately.",
+                                   "慎选你的 AI 图标：一周可改一次。图标仅作个人标识，连接状态以实际验证为准。"))
                     .font(.caption).multilineTextAlignment(.center)
             } else {
-                Text(copyForLocale("Badge only. Tap again to clear. Changing it locks the new icon for 7 days — one change a week. Your connection is verified separately.",
-                                   "图标仅作个人标识，再点一次可取消。更换后新图标锁定 7 天，一周只能改一次。连接状态以实际验证为准。"))
+                Text(copyForLocale("Badge only. Tap again to clear. You can change it once a week. Your connection is verified separately.",
+                                   "图标仅作个人标识，再点一次可取消。一周可改一次。连接状态以实际验证为准。"))
                     .font(.caption).multilineTextAlignment(.center)
             }
         }
@@ -2644,9 +2636,9 @@ struct MuseDatesView: View {
         } catch {
             if action == "icon" {
                 // A refusal may be the first sign of the weekly lock
-                // (stale state): pull fresh state so the picker
-                // disables and shows the next change date, while
-                // keeping the plain-language refusal on screen.
+                // (stale state): pull fresh state so the next tap pops
+                // the notice with the next change date, while keeping
+                // the plain-language refusal on screen.
                 let refusal = humanMassError(error, action: action,
                                              iconChangeAvailableAt: state?.massIconChangeAvailableAt)
                 if let next = try? await APIClient.shared.mass("state") {
