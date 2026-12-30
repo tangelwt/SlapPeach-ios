@@ -2730,9 +2730,11 @@ private struct MassDialogue: View {
                 Text(verbatim: turn.text.value)
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 13).padding(.vertical, 10)
-                    .background(turn.mine ? Theme.glassMilk : Theme.glassBright, in: RoundedRectangle(cornerRadius: 17))
-                    .padding(turn.mine ? .trailing : .leading, 27)
-                    .frame(maxWidth: .infinity, alignment: turn.mine ? .leading : .trailing)
+                    // Bubble side and tint follow the avatar stations above:
+                    // my AI is on the right in peach, their AI on the left in teal.
+                    .background(turn.mine ? Theme.glassMilk : Theme.glass, in: RoundedRectangle(cornerRadius: 17))
+                    .padding(turn.mine ? .leading : .trailing, 27)
+                    .frame(maxWidth: .infinity, alignment: turn.mine ? .trailing : .leading)
                     .accessibilityLabel((turn.mine ? copyForLocale("My AI", "我的 AI") : copyForLocale("Their AI", "对方的 AI")) + " · " + turn.text.value)
             }
         }
