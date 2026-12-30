@@ -328,7 +328,7 @@ struct DiscoverView: View {
     let showTonight: () -> Void
     var onOpenMatches: () -> Void = {}
     var introduction: Profile? = nil
-    @State private var profiles: [Profile] = []
+    @State private var profiles: [Profile] = DeckCache.loadProfiles()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.locationPending) private var locationPending
@@ -336,7 +336,7 @@ struct DiscoverView: View {
     @State private var loadRevision = 0
     @State private var refreshAfterReaction = false
     @State private var awaitingFullDeck = false
-    @State private var quota: PeachQuota?
+    @State private var quota: PeachQuota? = DeckCache.loadQuota()
     @State private var notice: String?
     @State private var charmTrigger = 0
     @State private var showingSlap = false
@@ -344,7 +344,7 @@ struct DiscoverView: View {
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var kissSentName: String?
-    @State private var loading = true
+    @State private var loading = DeckCache.loadProfiles().isEmpty
 
     var body: some View {
         ZStack {
@@ -410,7 +410,8 @@ struct DiscoverView: View {
             withAnimation(.easeOut(duration: 0.2)) { kissSentName = nil }
         }
         .task(id: "\(tabIsActive)-\(locationPending)") {
-            guard tabIsActive else { return }
+            // Preload on launch so the deck is ready before the tab shows;
+            // refresh again whenever the tab becomes active.
             await load()
         }
         .onChange(of: sendingReaction) { _, sending in
@@ -465,6 +466,7 @@ struct DiscoverView: View {
             }
             hasLoaded = true
             awaitingFullDeck = locationPending
+            DeckCache.save(profiles: next, quota: response.quota)
             profiles = next
             tonightPeople = next
             quota = response.quota
@@ -651,5 +653,26 @@ struct DiscoverView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+
+/// Last successful deck, shown instantly on cold start while a fresh
+/// deck loads in the background. Replaced on every successful load.
+enum DeckCache {
+    private static var file: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("peach-deck-cache.json")
+    }
+    private struct Payload: Codable { var profiles: [Profile]; var quota: PeachQuota? }
+    private static var cached: Payload? {
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return try? JSONDecoder().decode(Payload.self, from: data)
+    }
+    static func loadProfiles() -> [Profile] { cached?.profiles.filter { $0.age >= 18 } ?? [] }
+    static func loadQuota() -> PeachQuota? { cached?.quota }
+    static func save(profiles: [Profile], quota: PeachQuota?) {
+        guard let data = try? JSONEncoder().encode(Payload(profiles: profiles, quota: quota)) else { return }
+        try? data.write(to: file, options: .atomic)
     }
 }
