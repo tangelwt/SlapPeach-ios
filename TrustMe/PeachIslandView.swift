@@ -9,14 +9,15 @@ struct IslandPreview: View {
     let town: TownCapability
     @Environment(\.dismiss) private var dismiss
     @State private var document: String?
+    @State private var islandScene: TownScene?
     @State private var failed = false
     @State private var attempt = 0
 
     var body: some View {
         ZStack {
             Color(hex: 0x99EEE0).ignoresSafeArea()
-            if let document {
-                IslandWebView(document: document) { self.document = nil; failed = true }
+            if let document, let islandScene {
+                IslandWebView(document: document, scene: islandScene) { self.document = nil; failed = true }
                     .ignoresSafeArea()
             } else if failed {
                 VStack(spacing: 14) {
@@ -51,6 +52,7 @@ struct IslandPreview: View {
                 // The web view never sees cookies, the app session or an AI key.
                 let lang = chinese ? "zh" : "en"
                 let boot = "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));"
+                islandScene = scene
                 document = html.replacingOccurrences(of: "<script>", with: "<script>" + boot)
             } catch {
                 if !Task.isCancelled { failed = true }
@@ -61,13 +63,15 @@ struct IslandPreview: View {
 
 private struct IslandWebView: UIViewRepresentable {
     let document: String
+    let scene: TownScene
     let onFailure: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onFailure) }
+    func makeCoordinator() -> Coordinator { Coordinator(scene, onFailure) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "island")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.scrollView.isScrollEnabled = false
@@ -81,13 +85,37 @@ private struct IslandWebView: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "island", contentWorld: .page)
         view.navigationDelegate = nil
         view.stopLoading()
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
+        let scene: TownScene
         let onFailure: () -> Void
-        init(_ onFailure: @escaping () -> Void) { self.onFailure = onFailure }
+        init(_ scene: TownScene, _ onFailure: @escaping () -> Void) {
+            self.scene = scene
+            self.onFailure = onFailure
+        }
+
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage,
+                                   replyHandler: @escaping (Any?, String?) -> Void) {
+            guard message.frameInfo.isMainFrame, message.name == "island",
+                  let body = message.body as? [String: Any], let action = body["action"] as? String,
+                  let fields = body["fields"] as? [String: Any] else {
+                replyHandler(nil, "Invalid island request")
+                return
+            }
+            Task { @MainActor in
+                do {
+                    let result = try await APIClient.shared.islandAction(action, fields: fields, scene: scene)
+                    replyHandler(result, nil)
+                } catch {
+                    replyHandler(nil, "Island unavailable")
+                }
+            }
+        }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onFailure() }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFailure() }

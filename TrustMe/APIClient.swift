@@ -345,6 +345,34 @@ final class APIClient {
         return TownCamera(scene: scene, placeRef: placeRef)
     }
 
+    // The local island can only call these actions with its own active place reference.
+    func islandAction(_ action: String, fields: [String: Any], scene: TownScene) async throws -> String {
+        let permitted = ["town_home", "town_edit", "town_restore", "town_consent", "town_propose",
+                         "town_cancel", "town_review", "town_queue", "town_district", "town_avatar"]
+        guard permitted.contains(action), scene.isCurrent(), let session = token,
+              JSONSerialization.isValidJSONObject(fields) else { throw APIClientError.invalidResponse }
+        var body = fields
+        body["action"] = action
+        body["version"] = 2
+        body["townVersion"] = 1
+        body["placeRef"] = scene.placeRef
+        var request = try makeRequest(path: "/mass", method: "POST")
+        guard request.value(forHTTPHeaderField: "Authorization") == "Bearer " + session else {
+            throw APIClientError.sessionExpired
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try Task.checkCancellation()
+        guard token == session, scene.isCurrent() else { throw APIClientError.sessionExpired }
+        do {
+            try await validate(data, response, request: request)
+        } catch {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 503
+            return "{\"error\":\(status)}"
+        }
+        return "{\"result\":" + String(decoding: data, as: UTF8.self) + "}"
+    }
+
     private func massResponse<T: Decodable>(_ action: String, _ fields: [String: Any]) async throws -> T {
         var body = fields
         body["action"] = action
