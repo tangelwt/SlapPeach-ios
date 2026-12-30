@@ -486,12 +486,14 @@ struct DiscoveryProfileCard<Banner: View>: View {
     @State private var drag = CGSize.zero
     @State private var showBio = false
     @ScaledMetric(relativeTo: .subheadline) private var bioHeight: CGFloat = 32
-    private var hasBio: Bool { !profile.isLocked && !profile.bio.isEmpty }
+    private var hasDetails: Bool {
+        !profile.isLocked && (!profile.bio.isEmpty || !profile.prompts.isEmpty)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ProfileHeroCard(profile: profile, slapReady: player.canSlap, aspectRatio: 0.84,
-                            keepIntroCrop: true, captionInset: hasBio ? bioHeight : 0)
+                            keepIntroCrop: true, captionInset: hasDetails ? bioHeight : 0)
                 .animation(.easeInOut(duration: 0.45), value: player.canSlap)
                 .overlay {
                     HorizontalSwipeCatcher(
@@ -563,13 +565,13 @@ struct DiscoveryProfileCard<Banner: View>: View {
         }
     }
 
-    // The server only sends the bio after reveal. Overlay its preview in the
-    // caption instead of inserting a new row that compresses the photo.
+    // Reuse the revealed caption for both the bio and prompt answers.
     @ViewBuilder private var bioPreview: some View {
-        if hasBio {
+        if hasDetails {
             Button { showBio = true } label: {
                 HStack {
-                    Text(profile.bio).lineLimit(1)
+                    Text(profile.bio.isEmpty ? (profile.prompts.first?.answer ?? "") : profile.bio)
+                        .lineLimit(1)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right").font(.caption.bold())
                 }
@@ -583,10 +585,17 @@ struct DiscoveryProfileCard<Banner: View>: View {
             .padding(.bottom, VoiceBar.overlap + 9)
             .sheet(isPresented: $showBio) {
                 ScrollView {
-                    Text(profile.bio)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(24)
+                    VStack(alignment: .leading, spacing: 16) {
+                        if !profile.bio.isEmpty { Text(profile.bio) }
+                        ForEach(profile.prompts) { prompt in
+                            PromptCard(prompt: prompt)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(24)
                 }
+                .background(Color(hex: 0xF3FFF8))
+                .environment(\.colorScheme, .light)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }

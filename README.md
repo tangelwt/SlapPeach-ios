@@ -18,7 +18,7 @@ xcodegen generate
 
 ## What the app includes
 
-Sign up and sign in, 18+ age gate, voice intros, profile photos and prompts, swipe discovery, prompt likes with comments, likes you, match, chat, preferences, unmatch, block, report, the nightly local hour, and diamond-paid preference match （爱好对对碰）.
+Sign up and sign in, 18+ age gate, voice intros, profile photos, swipe discovery, prompt answers in revealed profile details, likes you, match, chat, preferences, unmatch, block, report, the nightly local hour, and diamond-paid preference match （爱好对对碰）.
 
 Haptics: slapping someone away plays a short tap. A successful match plays the peach jelly pattern. The iOS Simulator does not play these vibrations; a physical iPhone does. The app UI is Simplified Chinese.
 
@@ -35,6 +35,8 @@ plus the backend URL a phone build needs, is documented in
 
 ## Peach Drop and 24-hour Pass
 
-Tonight opens the live Peach Drop flow. Members can send a recording immediately, withdraw it, or report and block. The simulated pass lives under Me → Love Match. The archived Peach Lab preview and sample audio are excluded from both Xcode and XcodeGen targets. The bottle and ticket artwork in the asset catalog comes from the original Lab SVGs.
+Tonight opens the live Peach Drop flow. Consent is saved per account. Back and swipe-to-dismiss keep both consent and published recordings. The menu offers explicit revocation. Withdrawing today's bottle frees its slot for a new recording. Members can report and block from the listening card.
+
+The simulated pass lives under Me → Love Match. The archived Peach Lab preview and sample audio are excluded from both Xcode and XcodeGen targets. The bottle and ticket artwork in the asset catalog comes from the original Lab SVGs.
 
 See the [server guide](https://github.com/tangelwt/SlapPeach-backpack/blob/main/PEACH-LAB.md) for eligibility and rollout.

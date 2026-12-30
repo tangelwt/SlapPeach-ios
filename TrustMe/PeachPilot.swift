@@ -221,6 +221,8 @@ struct DropState: Decodable {
         let id, name: String
     }
     let joined, paused, canPost: Bool
+    let profileRequired: Bool?
+    let nextPostAt: String?
     let bottle: Bottle?
     let lastReportable: String?
     let mine: [Mine]
@@ -240,7 +242,7 @@ struct PeachDropEntry: View {
                     .background(Theme.peachGradient, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Peach Drop").font(.headline.bold())
-                    Text(words("Today in 15 seconds · Free pilot", "用 15 秒分享今天 · 免费内测"))
+                    Text(words("Send a voice bottle · Free", "投一瓶 15 秒的声音 · 免费"))
                         .font(.subheadline)
                 }
                 Spacer()
@@ -310,26 +312,25 @@ private struct PeachDropView: View {
                             }.peachIcePanel()
                         }
                         if let s = state {
-                            if s.paused {
+                            if s.profileRequired == true {
+                                Text(words("Complete your profile in Me, including a photo and voice intro, to send and listen.",
+                                           "请先到「我的」补齐资料、照片和语音介绍，再来发布和收听。")).font(.subheadline).peachIcePanel()
+                            } else if s.paused {
                                 Text(words("Sharing is paused. You can still withdraw or report.",
                                            "分发已暂停，仍可撤回或举报。")).font(.subheadline).peachIcePanel()
                             }
-                            if s.joined { contents(s) } else { consent(s) }
+                            if s.joined { contents(s) } else if !s.paused { consent }
                         } else if busy {
                             ProgressView().padding(42)
                         }
                     }
                     .padding(16)
                     .peachSurface()
-                    if let s = state, s.joined {
-                        if let last = s.lastReportable, last != s.bottle?.id {
-                            Button(words("Report last bottle", "举报刚才的瓶子")) {
-                                stopAudio()
-                                reportID = last
-                            }
+                    if let s = state, s.joined, let last = s.lastReportable, last != s.bottle?.id {
+                        Button(words("Report last bottle", "举报刚才的瓶子")) {
+                            stopAudio()
+                            reportID = last
                         }
-                        Button(words("Leave Peach Drop", "退出漂流瓶")) { confirmLeave = true }
-                            .foregroundStyle(Theme.lagoon)
                     }
                 }
                 .font(.system(.body, design: .rounded))
@@ -346,12 +347,26 @@ private struct PeachDropView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close") { dismiss() }
+                    Button(words("Back", "返回")) { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { run("state") } label: { Image(systemName: "arrow.clockwise") }
                         .accessibilityLabel(words("Refresh", "刷新"))
                         .disabled(busy || recorder.isRecording)
+                }
+                if state?.joined == true {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button(words("Revoke Peach Drop consent", "撤销漂流瓶授权"), role: .destructive) {
+                                stopAudio()
+                                confirmLeave = true
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel(words("Peach Drop settings", "漂流瓶设置"))
+                        .disabled(busy || recorder.isRecording)
+                    }
                 }
             }
         }
@@ -373,24 +388,54 @@ private struct PeachDropView: View {
         } message: { _ in
             Text(words("We’ll block contact, stop sharing this clip and send the report for review.", "将停止分发、隔离双方，并提交举报给人工复核。"))
         }
-        .alert(words("Leave Peach Drop?", "退出漂流瓶？"), isPresented: $confirmLeave) {
-            Button(words("Withdraw and leave", "撤回并退出"), role: .destructive) { run("leave") }
+        .alert(words("Revoke Peach Drop consent?", "撤销漂流瓶授权？"), isPresented: $confirmLeave) {
+            Button(words("Revoke consent", "确认撤销授权"), role: .destructive) { run("leave") }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(words("This withdraws all active bottles and cancels pending introductions. You’ll need to opt in again. To just close this page, tap Back.",
+                       "所有漂流中的瓶子都会撤回，待处理的认识请求会取消。下次使用需重新同意。只想关闭页面请点「返回」。"))
         }
         .alert(words("You matched! Open Match to chat.", "配对成功！去「匹配」聊天吧。"), isPresented: $matched) {
             Button("OK") { dismiss() }
         }
     }
 
-    private func consent(_ s: DropState) -> some View {
+    private var consent: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(words("One free bottle a day", "每天一瓶，免费"), systemImage: "water.waves").font(.headline)
+            Label(words("One free bottle a day", "每天一瓶，撤回后可重发"), systemImage: "water.waves").font(.headline)
             Text(words("Only adults who opt in and match each other’s preferences can listen. Your bottle starts floating as soon as you send it and expires after 24 hours. Reported audio can be held privately for review for up to 7 days.",
                        "仅双方自愿加入且偏好相符的成年人能收听。投出后立即漂流，24 小时后自动消失。被举报的录音可私下保留最多 7 天供复核。"))
-            Text(words("Your voice can be recognized or recorded. Don’t share a name, contact details or precise location. Leave at any time to withdraw your drops.", "声音可能被认出或录屏。请勿说出姓名、联系方式或具体位置。随时退出可撤回瓶子。"))
-            Button(words("Join Peach Drop", "同意并加入漂流瓶")) { run("join") }
-                .buttonStyle(PeachPill(primary: true)).disabled(s.paused)
+            Text(words("Your voice may be recognized or recorded. Keep names, contact details and precise locations private.",
+                       "声音可能被认出或录屏。请勿说出姓名、联系方式或具体位置。"))
+            Text(words("We’ll remember your choice on this account. You can revoke consent in the ••• menu.",
+                       "同意一次即可。返回时保留授权和已发布的瓶子，随时可在右上角「更多」撤销授权。"))
+                .font(.footnote)
+            Button(words("Agree and continue", "同意并继续")) { run("join") }
+                .buttonStyle(PeachPill(primary: true))
         }.peachIcePanel()
+    }
+
+    private var recordButton: some View {
+        Button {
+            panel = .record
+            record()
+        } label: {
+            Label(words("Record a bottle · 3–15s", "录一瓶 · 3–15 秒"), systemImage: "mic.fill")
+        }
+        .buttonStyle(PeachPill(primary: true))
+    }
+
+    private func postStatus(_ s: DropState) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if let next = PeachQuota.date(s.nextPostAt) {
+                Text(words("Next bottle at ", "下次可发布 ") + next.formatted(date: .abbreviated, time: .shortened))
+            } else {
+                Text(words("You’ve sent today’s bottle.", "今天已发布过一瓶。"))
+            }
+            if s.nextPostAt != nil, let latest = s.mine.first, latest.status == "live" || latest.status == "pending" {
+                Text(words("Withdraw today’s bottle to record a new one now.", "撤回今天的瓶子后，可立即重新录制并发布。"))
+            }
+        }.font(.footnote)
     }
 
     @ViewBuilder private func contents(_ s: DropState) -> some View {
@@ -401,7 +446,7 @@ private struct PeachDropView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Label(words("My bottle", "我的瓶子"), systemImage: "water.waves").font(.headline)
                     if mine.status == "live", let end = PeachQuota.date(mine.expiresAt) {
-                        Text(words("Afloat until ", "漂流至 ") + end.formatted(date: .abbreviated, time: .shortened))
+                        Text(words("Published · Afloat until ", "已发布 · 漂流至 ") + end.formatted(date: .abbreviated, time: .shortened))
                     } else {
                         Text(mine.status == "pending" ? words("Not shared yet.", "尚未分发。") :
                              words("Sharing stopped.", "已停止分发。"))
@@ -413,10 +458,12 @@ private struct PeachDropView: View {
                 }.peachIcePanel()
             }
             if !s.paused {
-                Button(words("Keep listening", "继续捞瓶子")) { panel = .browse }.buttonStyle(PeachPill(primary: true))
+                if s.canPost { recordButton } else { postStatus(s) }
+                Button(words("Keep listening", "继续捞瓶子")) { panel = .browse }.buttonStyle(PeachPill(primary: !s.canPost))
             }
         } else if !s.paused {
             VStack(alignment: .leading, spacing: 12) {
+                if s.canPost { recordButton }
                 if let b = s.bottle {
                     listenCard(b)
                 } else {
@@ -426,18 +473,10 @@ private struct PeachDropView: View {
                                    "先投一瓶自己的声音，或者晚点再来听听。")).font(.subheadline)
                     }
                 }
-                if s.canPost {
-                    Button(words("Record a drop · 15s", "录一瓶 · 15 秒")) {
-                        stopAudio()
-                        panel = .record
-                        record()
-                    }.buttonStyle(PeachPill(primary: true))
-                }
+                if !s.canPost { postStatus(s) }
                 if !s.mine.isEmpty {
                     Button(words("My bottle", "查看我的瓶子")) { stopAudio(); panel = .mine }
                         .buttonStyle(PeachPill(primary: !s.canPost))
-                } else if !s.canPost {
-                    Text(words("You used today’s bottle. Come back tomorrow.", "今天已投过一瓶，明天再来。")).font(.footnote)
                 }
             }.peachIcePanel()
         }
@@ -514,7 +553,7 @@ private struct PeachDropView: View {
                 if recorder.seconds < 3 {
                     Text(words("Too short. Record at least 3 seconds.", "这段太短，请重新录满 3 秒。")).font(.footnote)
                 }
-                Button(words("Send bottle", "投出漂流瓶")) { run("submit") }
+                Button(words("Publish bottle", "发布漂流瓶")) { run("submit") }
                     .buttonStyle(PeachPill(primary: true)).disabled(recorder.seconds < 3)
             } else {
                 Button { record() } label: {
@@ -608,6 +647,11 @@ private struct PeachDropView: View {
                 guard shown else { return }
                 let clip = result.audio
                 result.audio = nil
+                if action == "leave" {
+                    clearDraft()
+                    dismiss()
+                    return
+                }
                 if result.bottle?.id != state?.bottle?.id { heardID = nil }
                 state = result
                 if action == "submit" || !result.joined || result.paused || !result.canPost { clearDraft() }

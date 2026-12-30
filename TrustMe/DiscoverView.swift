@@ -5,42 +5,18 @@ struct DiscoverHubView: View {
     let showTonight: () -> Void
     var onOpenMatches: () -> Void = {}
     @EnvironmentObject private var session: SessionStore
-    @State private var showPrompts = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: Theme.pageSectionSpacing) {
-                HStack(spacing: 9) {
-                    SlapPeachWordmark(tagline: "flirt a little.", style: .discover)
-                    Spacer(minLength: 0)
-                    Button {
-                        showPrompts.toggle()
-                    } label: {
-                        Label(LocalizedStringKey(showPrompts ? "Swipe" : "Prompts"),
-                              systemImage: showPrompts ? "rectangle.stack" : "quote.bubble.fill")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 12)
-                            .frame(height: 36)
-                            .jellyPill(tone: .frosted)
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityIdentifier("discover.mode")
-                }
-                .buttonStyle(.plain)
-                .frame(height: Theme.pageHeaderHeight)
-                .padding(.horizontal, 18)
-                .padding(.top, Theme.pageTopPadding)
-                Group {
-                    if showPrompts {
-                        PromptsDiscoverView()
-                    } else {
-                        DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight, onOpenMatches: onOpenMatches)
-                    }
-                }
-                .id(session.me?.preferences)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SlapPeachWordmark(tagline: "flirt a little.", style: .discover)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: Theme.pageHeaderHeight)
+                    .padding(.horizontal, 18)
+                    .padding(.top, Theme.pageTopPadding)
+                DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight, onOpenMatches: onOpenMatches)
+                    .id(session.me?.preferences)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(ScreenBackground(page: .discover))
             .toolbar(.hidden, for: .navigationBar)
