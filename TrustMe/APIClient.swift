@@ -322,7 +322,20 @@ final class APIClient {
     }
 
     func mass(_ action: String, _ fields: [String: Any] = [:]) async throws -> MassState {
-        try await massResponse(action, fields)
+        guard let session = token else { throw APIClientError.sessionExpired }
+        let response: MassState = try await massResponse(action, fields)
+        guard token == session else { throw APIClientError.sessionExpired }
+        return response
+    }
+
+    func massThread(_ room: String, before: String?) async throws -> MassThreadPage {
+        guard let session = token else { throw APIClientError.sessionExpired }
+        var fields: [String: Any] = ["room": room]
+        if let before { fields["before"] = before }
+        let page: MassThreadPage = try await massResponse("thread", fields)
+        try Task.checkCancellation()
+        guard token == session else { throw APIClientError.sessionExpired }
+        return page
     }
 
     // A scene response is never applied as MassState.

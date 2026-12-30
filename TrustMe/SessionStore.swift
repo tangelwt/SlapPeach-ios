@@ -384,6 +384,7 @@ final class SessionStore: ObservableObject {
         me = nil
         APIClient.shared.token = nil
         restoreError = nil
+        PendingMassKey.clear()
         LoginKeychain.delete()
         PhotoDiskCache.shared.clear()
         LocationManager.shared.reset()
@@ -429,5 +430,52 @@ private enum LoginKeychain {
 
     static func delete() {
         SecItemDelete(query as CFDictionary)
+    }
+}
+
+// This is a device-local draft, never a second copy in preferences or cloud backup.
+// Match the authenticated owner's current issuance before ever displaying it.
+struct PendingMassKey: Codable {
+    let owner: String
+    let issuance: String
+    let deadline: Double
+    let value: String
+
+    private static var query: [String: Any] {
+        var item = LoginKeychain.query
+        item[kSecAttrAccount as String] = "slappeach.mass.pending"
+        return item
+    }
+
+    static func clear() {
+        SecItemDelete(query as CFDictionary)
+    }
+
+    func save() -> Bool {
+        guard let data = try? JSONEncoder().encode(self) else { return false }
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+        if status != errSecItemNotFound { return status == errSecSuccess }
+        let item = Self.query.merging(attributes) { _, new in new }
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func restore(owner: String, issuance: String) -> String? {
+        var request = query
+        request[kSecReturnData as String] = true
+        request[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        guard let draft = try? JSONDecoder().decode(Self.self, from: data),
+              draft.owner == owner, draft.issuance == issuance,
+              draft.deadline > Date().timeIntervalSince1970 * 1000 else {
+            clear()
+            return nil
+        }
+        return draft.value
     }
 }
