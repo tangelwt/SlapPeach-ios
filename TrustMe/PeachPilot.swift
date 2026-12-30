@@ -5,7 +5,7 @@ private func words(_ en: String, _ zh: String) -> String {
     Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? zh : en
 }
 
-// Both features reuse the original Lab artwork, with native actions and live data.
+// Common glass surface for the pass and the voice bottle.
 private struct PeachSurface: View {
     let ticket: Bool
 
@@ -277,7 +277,8 @@ private struct PeachDropView: View {
     @State private var progress = 0.0
     @State private var playingID: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var floating = false
+    @State private var sentAt: Date?
+    @State private var scroll = ScrollPosition(edge: .top)
 
     private var artwork: some View {
         VStack(spacing: 5) {
@@ -287,16 +288,12 @@ private struct PeachDropView: View {
                 .accessibilityAddTraits(.isHeader)
             Text(words("A little piece of someone’s day.", "捞起一段声音，听见别人的今天。"))
                 .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-            Image("PeachDropBottle")
-                .resizable().scaledToFit().frame(maxWidth: 310, maxHeight: 215)
-                .shadow(color: Theme.lagoon.opacity(0.23), radius: 7, y: 8)
-                .offset(y: floating && !reduceMotion ? -4 : 2)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 3).repeatForever(autoreverses: true), value: floating)
-                .padding(.top, 7).accessibilityHidden(true)
+            DropShore(bottleID: panel == .browse ? state?.bottle?.id : nil,
+                      sentAt: sentAt, sounding: recorder.isRecording || playing != nil)
+                .padding(.top, 7)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 12)
-        .onAppear { floating = true }
     }
 
     var body: some View {
@@ -340,6 +337,10 @@ private struct PeachDropView: View {
                 .overlay(alignment: .topTrailing) {
                     if busy, state != nil { ProgressView().tint(Theme.lagoon).padding(28) }
                 }
+            }
+            .scrollPosition($scroll)
+            .onChange(of: panel) { _, next in
+                if next != .mine { sentAt = nil }
             }
             .background(LinearGradient(colors: [Color(hex: 0xC2FFF2), Color(hex: 0xF3FFF8), Color(hex: 0xB9F3EF)],
                                        startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
@@ -608,18 +609,19 @@ private struct PeachDropView: View {
         try AVAudioSession.sharedInstance().setActive(true)
         guard audio.play() else { throw APIClientError.invalidResponse }
         playing = audio
-        guard let id else { return }
         playingID = id
         playbackTask = Task { @MainActor in
             var heard = 0.0
             while !Task.isCancelled, audio.isPlaying {
-                heard = max(heard, audio.currentTime)
-                progress = min(1, heard / audio.duration)
-                if heard >= 3 { heardID = id }
+                if let id {
+                    heard = max(heard, audio.currentTime)
+                    progress = min(1, heard / audio.duration)
+                    if heard >= 3 { heardID = id }
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             guard !Task.isCancelled else { return }
-            if heard >= audio.duration - 0.15 { heardID = id }
+            if let id, heard >= audio.duration - 0.15 { heardID = id }
             playingID = nil
             progress = 0
             playing = nil
@@ -657,6 +659,12 @@ private struct PeachDropView: View {
                 if action == "submit" || !result.joined || result.paused || !result.canPost { clearDraft() }
                 if action == "submit" && !result.mine.isEmpty {
                     panel = .mine
+                    if result.mine.first?.status == "live" {
+                        sentAt = Date()
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) {
+                            scroll.scrollTo(edge: .top)
+                        }
+                    }
                 } else if action == "withdraw" || !result.joined || result.paused ||
                             (panel == .mine && result.mine.isEmpty) || (panel == .record && !result.canPost) {
                     panel = .browse
