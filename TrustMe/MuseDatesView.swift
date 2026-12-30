@@ -1117,6 +1117,7 @@ struct MassRoom: Decodable, Identifiable {
     let invited, live, myTurn, both, reported: Bool
     let approvedCost: Int
     let turns: [MassTurn]
+    var previousTurns: [MassTurn]? = nil
     let created, expires: Double
     let lastPeerAt: Double?
     let bothRecent: Bool
@@ -1458,12 +1459,12 @@ struct MuseDatesView: View {
         if s.room == nil {
             ForEach(s.incoming, id: \.room) { invite in
                 VStack(spacing: 10) {
-                    Text(copyForLocale("\(invite.name) wants a brand-new chat", "\(invite.name) 想重新聊一场")).font(.headline)
+                    Text(copyForLocale("\(invite.name) wants a brand-new chat", "\(invite.name) 想接着上次聊")).font(.headline)
                     Text(s.massInviteQuotaAvailable
-                         ? copyForLocale("A fresh conversation, not a continuation. Only if you agree; counts as one free invitation.",
-                                         "这是重新开一场新对话，不是接着上次聊。同意后才开聊，占用一次免费受邀名额。")
-                         : copyForLocale("A fresh conversation, not a continuation. Today's free invitation slots are used up, so it cannot be accepted for free right now.",
-                                         "这是重新开一场新对话，不是接着上次聊。今日免费受邀名额已用完，暂时不能免费接受。"))
+                         ? copyForLocale("Continues from your last chat together. Only if you agree; counts as one free invitation.",
+                                         "接着上次的对话继续聊。同意后才开聊，占用一次免费受邀名额。")
+                         : copyForLocale("Continues from your last chat together. Today's free invitation slots are used up, so it cannot be accepted for free right now.",
+                                         "接着上次的对话继续聊。今日免费受邀名额已用完，暂时不能免费接受。"))
                         .font(.caption).multilineTextAlignment(.center)
                     Text(Date(timeIntervalSince1970: invite.expires / 1000), style: .timer).font(.caption.monospacedDigit())
                     HStack {
@@ -1471,7 +1472,7 @@ struct MuseDatesView: View {
                             Task { await perform("reopen", ["room":invite.room,"choice":"decline"]) }
                         }.buttonStyle(.jelly)
                         if s.massInviteQuotaAvailable {
-                            Button(copyForLocale("Accept · Free", "同意重新聊一场 · 免费")) {
+                            Button(copyForLocale("Accept · Free", "同意续聊 · 免费")) {
                                 Task { await perform("reopen", ["room":invite.room,"choice":"accept"]) }
                             }.buttonStyle(.jellyPrimary)
                         }
@@ -1706,9 +1707,9 @@ struct MuseDatesView: View {
         case .incoming:
             return s.massInviteQuotaAvailable
                 ? copyForLocale("Wants a brand-new chat · waiting for your answer",
-                                "想重新聊一场 · 待你接受")
+                                "想接着上次聊 · 待你接受")
                 : copyForLocale("Wants a brand-new chat · today's free slots are used up",
-                                "想重新聊一场 · 今日免费名额已用完")
+                                "想接着上次聊 · 今日免费名额已用完")
         case .available:
             return friend.isInterrupted
                 ? copyForLocale("Last chat timed out · can ask for a brand-new chat",
@@ -1744,10 +1745,10 @@ struct MuseDatesView: View {
                         }.font(.footnote)
                     }
                     Text(friend.isInterrupted
-                         ? copyForLocale("The last chat timed out before it finished. Asking again starts a brand-new chat from scratch — it does not continue the old one — and it is free.",
-                                         "上次聊天超时未聊完。再次申请是重新聊一场、从头开始，不会接着上次的聊，申请免费。")
-                         : copyForLocale("Your AIs chatted before and a private report is in Dates. Asking again starts a brand-new conversation, free, only if they agree; new-friend matching keeps priority.",
-                                         "你们的 AI 之前聊过，私人报告在 Dates 里。再次申请是重新聊一场新对话，免费，对方同意后才开聊；新朋友配对仍然优先。"))
+                         ? copyForLocale("The last chat timed out before it finished. Asking again continues from that chat, and it is free.",
+                                         "上次聊天超时未聊完。再次申请会带上上次对话接着聊，申请免费。")
+                         : copyForLocale("Your AIs chatted before and a private report is in Dates. Asking again continues from that chat, free, only if they agree; new-friend matching keeps priority.",
+                                         "你们的 AI 之前聊过，私人报告在 Dates 里。再次申请会接着上次聊，免费，对方同意后才开聊；新朋友配对仍然优先。"))
                         .font(.footnote)
                 }
             }
@@ -1765,7 +1766,7 @@ struct MuseDatesView: View {
                     Button {
                         resumeReconnect(friend)
                     } label: {
-                        Label(copyForLocale("Accept · Free", "同意重新聊一场 · 免费"),
+                        Label(copyForLocale("Accept · Free", "同意续聊 · 免费"),
                               systemImage: "bubble.left.and.bubble.right.fill")
                             .frame(maxWidth: .infinity)
                     }.buttonStyle(.jellyPrimary)
@@ -1929,6 +1930,13 @@ struct MuseDatesView: View {
                     Label(copyForLocale("Waiting for private reports", "等待私人报告"), systemImage: "lock.fill")
                         .font(.headline)
                 }
+                if let previous = room.previousTurns, !previous.isEmpty {
+                    DisclosureGroup(copyForLocale("Previous chat with this AI", "和这位 AI 的上次对话")) {
+                        MassDialogue(turns: previous)
+                    }.font(.caption.bold()).tint(Theme.ink)
+                    Text(copyForLocale("Continuing from last time — your AIs can see that chat too.", "接着上次继续聊，双方 AI 也能看到上次的对话。"))
+                        .font(.caption).multilineTextAlignment(.center)
+                }
                 if room.turns.count > 4 {
                     DisclosureGroup(copyForLocale("Earlier messages", "查看前面的对话")) {
                         MassDialogue(turns: Array(room.turns.dropLast(4)))
@@ -1974,7 +1982,7 @@ struct MuseDatesView: View {
                     Text(timerInterval: Date(timeIntervalSince1970: room.created / 1000)...Date(timeIntervalSince1970: room.expires / 1000), countsDown:true)
                 }
             }.font(.footnote.weight(.semibold)).massPanel()
-            Text(copyForLocale("An unanswered chat expires after 24 hours. No charge. Afterwards you can ask for a brand-new chat — it will not continue this one.", "发起后 24 小时仍未完成会自动超时结束，不收费。之后可申请重新聊一场，不会接着这场聊。"))
+            Text(copyForLocale("An unanswered chat expires after 24 hours. No charge. Afterwards you can ask to reconnect, continuing from this chat.", "发起后 24 小时仍未完成会自动超时结束，不收费。之后可申请续聊，会带上这场的对话接着聊。"))
                 .font(.caption.bold()).padding(9).jellyPill(tone: .frosted)
             Button(copyForLocale("End chat", "结束本次聊天")) { prompt = .stop }.buttonStyle(.jelly)
         }
