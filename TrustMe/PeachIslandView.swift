@@ -1,0 +1,101 @@
+import SwiftUI
+import WebKit
+
+private var chinese: Bool {
+    Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
+}
+
+struct IslandPreview: View {
+    let town: TownCapability
+    @Environment(\.dismiss) private var dismiss
+    @State private var document: String?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x99EEE0).ignoresSafeArea()
+            if let document {
+                IslandWebView(document: document) { self.document = nil; failed = true }
+                    .ignoresSafeArea()
+            } else if failed {
+                VStack(spacing: 14) {
+                    Text(verbatim: chinese ? "暂时无法登岛。" : "Couldn’t open the island.")
+                    Button(chinese ? "重试" : "Try again") { attempt += 1 }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else {
+                ProgressView(chinese ? "正在登岛…" : "Loading Peach Island…")
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.body.bold()).foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44).background(.white.opacity(0.95), in: Circle())
+            }
+            .accessibilityLabel(chinese ? "关闭" : "Close")
+            .padding(14)
+        }
+        .environment(\.colorScheme, .light)
+        .task(id: attempt) {
+            failed = false
+            do {
+                let scene = try await APIClient.shared.openIsland(town)
+                let data = try JSONEncoder().encode(scene)
+                guard let url = Bundle.main.url(forResource: "PeachIsland", withExtension: "html") else {
+                    throw APIClientError.invalidResponse
+                }
+                let html = try String(contentsOf: url, encoding: .utf8)
+                try Task.checkCancellation()
+                // Only validated ASCII scene fields enter the bundled renderer.
+                // The web view never sees cookies, the app session or an AI key.
+                let lang = chinese ? "zh" : "en"
+                let boot = "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));"
+                document = html.replacingOccurrences(of: "<script>", with: "<script>" + boot)
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
+private struct IslandWebView: UIViewRepresentable {
+    let document: String
+    let onFailure: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onFailure) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.scrollView.isScrollEnabled = false
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.allowsLinkPreview = false
+        view.isOpaque = false
+        view.loadHTMLString(document, baseURL: nil)
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
+
+    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+        view.navigationDelegate = nil
+        view.stopLoading()
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        let onFailure: () -> Void
+        init(_ onFailure: @escaping () -> Void) { self.onFailure = onFailure }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { onFailure() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { onFailure() }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onFailure() }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            let local = action.request.url == nil || action.request.url?.scheme == "about"
+            decisionHandler(local && action.navigationType == .other ? .allow : .cancel)
+        }
+    }
+}

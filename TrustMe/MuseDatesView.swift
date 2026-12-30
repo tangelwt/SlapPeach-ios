@@ -4,7 +4,7 @@ import UIKit
 // The connector uses a separate credential. Never put the app session in a
 // link or hand the app's credentials, profile or message history to an AI.
 struct MassState: Decodable {
-    // Optional compatibility marker only. No town entry or background load.
+    // Older servers omit this. Island assets are loaded only on explicit entry.
     let town: TownCapability?
     var eligible: Bool
     let seed, connected, pending, enabled: Bool
@@ -1175,6 +1175,7 @@ struct MuseDatesView: View {
     @State private var profileEdit: IntroEdit?
     @State private var showLog = false
     @State private var showingConsent = false
+    @State private var showingIsland = false
     @State private var reconnecting = false
     @State private var showProfileIncomplete = false
     @State private var inviteChoice = 1
@@ -1194,7 +1195,7 @@ struct MuseDatesView: View {
     @State private var showIconLockNotice = false
 
     private var watchingID: String? {
-        guard visible, phase == .active, page == .live, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
+        guard visible, phase == .active, page == .live, !showingIsland, !rules, !showLog, profileEdit == nil, !showingConsent, prompt == nil, voice == nil,
               let room = state?.room, room.live else { return nil }
         return room.id
     }
@@ -1203,7 +1204,7 @@ struct MuseDatesView: View {
             ?? copyForLocale("Complete your profile first", "先补齐资料再开始交友")
     }
     private var pollID: String {
-        guard visible, phase == .active, !rules, !showLog, profileEdit == nil, !showingConsent, voice == nil else { return "" }
+        guard visible, phase == .active, !showingIsland, !rules, !showLog, profileEdit == nil, !showingConsent, voice == nil else { return "" }
         return watchingID ?? page.rawValue
     }
 
@@ -1222,7 +1223,13 @@ struct MuseDatesView: View {
                     if let state {
                         switch page {
                         case .live: live(state)
-                        case .dates: dates(state)
+                        case .dates:
+                            if islandTown != nil {
+                                Button { page = .ai } label: {
+                                    Label(copyForLocale("Back to My AI", "返回我的 AI"), systemImage: "chevron.left")
+                                }.buttonStyle(.jelly)
+                            }
+                            dates(state)
                         case .ai: settings(state)
                         }
                     } else if error == nil {
@@ -1371,37 +1378,57 @@ struct MuseDatesView: View {
         switch tab {
         case .ai: return state.proposal != nil || state.massConnectionAttention
             || state.massActivityStatus == .connectionInvalid
+            || (islandTown != nil && state.dates.contains { $0.decision == nil })
         case .live: return !state.incoming.isEmpty || state.room != nil
             || state.massHasReconnectFriend
         case .dates: return state.dates.contains(where: { $0.decision == nil })
         }
     }
 
+    private var islandTown: TownCapability? {
+        guard let state, !state.seed, let town = state.town, town.islandPreview else { return nil }
+        return town
+    }
+
     private var tabs: some View {
         HStack(spacing: 3) {
-            ForEach(MassPage.allCases, id: \.self) { tab in
-                let chosen = tab == page
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { page = tab }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: tab == .live ? "waveform" : (tab == .dates ? "heart.text.square.fill" : "sparkles"))
-                        Text(verbatim: tab.rawValue)
-                        if hasUpdates(tab) {
-                            Circle().fill(chosen ? Color.white : Theme.cherry).frame(width: 7, height: 7)
-                        }
-                    }
-                    .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
-                    .foregroundStyle(chosen ? Color.white : Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-                    .background { if chosen { JellyGel(shape: Capsule(), rim: 1.7) } }
-                    .contentShape(Capsule())
+            massTab(.live, icon: "waveform")
+            if let town = islandTown {
+                Button { showingIsland = true } label: {
+                    Label(copyForLocale("Space", "空间"), systemImage: "cube.fill")
+                        .font(.subheadline.bold()).foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity, minHeight: 40).contentShape(Capsule())
                 }
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-                .accessibilityIdentifier("mass." + tab.rawValue)
+                .accessibilityIdentifier("mass.Space")
+                .fullScreenCover(isPresented: $showingIsland) { IslandPreview(town: town) }
+            } else {
+                massTab(.dates, icon: "heart.text.square.fill")
             }
+            massTab(.ai, icon: "sparkles")
         }
         .padding(4).jellyPill(tone: .frosted).padding(.horizontal, 17)
+    }
+
+    private func massTab(_ tab: MassPage, icon: String) -> some View {
+        let chosen = tab == page || (tab == .ai && page == .dates && islandTown != nil)
+        return Button {
+            withAnimation(.easeOut(duration: 0.2)) { page = tab }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                Text(verbatim: tab.rawValue)
+                if hasUpdates(tab) {
+                    Circle().fill(chosen ? Color.white : Theme.cherry).frame(width: 7, height: 7)
+                }
+            }
+            .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+            .foregroundStyle(chosen ? Color.white : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 40)
+            .background { if chosen { JellyGel(shape: Capsule(), rim: 1.7) } }
+            .contentShape(Capsule())
+        }
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("mass." + tab.rawValue)
     }
 
     @ViewBuilder private func live(_ s: MassState) -> some View {
@@ -2065,6 +2092,19 @@ struct MuseDatesView: View {
     }
 
     @ViewBuilder private func settings(_ s: MassState) -> some View {
+        if islandTown != nil {
+            Button { page = .dates } label: {
+                HStack(spacing: 10) {
+                    Label("Dates", systemImage: "heart.text.square.fill").font(.headline)
+                    Text(copyForLocale("Private reports", "私人报告")).font(.subheadline)
+                    Spacer()
+                    if hasUpdates(.dates) { Circle().fill(Theme.cherry).frame(width: 8, height: 8) }
+                    Image(systemName: "chevron.right").font(.footnote.bold())
+                }.frame(maxWidth: .infinity).massPanel(14)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("mass.Dates")
+        }
         VStack(spacing: 11) {
             MusePortrait(mine: true, diameter: 86, peach: true)
                 .overlay(alignment: .bottomTrailing) { MassBadge(name: s.icon, size: 32) }
@@ -2379,7 +2419,7 @@ struct MuseDatesView: View {
     }
 
     private func presentIntroIfNeeded() {
-        guard visible, tabIsActive, phase == .active, !reviewedIntro,
+        guard visible, tabIsActive, phase == .active, !showingIsland, !reviewedIntro,
               let s = state, !s.seed, !rules, !showLog, !showingConsent,
               !showProfileIncomplete, profileEdit == nil, voice == nil, prompt == nil else { return }
         reviewedIntro = true

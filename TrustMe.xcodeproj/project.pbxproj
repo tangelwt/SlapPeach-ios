@@ -10,7 +10,9 @@
 		041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* MuseDatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */; };
 		29DE34D862A24C659EFE9F22 /* TownScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DA6DE8522A540F4B9E8ECDA /* TownScene.swift */; };
+		D9533124CF948B5688E70144 /* PeachIslandView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 082C6DBBA17ABC3624F7535E /* PeachIslandView.swift */; };
 		09B99B06633F26654A79E6A7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */; };
+		6BE84D534DB91A2B59088F20 /* PeachIsland.html in Resources */ = {isa = PBXBuildFile; fileRef = 489444593A03AC948AB1AD15 /* PeachIsland.html */; };
 		0A14CAD2E15E19D00403114E /* TonightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC4E4FC70DCD03DEDC70920A /* TonightView.swift */; };
 		1F7823CD8D29E48B6EBCD890 /* VoiceSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEB6ED93AB54CB16014C1904 /* VoiceSupport.swift */; };
 		3E7CEEC98C873609F6A84FE6 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E7976CEE1D8A2682DD040D2 /* SessionStore.swift */; };
@@ -49,6 +51,7 @@
 		8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PromptsDiscoverView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuseDatesView.swift; sourceTree = "<group>"; };
 		3DA6DE8522A540F4B9E8ECDA /* TownScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TownScene.swift; sourceTree = "<group>"; };
+		082C6DBBA17ABC3624F7535E /* PeachIslandView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeachIslandView.swift; sourceTree = "<group>"; };
 		8EDEF9E15294374DE1321686 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		9E157DC280EC9CF3E1CAA812 /* AuthViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthViews.swift; sourceTree = "<group>"; };
 		9E7976CEE1D8A2682DD040D2 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
@@ -65,6 +68,7 @@
 		AA51C0DE2026122800000001 /* TrustMe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TrustMe.entitlements; sourceTree = "<group>"; };
 		EEB6ED93AB54CB16014C1904 /* VoiceSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSupport.swift; sourceTree = "<group>"; };
 		F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		489444593A03AC948AB1AD15 /* PeachIsland.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = PeachIsland.html; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF05 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55FF06 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -110,6 +114,7 @@
 			children = (
 				5B5CA434504F4C1D3050EAB2 /* APIClient.swift */,
 				F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */,
+				489444593A03AC948AB1AD15 /* PeachIsland.html */,
 				9E157DC280EC9CF3E1CAA812 /* AuthViews.swift */,
 				06B1CDF8E9EC51406ADDC665 /* Components.swift */,
 				8877F919E6F3DABCF73064DE /* DiscoverView.swift */,
@@ -131,6 +136,7 @@
 				8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */,
 				A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */,
 				3DA6DE8522A540F4B9E8ECDA /* TownScene.swift */,
+				082C6DBBA17ABC3624F7535E /* PeachIslandView.swift */,
 				C25BFD1572F179BD01502CF1 /* RootView.swift */,
 				9E7976CEE1D8A2682DD040D2 /* SessionStore.swift */,
 				2F83ED3D5A8DC40641175FFA /* Theme.swift */,
@@ -199,6 +205,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				09B99B06633F26654A79E6A7 /* Assets.xcassets in Resources */,
+				6BE84D534DB91A2B59088F20 /* PeachIsland.html in Resources */,
 				AA11BB22CC33DD44EE55FF01 /* Localizable.strings in Resources */,
 				AA11BB22CC33DD44EE55FF03 /* InfoPlist.strings in Resources */,
 			);
@@ -229,6 +236,7 @@
 				041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* MuseDatesView.swift in Sources */,
 				29DE34D862A24C659EFE9F22 /* TownScene.swift in Sources */,
+				D9533124CF948B5688E70144 /* PeachIslandView.swift in Sources */,
 				5F7479FE41AA40DCAEE9D02A /* RootView.swift in Sources */,
 				3E7CEEC98C873609F6A84FE6 /* SessionStore.swift in Sources */,
 				6239525F40C5F4F8B0003E28 /* Theme.swift in Sources */,

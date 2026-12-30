@@ -3,18 +3,21 @@ import Foundation
 // See SlapPeach-backpack/peach-town/README.md. Optional features must not
 // prevent the rest of an M ass response from decoding on older clients.
 struct TownCapability: Decodable {
-    private enum CodingKeys: String, CodingKey { case version, available, sceneVersion }
+    private enum CodingKeys: String, CodingKey { case version, available, sceneVersion, preview }
     let supportsScenes: Bool
+    let islandPreview: Bool
 
     init(from decoder: Decoder) throws {
         guard let fields = try? decoder.container(keyedBy: CodingKeys.self) else {
             supportsScenes = false
+            islandPreview = false
             return
         }
         let version = try? fields.decode(Int.self, forKey: .version)
         let available = try? fields.decode(Bool.self, forKey: .available)
         let sceneVersion = try? fields.decode(Int.self, forKey: .sceneVersion)
         supportsScenes = available == true && version == 1 && sceneVersion == 1
+        islandPreview = supportsScenes && (try? fields.decode(Bool.self, forKey: .preview)) == true
     }
 
     static func validReference(_ value: String) -> Bool {
@@ -28,8 +31,8 @@ struct TownCapability: Decodable {
 }
 
 // Only visual data. Resolve asset IDs through the local catalog, never a URL.
-struct TownScene: Decodable {
-    struct Node: Decodable, Equatable {
+struct TownScene: Codable {
+    struct Node: Codable, Equatable {
         let id, assetId: String
         let x, y, elevationCm, rotation: Int
         let focusable: Bool

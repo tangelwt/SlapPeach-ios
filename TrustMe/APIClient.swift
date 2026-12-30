@@ -325,7 +325,19 @@ final class APIClient {
         try await massResponse(action, fields)
     }
 
-    // Reserved for an owner opening a place. Never use a scene response as MassState.
+    // A scene response is never applied as MassState.
+    func openIsland(_ town: TownCapability) async throws -> TownScene {
+        struct Entry: Decodable { let placeRef: String }
+        guard town.islandPreview, let session = token else { throw APIClientError.invalidResponse }
+        let entry: Entry = try await massResponse("town_open", ["townVersion": 1])
+        try Task.checkCancellation()
+        guard token == session,
+              let camera = try await townScene(town, placeRef: entry.placeRef),
+              let frame = camera.frame(), frame.scene.environmentId == "peach_island",
+              token == session else { throw APIClientError.invalidResponse }
+        return frame.scene
+    }
+
     func townScene(_ town: TownCapability?, placeRef: String) async throws -> TownCamera? {
         guard let fields = town?.sceneFields(placeRef: placeRef), let session = token else { return nil }
         let scene: TownScene = try await massResponse("town_scene", fields)
