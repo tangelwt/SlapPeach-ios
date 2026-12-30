@@ -4,12 +4,7 @@ import UIKit
 // The connector uses a separate credential. Never put the app session in a
 // link or hand the app's credentials, profile or message history to an AI.
 struct MassState: Decodable {
-    // Compatibility only. No view, background polling, or town consent yet.
-    // See SlapPeach-backpack/peach-town/README.md before adding an entry.
-    struct TownCapability: Decodable {
-        let version: Int
-        let available: Bool
-    }
+    // Optional compatibility marker only. No town entry or background load.
     let town: TownCapability?
     var eligible: Bool
     let seed, connected, pending, enabled: Bool

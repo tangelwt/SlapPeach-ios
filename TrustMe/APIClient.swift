@@ -322,6 +322,18 @@ final class APIClient {
     }
 
     func mass(_ action: String, _ fields: [String: Any] = [:]) async throws -> MassState {
+        try await massResponse(action, fields)
+    }
+
+    // Reserved for an owner opening a place. Never use a scene response as MassState.
+    func townScene(_ town: TownCapability?, placeRef: String) async throws -> TownCamera? {
+        guard let fields = town?.sceneFields(placeRef: placeRef), let session = token else { return nil }
+        let scene: TownScene = try await massResponse("town_scene", fields)
+        guard token == session else { return nil }
+        return TownCamera(scene: scene, placeRef: placeRef)
+    }
+
+    private func massResponse<T: Decodable>(_ action: String, _ fields: [String: Any]) async throws -> T {
         var body = fields
         body["action"] = action
         body["version"] = 2
