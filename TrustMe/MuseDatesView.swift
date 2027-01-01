@@ -3468,7 +3468,7 @@ private struct IslandLifePanel: View {
         case "cafe": return copyForLocale("Café", "咖啡馆")
         case "garden": return copyForLocale("Garden", "花园")
         case "plaza": return copyForLocale("Peach Plaza", "桃子广场")
-        case "pier": return copyForLocale("Pier", "码头")
+        case "pier": return copyForLocale("Harbor", "海湾港口")
         default: return copyForLocale("Off island", "未登岛")
         }
     }
