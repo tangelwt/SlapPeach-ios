@@ -1495,7 +1495,13 @@ struct MuseDatesView: View {
         .onChange(of: watchingID) { old, new in
             if old != new { leave(old) }
         }
-        .task { if !tabIsActive && state == nil { await refresh() } }
+        .task {
+            if state == nil, let cached: (value: MassState, savedAt: Date) =
+                AppSnapshots.shared.read(.mass, for: session.me) {
+                state = cached.value
+            }
+            if !tabIsActive && phase == .active { await refresh() }
+        }
         .task(id: state?.keyIssuance) {
             // Local expiry still applies when a failed network poll cannot update the card.
             guard let issuance = state?.keyIssuance, let deadline = state?.keyVerifyBy,

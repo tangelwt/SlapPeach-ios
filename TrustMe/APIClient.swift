@@ -190,8 +190,9 @@ final class APIClient {
         ])
     }
 
-    func session(locationPending: Bool = false) async throws -> SessionResponse {
-        try await get(locationPending ? "/session?locationPending=1" : "/session")
+    func session(locationPending: Bool = false, prefetch: Bool = false) async throws -> SessionResponse {
+        if prefetch { return try await get("/prefetch/session") }
+        return try await get(locationPending ? "/session?locationPending=1" : "/session")
     }
 
     // Playback has already downloaded the intro using the current session.
@@ -237,11 +238,20 @@ final class APIClient {
         if let comment, !comment.isEmpty { body["comment"] = comment }
         if let targetType { body["targetType"] = targetType }
         if let targetId { body["targetId"] = targetId }
-        return try await post("/discover/\(userId)/like", body: body)
+        let login = token
+        let response: LikeResponse = try await post("/discover/\(userId)/like", body: body)
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.removePerson(userId) }
+        }
+        return response
     }
 
     func pass(userId: String) async throws {
+        let login = token
         let _: OkResponse = try await post("/discover/\(userId)/pass", body: [:] as [String: String])
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.removePerson(userId) }
+        }
     }
 
     func likes() async throws -> [IncomingLike] {
@@ -254,7 +264,8 @@ final class APIClient {
         return response.matches
     }
 
-    func chat(matchId: String, after: String?) async throws -> ChatResponse {
+    func chat(matchId: String, after: String?, recent: Bool = false) async throws -> ChatResponse {
+        if recent { return try await get("/prefetch/matches/\(matchId)/messages") }
         let query = after.map { "?after=\($0)" } ?? ""
         return try await get("/matches/\(matchId)/messages\(query)")
     }
@@ -264,8 +275,12 @@ final class APIClient {
     }
 
     func deleteMessage(matchId: String, messageId: String) async throws {
+        let login = token
         let _: EmptyResponse = try await send(
             path: "/matches/\(matchId)/messages/\(messageId)", method: "DELETE", body: nil)
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.invalidate(.chat(matchId), .matches) }
+        }
     }
 
     func sendMessage(matchId: String, body: String) async throws -> ChatMessage {
@@ -296,19 +311,42 @@ final class APIClient {
     }
 
     func unmatch(matchId: String) async throws {
+        let login = token
         let _: OkResponse = try await post("/matches/\(matchId)/unmatch", body: [:] as [String: String])
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.clear() }
+        }
     }
 
     func block(userId: String) async throws {
+        let login = token
         let _: OkResponse = try await post("/users/\(userId)/block", body: [:] as [String: String])
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.clear() }
+        }
     }
 
     func billingConfig() async throws -> BillingConfig {
         try await get("/billing/config")
     }
 
-    func wallet() async throws -> WalletResponse {
-        try await get("/wallet")
+    func wallet(prefetch: Bool = false) async throws -> WalletResponse {
+        try await get(prefetch ? "/prefetch/wallet" : "/wallet")
+    }
+
+    /// The read-only snapshot may be cached. State, watch and key responses
+    /// go through a different path and never write private credentials to disk.
+    func massSnapshot() async throws -> Data {
+        guard let credential = token else { throw APIClientError.sessionExpired }
+        var request = try makeRequest(path: "/mass", method: "POST")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["action": "snapshot", "version": 2])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try await validate(data, response, request: request)
+        let snapshot = try decoder.decode(MassState.self, from: data)
+        guard token == credential, snapshot.key == nil else {
+            throw APIClientError.invalidResponse
+        }
+        return data
     }
 
     func peachPass(_ action: String, id: String? = nil) async throws -> PeachQuota {
@@ -415,10 +453,14 @@ final class APIClient {
     }
 
     func report(userId: String, reason: String, details: String) async throws {
+        let login = token
         let _: OkResponse = try await post("/users/\(userId)/report", body: [
             "reason": reason,
             "details": details,
         ])
+        await MainActor.run {
+            if self.token == login { AppSnapshots.shared.clear() }
+        }
     }
 
     private func get<T: Decodable>(_ path: String) async throws -> T {

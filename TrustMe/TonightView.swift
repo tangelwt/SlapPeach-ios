@@ -359,6 +359,16 @@ struct TonightView: View {
     }
 
     private func load() async {
+        let cache = AppSnapshots.shared
+        let profile = account.me
+        let started = Date()
+        let generation = cache.generation
+        if session == nil, let cached: (value: SessionResponse, savedAt: Date) = cache.read(.pulse, for: profile),
+           PeachQuota.date(cached.value.resetsAt).map({ $0 > started }) ?? true {
+            session = cached.value
+            loadedAt = cached.savedAt
+            onNearbyLoaded(nearbyPeople)
+        }
         // Cached content stays on screen while refreshing.
         loadRevision += 1
         let revision = loadRevision
@@ -367,6 +377,9 @@ struct TonightView: View {
         do {
             let fresh = try await APIClient.shared.session(locationPending: locationPending)
             guard !Task.isCancelled, revision == loadRevision else { return }
+            if let profile, cache.generation == generation {
+                cache.save(fresh, as: .pulse, for: AppSnapshots.Scope(profile: profile), since: started)
+            }
             awaitingFullDeck = locationPending
             session = fresh
             onNearbyLoaded(nearbyPeople)

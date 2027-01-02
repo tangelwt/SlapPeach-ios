@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LikesYouView: View {
+    @EnvironmentObject private var account: SessionStore
     @State private var likes: [IncomingLike] = []
     @State private var matched: Profile?
     @State private var errorMessage: String?
@@ -90,10 +91,20 @@ struct LikesYouView: View {
     }
 
     private func load() async {
-        loading = true
+        let cache = AppSnapshots.shared
+        let profile = account.me
+        let generation = cache.generation
+        let started = Date()
+        if loading, let cached: (value: [IncomingLike], savedAt: Date) = cache.read(.likes, for: profile) {
+            likes = cached.value
+            loading = false
+        }
         defer { loading = false }
         do {
-            likes = try await APIClient.shared.likes()
+            let fresh = try await APIClient.shared.likes()
+            guard !Task.isCancelled, cache.generation == generation else { return }
+            if let profile { cache.save(fresh, as: .likes, for: AppSnapshots.Scope(profile: profile), since: started) }
+            likes = fresh
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription

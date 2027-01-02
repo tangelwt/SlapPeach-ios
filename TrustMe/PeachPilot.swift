@@ -208,16 +208,16 @@ private struct PeachPassButton: View {
     }
 }
 
-struct DropState: Decodable {
-    struct Bottle: Decodable, Identifiable {
+struct DropState: Codable {
+    struct Bottle: Codable, Identifiable {
         let id: String
         let seconds: Int
     }
-    struct Mine: Decodable, Identifiable {
+    struct Mine: Codable, Identifiable {
         let id, status: String
         let expiresAt: String?
     }
-    struct Interest: Decodable, Identifiable {
+    struct Interest: Codable, Identifiable {
         let id, name: String
     }
     let joined, paused, canPost: Bool
@@ -256,6 +256,7 @@ struct PeachDropEntry: View {
 }
 
 private struct PeachDropView: View {
+    @EnvironmentObject private var account: SessionStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var recorder = VoiceRecorder()
@@ -372,7 +373,14 @@ private struct PeachDropView: View {
             }
         }
 
-        .onAppear { shown = true; run("state") }
+        .onAppear {
+            shown = true
+            if state == nil, let cached: (value: DropState, savedAt: Date) =
+                AppSnapshots.shared.read(.drop, for: account.me) {
+                state = cached.value
+            }
+            run("state")
+        }
         .onDisappear { shown = false; clearDraft() }
         .onChange(of: phase) { _, next in
             if next == .background { clearDraft(); panel = .browse }
@@ -645,7 +653,18 @@ private struct PeachDropView: View {
                     input["audio"] = try Data(contentsOf: url).base64EncodedString()
                     input["requestId"] = requestID
                 }
+                let profile = account.me
+                let login = account.token
+                let started = Date()
                 var result = try await APIClient.shared.peachDrop(input)
+                guard login == account.token else { return }
+                if action == "leave" || action == "report" {
+                    AppSnapshots.shared.clear()
+                } else if let profile {
+                    var snapshot = result
+                    snapshot.audio = nil
+                    AppSnapshots.shared.save(snapshot, as: .drop, for: AppSnapshots.Scope(profile: profile), since: started)
+                }
                 guard shown else { return }
                 let clip = result.audio
                 result.audio = nil

@@ -147,8 +147,18 @@ struct PaidMatchView: View {
     }
 
     private func load() async {
+        let cache = AppSnapshots.shared
+        let profile = session.me
+        let generation = cache.generation
+        let started = Date()
+        if wallet == nil, let cached: (value: WalletResponse, savedAt: Date) = cache.read(.wallet, for: profile) {
+            wallet = cached.value
+        }
         do {
-            wallet = try await APIClient.shared.wallet()
+            let fresh = try await APIClient.shared.wallet()
+            guard !Task.isCancelled, cache.generation == generation else { return }
+            if let profile { cache.save(fresh, as: .wallet, for: AppSnapshots.Scope(profile: profile), since: started) }
+            wallet = fresh
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -312,8 +322,18 @@ struct PreferenceMatchView: View {
 
     private func load() async {
         if !initialized { inheritPreferences() }
+        let cache = AppSnapshots.shared
+        let profile = session.me
+        let generation = cache.generation
+        let started = Date()
+        if wallet == nil, let cached: (value: WalletResponse, savedAt: Date) = cache.read(.wallet, for: profile) {
+            wallet = cached.value
+        }
         do {
-            wallet = try await APIClient.shared.wallet()
+            let fresh = try await APIClient.shared.wallet()
+            guard !Task.isCancelled, cache.generation == generation else { return }
+            if let profile { cache.save(fresh, as: .wallet, for: AppSnapshots.Scope(profile: profile), since: started) }
+            wallet = fresh
             quote = try await APIClient.shared.preferenceQuote()
             errorMessage = nil
         } catch {

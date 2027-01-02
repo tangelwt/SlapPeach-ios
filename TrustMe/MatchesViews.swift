@@ -186,7 +186,10 @@ struct MatchesListView: View {
             .navigationDestination(isPresented: $showLikes) {
                 LikesYouView()
             }
-            .task { if matches.isEmpty { await load() } }
+            .task {
+                restoreMatches()
+                if !tabIsActive && loading { await load() }
+            }
             .task(id: scenePhase == .active && tabIsActive && !dockHidden && !showLikes) {
                 guard scenePhase == .active, tabIsActive, !dockHidden, !showLikes else { return }
                 while !Task.isCancelled {
@@ -223,11 +226,29 @@ struct MatchesListView: View {
         .buttonStyle(.plain)
     }
 
+    private func restoreMatches() {
+        guard loading,
+              let cached: (value: [MatchSummary], savedAt: Date) = AppSnapshots.shared.read(.matches, for: session.me)
+        else { return }
+        matches = cached.value.map { match in
+            var cachedMatch = match
+            cachedMatch.online = nil
+            return cachedMatch
+        }
+        loading = false
+    }
+
     private func load() async {
+        restoreMatches()
+        let cache = AppSnapshots.shared
+        let profile = session.me
+        let generation = cache.generation
+        let started = Date()
         defer { loading = false }
         do {
             let updated = try await APIClient.shared.matches()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, cache.generation == generation else { return }
+            if let profile { cache.save(updated, as: .matches, for: AppSnapshots.Scope(profile: profile), since: started) }
             matches = updated
             errorMessage = nil
         } catch {
@@ -367,6 +388,7 @@ struct ChatView: View {
         _dockHidden = dockHidden
         self.onChanged = onChanged
     }
+    @EnvironmentObject private var account: SessionStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var messages: [ChatMessage] = []
@@ -530,7 +552,13 @@ struct ChatView: View {
                 }
             }
         }
-        .onAppear { dockHidden = true }
+        .onAppear {
+            dockHidden = true
+            if messages.isEmpty, let cached: (value: ChatResponse, savedAt: Date) =
+                AppSnapshots.shared.read(.chat(match.id), for: account.me) {
+                messages = cached.value.messages
+            }
+        }
         .onDisappear { dockHidden = false }
         .task(id: scenePhase == .active && previewURL == nil) {
             guard scenePhase == .active, previewURL == nil else { return }
@@ -643,9 +671,13 @@ struct ChatView: View {
     // Otherwise a simultaneous incoming message could be skipped.
     @MainActor
     private func load() async {
+        let cache = AppSnapshots.shared
+        let generation = cache.generation
+        let started = Date()
+        let profile = account.me
         do {
             let chat = try await APIClient.shared.chat(matchId: match.id, after: cursor)
-            guard !Task.isCancelled, scenePhase == .active else { return }
+            guard !Task.isCancelled, scenePhase == .active, cache.generation == generation else { return }
             if let deleted = chat.deletedIds, !deleted.isEmpty {
                 let gone = Set(deleted)
                 messages.removeAll { gone.contains($0.id) }
@@ -665,9 +697,20 @@ struct ChatView: View {
                 guard !Task.isCancelled else { return }
                 cursor = through
             }
+            if let profile, cache.generation == generation {
+                let recent = ChatResponse(matchId: chat.matchId, profile: chat.profile,
+                                          messages: Array(messages.suffix(25)), deletedIds: nil)
+                cache.save(recent, as: .chat(match.id), for: AppSnapshots.Scope(profile: profile), since: started)
+            }
             syncError = nil
         } catch {
             guard !Task.isCancelled else { return }
+            if let apiError = error as? APIClientError, case .message("Match not found") = apiError {
+                messages = []
+                cache.clear()
+                dismiss()
+                return
+            }
             syncError = "消息同步失败，正在重试。"
         }
     }

@@ -6,7 +6,14 @@ import SwiftUI
 final class SessionStore: ObservableObject {
     @Published var token: String?
     @Published var me: Profile? {
-        didSet { Self.cacheProfile(me) }
+        didSet {
+            Self.cacheProfile(me)
+            if oldValue?.id != me?.id || oldValue?.preferences != me?.preferences
+                || oldValue?.legal != me?.legal || oldValue?.canParticipate != me?.canParticipate {
+                AppSnapshots.shared.clear()
+            }
+            if me?.legal?.accepted != true { SlapPeachRefresh.cancel() }
+        }
     }
     @Published var isBusy = false
     @Published var errorMessage: String?
@@ -95,6 +102,8 @@ final class SessionStore: ObservableObject {
         do {
             // Remove the old plaintext value only after successful migration.
             if let existing = try LoginKeychain.read() {
+                // Migrate the existing device-only item once the user unlocks.
+                try? LoginKeychain.enableBackgroundAccess()
                 token = existing
             } else if let legacy = UserDefaults.standard.string(forKey: tokenKey) {
                 try LoginKeychain.write(legacy)
@@ -413,10 +422,18 @@ private enum LoginKeychain {
         return token
     }
 
+    static func enableBackgroundAccess() throws {
+        let attributes = [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status != errSecSuccess {
+            throw APIClientError.message("无法更新后台登录权限。")
+        }
+    }
+
     static func write(_ token: String) throws {
         let attributes: [String: Any] = [
             kSecValueData as String: Data(token.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
         var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {

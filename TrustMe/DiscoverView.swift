@@ -15,7 +15,7 @@ struct DiscoverHubView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, Theme.pageTopPadding)
                 DiscoverView(tonightPeople: $tonightPeople, showTonight: showTonight, onOpenMatches: onOpenMatches)
-                    .id(session.me?.preferences)
+                    .id(session.me.map(AppSnapshots.Scope.init(profile:)))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(ScreenBackground(page: .discover))
@@ -328,7 +328,7 @@ struct DiscoverView: View {
     let showTonight: () -> Void
     var onOpenMatches: () -> Void = {}
     var introduction: Profile? = nil
-    @State private var profiles: [Profile] = DeckCache.loadProfiles()
+    @State private var profiles: [Profile] = []
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.tabIsActive) private var tabIsActive
     @Environment(\.locationPending) private var locationPending
@@ -336,7 +336,8 @@ struct DiscoverView: View {
     @State private var loadRevision = 0
     @State private var refreshAfterReaction = false
     @State private var awaitingFullDeck = false
-    @State private var quota: PeachQuota? = DeckCache.loadQuota()
+    @State private var quota: PeachQuota?
+    @State private var restoredCache = false
     @State private var notice: String?
     @State private var charmTrigger = 0
     @State private var showingSlap = false
@@ -344,7 +345,18 @@ struct DiscoverView: View {
     @State private var errorMessage: String?
     @State private var matched: Profile?
     @State private var kissSentName: String?
-    @State private var loading = DeckCache.loadProfiles().isEmpty
+    @State private var loading = false
+    @State private var showSlowLoading = false
+
+    private var isFindingPeople: Bool {
+        introduction == nil && profiles.isEmpty && errorMessage == nil
+            && (loading || !hasLoaded || locationPending || awaitingFullDeck)
+    }
+
+    private var photoURLsToWarm: [String] {
+        guard introduction == nil, scenePhase == .active, tabIsActive else { return [] }
+        return profiles.prefix(2).compactMap(\.avatarUrl)
+    }
 
     var body: some View {
         ZStack {
@@ -409,10 +421,22 @@ struct DiscoverView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { kissSentName = nil }
         }
-        .task(id: "\(tabIsActive)-\(locationPending)") {
-            // Preload on launch so the deck is ready before the tab shows;
-            // refresh again whenever the tab becomes active.
+        .task(id: "\(tabIsActive)-\(locationPending)-\(scenePhase == .background)") {
+            guard scenePhase != .background,
+                  introduction != nil || tabIsActive || !hasLoaded else { return }
             await load()
+        }
+        .task(id: isFindingPeople) {
+            showSlowLoading = false
+            guard isFindingPeople else { return }
+            do { try await Task.sleep(for: .milliseconds(3_500)) } catch { return }
+            if !Task.isCancelled && isFindingPeople { showSlowLoading = true }
+        }
+        .task(id: photoURLsToWarm) {
+            for url in photoURLsToWarm {
+                guard !Task.isCancelled else { return }
+                _ = await PhotoDiskCache.shared.image(for: url)
+            }
         }
         .onChange(of: sendingReaction) { _, sending in
             guard !sending, refreshAfterReaction else { return }
@@ -426,11 +450,6 @@ struct DiscoverView: View {
                 if scenePhase == .active && tabIsActive { await load() }
             } catch { /* A newer response or a tab change cancelled this timer. */ }
         }
-        .onChange(of: scenePhase) { prior, current in
-            if prior != .active && current == .active && tabIsActive && !loading && introduction == nil {
-                Task { await load() }
-            }
-        }
     }
 
     private func load() async {
@@ -441,20 +460,34 @@ struct DiscoverView: View {
             return
         }
         guard !sendingReaction else { refreshAfterReaction = true; return }
-        // A successful empty response is cached too. Only the first load
-        // replaces the content with a spinner. New requests supersede old ones.
+        guard let account = session.me, let credential = session.token else { return }
+        let scope = AppSnapshots.Scope(profile: account)
+        let cache = AppSnapshots.shared
+        if !restoredCache {
+            restoredCache = true
+            if let snapshot: (value: DiscoverResponse, savedAt: Date) = cache.read(.discover, for: account),
+               PeachQuota.date(snapshot.value.quota?.resetsAt).map({ $0 > Date() }) ?? true {
+                profiles = snapshot.value.profiles.filter { $0.age >= 18 }
+                quota = snapshot.value.quota
+            }
+        }
+
+        // Cached cards stay visible during network and location updates.
         loadRevision += 1
         let revision = loadRevision
         let previous = profiles
-        loading = !hasLoaded
+        let started = Date()
+        let generation = cache.generation
+        loading = true
+        errorMessage = nil
         defer { if loadRevision == revision { loading = false } }
         do {
             let response = try await APIClient.shared.discoverDeck(mode: "swipe", locationPending: locationPending)
-            guard !Task.isCancelled, revision == loadRevision else { return }
+            guard !Task.isCancelled, revision == loadRevision, credential == session.token else { return }
             guard !sendingReaction else { refreshAfterReaction = true; return }
             // An unlock or a reaction may have finished during this fetch.
             // Never cover an already revealed face or reinsert a passed card.
-            guard profiles == previous else {
+            guard profiles == previous, cache.generation == generation else {
                 if tabIsActive { Task { await load() } }
                 return
             }
@@ -466,22 +499,31 @@ struct DiscoverView: View {
             }
             hasLoaded = true
             awaitingFullDeck = locationPending
-            DeckCache.save(profiles: next, quota: response.quota)
+            cache.save(DiscoverResponse(quota: response.quota, mode: response.mode, profiles: next),
+                       as: .discover, for: scope, since: started)
             profiles = next
             tonightPeople = next
             quota = response.quota
             errorMessage = nil
         } catch {
-            if !Task.isCancelled && revision == loadRevision { errorMessage = error.localizedDescription }
+            if !Task.isCancelled && revision == loadRevision && credential == session.token {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     private var discoveryContent: some View {
         VStack(spacing: 10) {
-            if loading && profiles.isEmpty {
-                ProgressView("Finding people")
-                    .tint(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if isFindingPeople {
+                if showSlowLoading {
+                    ProgressView("Finding people")
+                        .tint(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
+                }
             } else if let profile = profiles.first, profile.age < 18 {
                 Text("This profile is hidden.")
                     .foregroundStyle(.white)
@@ -492,8 +534,6 @@ struct DiscoverView: View {
                 Button("Close") { dismiss() }.buttonStyle(.jelly)
             } else if let errorMessage {
                 DiscoveryLoadError(message: errorMessage, retry: load)
-            } else if locationPending || awaitingFullDeck {
-                Text("Finding people").font(.headline).foregroundStyle(Theme.ink)
             } else if let quota, quota.issued >= quota.peopleLimit {
                 VStack(spacing: 12) {
                     Text("You’ve seen today’s picks").font(.headline)
@@ -653,26 +693,5 @@ struct DiscoverView: View {
                 errorMessage = error.localizedDescription
             }
         }
-    }
-}
-
-
-/// Last successful deck, shown instantly on cold start while a fresh
-/// deck loads in the background. Replaced on every successful load.
-enum DeckCache {
-    private static var file: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("peach-deck-cache.json")
-    }
-    private struct Payload: Codable { var profiles: [Profile]; var quota: PeachQuota? }
-    private static var cached: Payload? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        return try? JSONDecoder().decode(Payload.self, from: data)
-    }
-    static func loadProfiles() -> [Profile] { cached?.profiles.filter { $0.age >= 18 } ?? [] }
-    static func loadQuota() -> PeachQuota? { cached?.quota }
-    static func save(profiles: [Profile], quota: PeachQuota?) {
-        guard let data = try? JSONEncoder().encode(Payload(profiles: profiles, quota: quota)) else { return }
-        try? data.write(to: file, options: .atomic)
     }
 }
