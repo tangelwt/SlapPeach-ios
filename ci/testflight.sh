@@ -20,7 +20,7 @@ if [[ -n "$api_base_url" && ! "$api_base_url" =~ ^https://[^[:space:]]+$ ]]; the
   exit 1
 fi
 if [[ -z "$api_base_url" ]]; then
-  echo "::warning::No API_BASE_URL given; this build keeps http://127.0.0.1:8787 and cannot sign in on a phone."
+  echo "::warning::No API_BASE_URL given; this build keeps https://slappeach.dyxyz.top."
 fi
 
 for variable in IOS_DISTRIBUTION_P12_BASE64 IOS_DISTRIBUTION_P12_PASSWORD \
@@ -114,7 +114,7 @@ xcodebuild archive \
   -archivePath "$archive"
 
 baked_api_url="$(/usr/libexec/PlistBuddy -c 'Print :TRUSTME_API_BASE_URL' "$archive/Products/Applications/TrustMe.app/Info.plist")"
-expected_api_url="${api_base_url:-http://127.0.0.1:8787}"
+expected_api_url="${api_base_url:-https://slappeach.dyxyz.top}"
 if [[ "$baked_api_url" != "$expected_api_url" ]]; then
   echo "::error::Archived API base URL is $baked_api_url, expected $expected_api_url."
   exit 1

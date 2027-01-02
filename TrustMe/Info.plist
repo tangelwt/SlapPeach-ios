@@ -60,7 +60,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Slap Peach sends your rounded location to its server for nearby matches. Others see distance, not coordinates. You can use the app without sharing location.</string>
 	<key>TRUSTME_API_BASE_URL</key>
-	<string>http://127.0.0.1:8787</string>
+	<string>https://slappeach.dyxyz.top</string>
 	<key>GOOGLE_IOS_CLIENT_ID</key>
 	<string>830405922429-l59ag64gvg5amn6u30gqq68bvcil3fjh.apps.googleusercontent.com</string>
 	<key>GOOGLE_REVERSED_CLIENT_ID</key>

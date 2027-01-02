@@ -8,7 +8,7 @@ Native iOS dating app. Adults 18+ only.
 2. Choose an iPhone simulator running iOS 26 or later.
 3. Run the TrustMe scheme.
 
-The simulator talks to a local API at `http://127.0.0.1:8787`.
+The simulator Debug build talks to a local API at `http://127.0.0.1:8787`. Phone and Release builds use `https://slappeach.dyxyz.top`.
 
 If you regenerate the Xcode project:
 

@@ -24,7 +24,7 @@ on:
         type: string
         default: '1'
       api_base_url:
-        description: HTTPS backend base URL baked into the build. Leave empty to keep http://127.0.0.1:8787 (a phone cannot reach that)
+        description: HTTPS backend base URL baked into the build. Leave empty to keep https://slappeach.dyxyz.top
         type: string
         default: ''
       runner:

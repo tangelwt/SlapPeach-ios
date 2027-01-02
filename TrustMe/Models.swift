@@ -347,14 +347,22 @@ enum GenderOption: String, CaseIterable, Identifiable {
 }
 
 enum APIConfig {
-    // Simulator default is the local backend. TestFlight builds override
-    // TRUSTME_API_BASE_URL in Info.plist at archive time (see TESTFLIGHT.md).
+    // Debug stays on the local backend. Release and phone builds use
+    // TRUSTME_API_BASE_URL in Info.plist (https://slappeach.dyxyz.top).
+    // TestFlight can still override that key at archive time (see TESTFLIGHT.md).
+    static let liveBaseURL = URL(string: "https://slappeach.dyxyz.top")!
+    static let localDebugBaseURL = URL(string: "http://127.0.0.1:8787")!
+
     static let baseURL: URL = {
+        #if DEBUG
+        return localDebugBaseURL
+        #else
         if let raw = Bundle.main.object(forInfoDictionaryKey: "TRUSTME_API_BASE_URL") as? String,
-           let url = URL(string: raw), url.scheme != nil {
+           let url = URL(string: raw), url.scheme == "https" {
             return url
         }
-        return URL(string: "http://127.0.0.1:8787")!
+        return liveBaseURL
+        #endif
     }()
 
     /// Photo and voice payloads may be absolute HTTPS URLs or paths.

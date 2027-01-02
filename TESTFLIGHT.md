@@ -36,7 +36,7 @@ Bundle ID：`app.trustme.TrustMe`，当前版本 `1.0 (1)`，iOS 26+。
 
 ## 4. 后端地址（重要）
 
-App 默认连本地后端 `http://127.0.0.1:8787`，模拟器没问题，手机连不上。打 TestFlight 前先把 `trust-me-backpack` 部署到一个手机能访问的 HTTPS 地址，打包时把地址填进 workflow 的 `api_base_url`，CI 会写进包里并校验。不填也能上传安装，但登录不了。
+模拟器 Debug 连本地后端 `http://127.0.0.1:8787`。手机和 Release 默认连 `https://slappeach.dyxyz.top`。若要改打包地址，把 HTTPS 地址填进 workflow 的 `api_base_url`，CI 会写进包里并校验。不填则保持 `https://slappeach.dyxyz.top`。
 
 ## 5. 打包
 
