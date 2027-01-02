@@ -8,6 +8,7 @@ private var chinese: Bool {
 struct IslandPreview: View {
     let town: TownCapability
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var release: MobileRelease
     @State private var document: String?
     @State private var islandScene: TownScene?
     @State private var failed = false
@@ -52,7 +53,9 @@ struct IslandPreview: View {
                 // The web view never sees cookies, the app session or an AI key.
                 let lang = chinese ? "zh" : "en"
                 let origin = try JSONEncoder().encode(APIConfig.baseURL.absoluteString)
-                let boot = "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));" +
+                // Only base64-encoded, validated PNG data can enter the bundled script.
+                let art = release.cachedIslandArt.map { "window.peachIslandArt='\($0)';" } ?? ""
+                let boot = art + "window.peachLanguage='\(lang)';window.peachIslandScene=\(String(decoding: data, as: UTF8.self));" +
                     "window.peachIslandOrigin=\(String(decoding: origin, as: UTF8.self));"
                 islandScene = scene
                 document = html.replacingOccurrences(of: "<script>", with: "<script>" + boot)

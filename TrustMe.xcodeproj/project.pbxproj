@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9146039FB9F749D285037CAB /* MobileRelease.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9146039FB9F749D285037CAA /* MobileRelease.swift */; };
 		81C42BF381514BAFBC020612 /* AppRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C42BF381514BAFBC020611 /* AppRefresh.swift */; };
 		041167C0995F7DA818E0D543 /* PromptsDiscoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2CA66F682DA88AB4BE1CF8 /* PromptsDiscoverView.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* MuseDatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* MuseDatesView.swift */; };
@@ -40,6 +41,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		9146039FB9F749D285037CAA /* MobileRelease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileRelease.swift; sourceTree = "<group>"; };
 		81C42BF381514BAFBC020611 /* AppRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRefresh.swift; sourceTree = "<group>"; };
 		06B1CDF8E9EC51406ADDC665 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		1DC72B0250B3F42116936CD8 /* LikesYouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LikesYouView.swift; sourceTree = "<group>"; };
@@ -116,6 +118,7 @@
 			children = (
 				5B5CA434504F4C1D3050EAB2 /* APIClient.swift */,
 				81C42BF381514BAFBC020611 /* AppRefresh.swift */,
+				9146039FB9F749D285037CAA /* MobileRelease.swift */,
 				F8397A4FF35FE3DE71B8B553 /* Assets.xcassets */,
 				489444593A03AC948AB1AD15 /* PeachIsland.html */,
 				9E157DC280EC9CF3E1CAA812 /* AuthViews.swift */,
@@ -223,6 +226,7 @@
 			files = (
 				4495D3FA6B89F814B956130E /* APIClient.swift in Sources */,
 				81C42BF381514BAFBC020612 /* AppRefresh.swift in Sources */,
+				9146039FB9F749D285037CAB /* MobileRelease.swift in Sources */,
 				CC3A1FEDF1E770178CE86DB8 /* AuthViews.swift in Sources */,
 				E30F940CDCE8E5379EAB1492 /* Components.swift in Sources */,
 				B06F416047234D02A1AEC57D /* DiscoverView.swift in Sources */,

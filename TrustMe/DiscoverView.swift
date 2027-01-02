@@ -323,6 +323,7 @@ private struct ReactionGel: View {
 
 struct DiscoverView: View {
     @EnvironmentObject private var session: SessionStore
+    @EnvironmentObject private var release: MobileRelease
     @Environment(\.dismiss) private var dismiss
     @Binding var tonightPeople: [Profile]?
     let showTonight: () -> Void
@@ -429,7 +430,8 @@ struct DiscoverView: View {
         .task(id: isFindingPeople) {
             showSlowLoading = false
             guard isFindingPeople else { return }
-            do { try await Task.sleep(for: .milliseconds(3_500)) } catch { return }
+            let delay = release.config.peopleLoadingDelayMs
+            do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
             if !Task.isCancelled && isFindingPeople { showSlowLoading = true }
         }
         .task(id: photoURLsToWarm) {
@@ -516,7 +518,10 @@ struct DiscoverView: View {
         VStack(spacing: 10) {
             if isFindingPeople {
                 if showSlowLoading {
-                    ProgressView("Finding people")
+                    ProgressView {
+                        Text(verbatim: release.config.loadingCopy?.localized
+                             ?? NSLocalizedString("Finding people", comment: "Discover loading label"))
+                    }
                         .tint(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {

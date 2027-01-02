@@ -1302,6 +1302,7 @@ private enum MassPrompt: String, Identifiable {
 }
 
 struct MuseDatesView: View {
+    @EnvironmentObject private var release: MobileRelease
     let onRecord: () -> Void
     let onOpenMatches: () -> Void
     @EnvironmentObject private var session: SessionStore
@@ -1553,7 +1554,7 @@ struct MuseDatesView: View {
     }
 
     private var islandTown: TownCapability? {
-        guard let state, !state.seed, let town = state.town, town.islandPreview else { return nil }
+        guard release.config.showPeachIsland, let state, !state.seed, let town = state.town, town.islandPreview else { return nil }
         return town
     }
 

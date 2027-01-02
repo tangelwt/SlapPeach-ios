@@ -12,6 +12,7 @@ struct TonightView: View {
     @State private var loadRevision = 0
     @State private var awaitingFullDeck = false
     @EnvironmentObject private var account: SessionStore
+    @EnvironmentObject private var release: MobileRelease
     var onRecord: () -> Void = {}
     @State private var session: SessionResponse?
     @State private var errorMessage: String?
@@ -34,7 +35,7 @@ struct TonightView: View {
                         header
                         titleBlock
                         windowCard
-                        if session?.dropAvailable == true { PeachDropEntry() }
+                        if release.config.showPeachDrop && session?.dropAvailable == true { PeachDropEntry() }
                         if session != nil {
                             if account.canParticipate {
                                 avatarRow
@@ -122,6 +123,11 @@ struct TonightView: View {
             Text("Meet anytime. Get 5 extra Slaps during Peach Hour.")
                 .font(.subheadline.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
+            if let copy = release.config.pulseAnnouncement {
+                Text(verbatim: copy.localized)
+                    .font(.footnote.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .foregroundStyle(.white)
         .shadow(color: Theme.tealDeep.opacity(0.35), radius: 1, y: 1)
