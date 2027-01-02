@@ -362,7 +362,7 @@ final class APIClient {
     func islandAction(_ action: String, fields: [String: Any], scene: TownScene) async throws -> String {
         let permitted = ["town_join", "town_home", "town_edit", "town_restore", "town_consent", "town_propose",
                          "town_cancel", "town_review", "town_queue", "town_district", "town_avatar"]
-        guard permitted.contains(action), scene.isCurrent(), let session = token,
+        guard permitted.contains(action), scene.isCurrent(at: Date()), let session = token,
               JSONSerialization.isValidJSONObject(fields) else { throw APIClientError.invalidResponse }
         var body = fields
         body["action"] = action
@@ -376,7 +376,7 @@ final class APIClient {
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
         try Task.checkCancellation()
-        guard token == session, scene.isCurrent() else { throw APIClientError.sessionExpired }
+        guard token == session, scene.isCurrent(at: Date()) else { throw APIClientError.sessionExpired }
         do {
             try await validate(data, response, request: request)
         } catch {
